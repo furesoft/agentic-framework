@@ -2,6 +2,7 @@
 
 **Target:** C# .NET 8/9, Avalonia UI, Semantic Kernel, LM Studio (local LLM)
 **Geplantes Upgrade:** .NET 10 LTS → siehe *Zurückgestellt: .NET 10 Migration* (Phase 9)
+**UI-Framework:** **PleasantUI** 5.2.2 (Avalonia 12, Theme + Controls) – verbindlich für alle Views
 **UI-Sprachen:** Deutsch + Englisch (erweiterbar) · **Versionierung:** GitVersion · **Distribution:** Velopack
 
 > ⚠️ **Dieses Dokument enthält ausschließlich OFFENE Arbeit.**
@@ -74,6 +75,22 @@ AvaloniaAgentWorkspace/
 | 2.3 | Implement `UtcpBridgePlugin` (JSON-RPC bridge) | ☐ | P1 | - | Handles JSON-RPC requests |
 | 2.4 | Implement `WebScraperPlugin` | ☐ | P1 | - | Extracts web content |
 | 2.7 | MCP Auto-Discovery UI (config path/URL input) | ☐ | P1 | 2.6 | User can add MCP servers, tools auto-discovered |
+
+---
+
+## ✅ Phase UI: PleasantUI-Theme & Design-Grundlagen
+
+> **Entscheidung:** Das UI wird auf **PleasantUI** aufgebaut (Theme + eigene Controls: `NavigationView`, `PleasantTabView`, `ProgressRing`, `PleasantSnackbar`, `ContentDialog`, `InformationBlock`, Theme-Editor).
+> **Version:** **5.2.2** – letzte Version mit `net9.0`-Target und `Avalonia 12.0.0`-Abhängigkeit (kompatibel mit Avalonia 12.1.5). **5.3.1** zielt auf `net10.0`/Avalonia 12.1.1 → erst nach Phase 9 heben.
+> **Voraussetzung:** Alle UI-Tasks (Phase 4–8) bauen auf dieser Phase auf und dürfen **keine** eigenen Farb-/Style-Literale einführen.
+
+| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
+|---|------|--------|----------|--------------|---------------------|
+| UI.1 | PleasantUI 5.2.2 referenzieren und Theme in `App.axaml` aktivieren | ☐ | P0 | - | Paket in `src/App` gebunden · `PleasantTheme` statt/zusätzlich zu Fluent eingebunden · Build 0 Warnungen · Tests grün |
+| UI.2 | Shell auf PleasantUI umbauen (Titelleiste, Navigation) | ☐ | P0 | UI.1 | `MainWindow` nutzt PleasantUI-Styles/Controls · Navigation funktioniert wie bisher · keine Literale |
+| UI.3 | Theme-Umschaltung (Hell/Dunkel/Akzent) an Settings binden | ☐ | P1 | UI.1 | Auswahl in den Settings · wirkt sofort · wird persistiert · Start mit gespeichertem Theme |
+| UI.4 | PleasantUI-Controls für künftige Views dokumentieren | ☐ | P2 | UI.2 | Kurzreferenz in `.github/skills/avalonia-agent-workspace/SKILL.md` (welches Control wofür, welche Fallstricke) |
+| UI.5 | Neue UI-Strings vollständig lokalisieren | ☐ | P0 | UI.2 | Alle Keys in `de.json` **und** `en.json` · `LocalizationTests` grün |
 
 ---
 
@@ -173,6 +190,7 @@ AvaloniaAgentWorkspace/
 | 9.1 | .NET-10-Toolchain prüfen und `net9.0`-Baseline erfassen | ☐ | P1 | - | `dotnet --list-sdks` zeigt ein 10.0-SDK · `global.json`-Entscheidung dokumentiert · Baseline-Build + -Test grün mit festgehaltener Testanzahl |
 | 9.2 | Alle drei Projekte auf `net10.0` umstellen und veraltete Pakete heben | ☐ | P1 | 9.1 | Alle drei `.csproj` deklarieren **`net10.0`** ohne Plattform-Suffix und ohne `UseWindowsForms`/`UseWPF`/`SupportedOSPlatformVersion` · `xunit` auf aktuelle Version · Build 0 Fehler **0 Warnungen** · Testsuite grün · Commit `build(repo)!` |
 | 9.3 | Doku und Skills auf .NET 10 nachziehen | ☐ | P2 | 9.2 | Kein veraltetes `net9.0` mehr in Doku, Skills und CI · `implemented.md`-Eintrag inkl. Entscheidung gegen `net10.0-windows` · Central-Package-Management-Empfehlung dokumentiert |
+| 9.4 | PleasantUI auf 5.3.1 heben | ☐ | P2 | 9.2 | `PleasantUI` 5.3.1 (net10.0, Avalonia 12.1.1) gebunden · Build 0 Warnungen · UI unverändert funktionsfähig |
 
 > **Festgelegte Entscheidungen:** Ziel ist **`net10.0` (LTS)** für alle Projekte · **kein** `net10.0-windows` und **kein** Multi-Targeting (die App ist Avalonia, nicht WPF/WinForms – die Assessment-Empfehlung dazu ist ein False Positive) · `.slnx` bleibt · Avalonia/SemanticKernel/Mvvm dürfen **nicht** zurückgestuft werden · Central Package Management wird bewusst **nach** der Migration erwogen (dann ohne `VersionOverride`-Friktion).
 
@@ -185,6 +203,7 @@ AvaloniaAgentWorkspace/
 3. Jede View hat ein ViewModel mit `[ObservableProperty]` / `[RelayCommand]` – keine Logik im Code-Behind.
 4. Neue Sprache = **1 JSON-Datei** + 1 Eintrag in `LocalizationOptions`.
 5. Task gilt erst als fertig, wenn `dotnet build` **und** `dotnet test` grün sind.
+6. **UI-Bausteine kommen aus PleasantUI** (Theme, `NavigationView`, `ContentDialog`, `PleasantSnackbar`, `ProgressRing`, …). Keine eigenen Farb-, Radius- oder Schatten-Literale; Abweichungen nur mit Begründung im `implemented.md`-Eintrag.
 
 ---
 
