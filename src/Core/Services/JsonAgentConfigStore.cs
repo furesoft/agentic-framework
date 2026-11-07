@@ -33,6 +33,9 @@ public sealed class JsonAgentConfigStore : IAgentConfigStore
     }
 
     /// <inheritdoc />
+    public event EventHandler? AgentsChanged;
+
+    /// <inheritdoc />
     public string StorePath => Path.Combine(ResolveDirectory(), FileName);
 
     /// <inheritdoc />
@@ -91,6 +94,8 @@ public sealed class JsonAgentConfigStore : IAgentConfigStore
 
         _lastSavedJson = json;
         _logger?.LogInformation("Saved {Count} agent configuration(s) to {Path}.", agents.Count, path);
+
+        AgentsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private string ResolveDirectory()

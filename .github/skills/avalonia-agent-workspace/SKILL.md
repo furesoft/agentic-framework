@@ -230,6 +230,11 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[MVVM]** `init`-only Properties am Item-ViewModel (z. B. `Id`) lassen sich nach `FromModel` nicht mehr ändern → Kollisionen am **Model** auflösen, bevor projiziert wird.
 - **[MVVM]** Massen-Import: `_isLoading` setzen, alle Elemente einfügen, **einmal** persistieren. Ein `CollectionChanged`-Abo pro Element würde N Schreibvorgänge auslösen.
 - **[i18n]** Auch der Dateinamens-Vorschlag im Speichern-Dialog muss lokalisiert sein (Fallback-Name als Key), sonst steht ein sichtbarer String als Literal im Code.
+- **[SK 1.82]** Agent-Overrides **pro Anfrage** statt pro Kernel: `SendAsync`/`StreamAsync` nehmen ein optionales `AgentConfig?` und setzen `OpenAIPromptExecutionSettings.ModelId`, `MaxTokens`, `Temperature`. Ein Kernel-Neuaufbau pro Agentenwechsel würde die Werkzeugregistrierung jedes Mal wiederholen – `ModelId` macht das überflüssig.
+- **[SK 1.82]** Werkzeug-Auswahl pro Anfrage: `FunctionChoiceBehavior.Auto(IEnumerable<KernelFunction> functions, autoInvoke: true)`. `KernelPlugin` ist über seinen Enumerator selbst eine `IEnumerable<KernelFunction>` → `functions.AddRange(plugin)` je aktiviertem Plugin. **Fallback beachten:** ohne Agent *oder* ohne aktivierte Plugins `Auto(autoInvoke: true)` verwenden, sonst bekommt ein Agent ohne Plugin-Auswahl stillschweigend keine Werkzeuge.
+- **[SK/Core]** Agent-System-Prompt nur **voranstellen**, wenn der Verlauf noch keine `AuthorRole.System`-Nachricht enthält – ein explizit mitgegebener System-Prompt hat Vorrang vor dem Agenten-Default.
+- **[Store]** Änderungs-Ereignis statt Polling: `IAgentConfigStore.AgentsChanged` (Typ `EventHandler`) wird **nach** erfolgreichem Schreiben ausgelöst; Listen-Konsumenten abonnieren es im Konstruktor und halten den Handler in einem `readonly`-Feld (sonst GC). Beim Neuladen die Auswahl über die `Id` beibehalten und das Nachziehen mit einem `_isReloading`-Flag von der Statusmeldung ausnehmen.
+- **[Test]** `GC.GetTotalMemory(false)` kann **0** zurückgeben, solange der Heap leer ist → Tests, die `ManagedHeapBytes > 0` prüfen, müssen vorher allokieren und das Objekt mit `GC.KeepAlive` am Leben halten (sonst sporadisch rot im vollen Testlauf).
 
 ## Offene Fragen / zu verifizieren
 

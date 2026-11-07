@@ -134,7 +134,6 @@ AvaloniaAgentWorkspace/
 |---|------|--------|----------|--------------|---------------------|
 | 5.3 | Markdown rendering with syntax highlighting | ☐ | P0 | - | Code blocks, tables render |
 | 5.4 | Tool Execution Logs (expandable accordions per call) | ☐ | P0 | - | Shows function, params, result |
-| 5.5 | Agent Switcher in Chat (dropdown to change active agent) | ☐ | P0 | 4.2 | Switches config mid-session |
 | 5.6 | Tool Execution Inspector (DevTools panel) | ☐ | P1 | 5.4 | Shows raw JSON payloads |
 | 5.7 | System Tray + Global Hotkey (Alt+Space overlay) | ☐ | P2 | - | App hides to tray, opens overlay |
 

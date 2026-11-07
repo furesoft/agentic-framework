@@ -78,11 +78,17 @@ public sealed class BuiltInPluginTests : IDisposable
     [Fact]
     public void SystemInfoPlugin_GetMemoryInfo_ReturnsPositiveValues()
     {
+        // GC.GetTotalMemory can legitimately report 0 while the heap is empty, so the test
+        // keeps a live buffer allocated for the duration of the query.
+        var buffer = new byte[1024 * 1024];
+
         var info = new SystemInfoPlugin().GetMemoryInfo();
 
         Assert.True(info.TotalAvailableBytes > 0);
         Assert.True(info.WorkingSetBytes > 0);
         Assert.True(info.ManagedHeapBytes > 0);
+
+        GC.KeepAlive(buffer);
     }
 
     [Fact]

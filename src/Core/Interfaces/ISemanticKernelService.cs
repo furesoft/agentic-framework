@@ -14,10 +14,28 @@ public interface ISemanticKernelService
     IReadOnlyList<string> RegisteredPlugins { get; }
 
     /// <summary>Sends the history without streaming and returns the complete answer.</summary>
-    Task<string> SendAsync(IEnumerable<ChatMessageModel> history, CancellationToken cancellationToken = default);
+    /// <param name="history">The conversation so far.</param>
+    /// <param name="agent">
+    /// Optional agent whose system prompt, model, temperature, token limit and plugin selection
+    /// override the global settings for this single request.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    Task<string> SendAsync(
+        IEnumerable<ChatMessageModel> history,
+        AgentConfig? agent = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Sends the history as a stream and yields text fragments.</summary>
-    IAsyncEnumerable<string> StreamAsync(IEnumerable<ChatMessageModel> history, CancellationToken cancellationToken = default);
+    /// <param name="history">The conversation so far.</param>
+    /// <param name="agent">
+    /// Optional agent whose system prompt, model, temperature, token limit and plugin selection
+    /// override the global settings for this single request.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    IAsyncEnumerable<string> StreamAsync(
+        IEnumerable<ChatMessageModel> history,
+        AgentConfig? agent = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Checks whether the configured endpoint is reachable.</summary>
     Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default);

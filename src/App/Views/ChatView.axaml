@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:models="using:AvaloniaAgentWorkspace.Core.Models"
              xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
              xmlns:pui="using:PleasantUI.Controls"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -10,9 +11,35 @@
              x:DataType="vm:ChatViewModel">
 
     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16" Margin="24,24,24,16">
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
             <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="{Binding ClearLabel}" Command="{Binding ClearCommand}" />
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Text="{Binding AgentLabel}"
+                           IsVisible="{Binding HasAgents}"
+                           Opacity="0.7"
+                           VerticalAlignment="Center" />
+
+                <ComboBox ItemsSource="{Binding Agents}"
+                          SelectedItem="{Binding SelectedAgent, Mode=TwoWay}"
+                          PlaceholderText="{Binding AgentPlaceholder}"
+                          IsVisible="{Binding HasAgents}"
+                          MinWidth="200">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:AgentConfig">
+                            <TextBlock Text="{Binding Name}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+
+                <TextBlock Text="{Binding NoAgentsHint}"
+                           IsVisible="{Binding !HasAgents}"
+                           Opacity="0.6"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center" />
+            </StackPanel>
+
+            <Button Grid.Column="2" Content="{Binding ClearLabel}" Command="{Binding ClearCommand}" />
         </Grid>
 
         <ScrollViewer Grid.Row="1" Name="MessageScroller" VerticalScrollBarVisibility="Auto">

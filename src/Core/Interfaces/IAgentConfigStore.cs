@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using AvaloniaAgentWorkspace.Core.Models;
 
@@ -8,6 +9,12 @@ namespace AvaloniaAgentWorkspace.Core.Interfaces;
 /// </summary>
 public interface IAgentConfigStore
 {
+    /// <summary>
+    /// Raised after the stored agents were written, so list consumers (for example the chat
+    /// page) can refresh without polling.
+    /// </summary>
+    event EventHandler? AgentsChanged;
+
     /// <summary>Gets the absolute path of the JSON document.</summary>
     string StorePath { get; }
 

@@ -147,11 +147,13 @@ public sealed class PromptVariableResolverTests
 
         public Task<string> SendAsync(
             IEnumerable<ChatMessageModel> history,
+            AgentConfig? agent = null,
             CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public IAsyncEnumerable<string> StreamAsync(
             IEnumerable<ChatMessageModel> history,
+            AgentConfig? agent = null,
             CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 

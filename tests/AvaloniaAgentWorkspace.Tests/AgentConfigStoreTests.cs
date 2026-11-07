@@ -250,6 +250,49 @@ public sealed class AgentConfigStoreTests
         Assert.Throws<JsonException>(() => AgentConfigSerializer.Deserialize("not json"));
     }
 
+    [Fact]
+    public void Save_RaisesAgentsChanged()
+    {
+        var store = CreateStore(out var directory);
+
+        try
+        {
+            var raised = 0;
+            store.AgentsChanged += (_, _) => raised++;
+
+            store.Save([CreateAgent()]);
+
+            Assert.Equal(1, raised);
+        }
+        finally
+        {
+            DeleteDirectory(directory);
+        }
+    }
+
+    [Fact]
+    public void Save_DoesNotRaiseAgentsChangedWhenNothingChanged()
+    {
+        var store = CreateStore(out var directory);
+
+        try
+        {
+            store.Save([CreateAgent()]);
+
+            var raised = 0;
+            store.AgentsChanged += (_, _) => raised++;
+
+            // The store skips an identical write, so listeners are not asked to reload.
+            store.Save([CreateAgent()]);
+
+            Assert.Equal(0, raised);
+        }
+        finally
+        {
+            DeleteDirectory(directory);
+        }
+    }
+
     private static AgentConfig CreateAgent() => new()
     {
         Id = "11111111111111111111111111111111",

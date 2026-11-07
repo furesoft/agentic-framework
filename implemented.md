@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 5.5 | Agent-Switcher im Chat (Auswahl des aktiven Agenten steuert Modell, Temperatur, System-Prompt und Plugins pro Anfrage) | ✅ |
 | 2026-11-07 | 4.8 | Agent-Karten exportieren/importieren (`.json`-Karte, `.zip`-Paket mit Manifest, Plugin-Abgleich) | ✅ |
 | 2026-11-07 | 4.2 | Agent-Konfigurationen als JSON persistieren (versioniertes Dokument, Autosave, Toleranz gegen kaputte Dateien) | ✅ |
 | 2026-11-07 | 4.5 | Variablen-Injektion im Prompt Builder (`{{current_date}}`, `{{user_name}}`, `{{clipboard}}`, `{{installed_plugins}}`) | ✅ |
@@ -53,6 +54,26 @@
 ---
 
 ## Details
+
+### [2026-11-07] 5.5 – Agent-Switcher im Chat
+- **Status:** ✅
+- **Dateien:** `src/Core/Interfaces/IAgentConfigStore.cs`, `src/Core/Services/JsonAgentConfigStore.cs`, `src/Core/Interfaces/ISemanticKernelService.cs`, `src/Core/Services/SemanticKernelService.cs`, `src/App/ViewModels/ChatViewModel.cs`, `src/App/Views/ChatView.axaml`, `src/Core/Localization/Lang/{de,en}.json`, `tests/AvaloniaAgentWorkspace.Tests/AgentConfigStoreTests.cs`, `tests/AvaloniaAgentWorkspace.Tests/PromptVariableResolverTests.cs`, `tests/AvaloniaAgentWorkspace.Tests/BuiltInPluginTests.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen) · `dotnet test` ✅ (133/133, davon 2 neu)
+- **Entscheidungen:**
+  - Der Agent wird **pro Anfrage** in `ISemanticKernelService.SendAsync`/`StreamAsync` übergeben, nicht in den Kernel eingebaut: ein `Kernel`-Neuaufbau pro Wechsel wäre teuer und würde die Werkzeug-Registrierung jedes Mal wiederholen. `OpenAIPromptExecutionSettings.ModelId` erlaubt den Modellwechsel ohne Kernel-Neubau.
+  - **Teilweise gefüllte Agenten bleiben benutzbar:** leeres `Model` behält das global konfigurierte Modell, `MaxTokens <= 0` behält den globalen Grenzwert, `Temperature` fällt auf den globalen Wert zurück. Ein halb ausgefüllter Agent darf keine kaputte Anfrage erzeugen.
+  - Der **System-Prompt des Agenten** wird nur vorangestellt, wenn der Verlauf nicht bereits eine System-Nachricht enthält – ein explizit mitgegebener System-Prompt hat Vorrang.
+  - Die **Plugin-Auswahl** filtert über `FunctionChoiceBehavior.Auto(functions, autoInvoke: true)` mit den Funktionen der aktivierten Plugins. Ohne Agent oder ohne aktivierte Plugins bleibt alles verfügbar (`FunctionChoiceBehavior.Auto`) – ein Agent ohne Plugins wäre sonst stillschweigend funktionslos.
+  - `IAgentConfigStore.AgentsChanged` ist der **einzige** Aktualisierungspfad der Liste: der Chat lädt beim Erzeugen und bei jedem Ereignis neu, statt zu pollen. Der `JsonAgentConfigStore` löst es erst **nach** erfolgreichem Schreiben aus, sodass die Liste nie einen Zustand zeigt, der nicht auf der Platte steht.
+  - Die aktuelle Auswahl wird beim Neuladen über die `Id` **beibehalten** (`_isReloadingAgents` unterdrückt die Statusmeldung dafür) – ein Speichern im Agent-Editor darf den Chat nicht auf den ersten Agenten zurücksetzen.
+  - Der Wechsel wird über `Chat.AgentSwitched` gemeldet: er gilt nur für die **nächste** Nachricht, bereits gesendete Nachrichten behalten ihre Konfiguration.
+- **Gotchas:**
+  - `IAgentConfigStore` ist ein Singleton, `ChatViewModel` ebenfalls – das Ereignis darf **keine** starke Referenz auf kurzlebige Objekte halten. Der Handler wird deshalb als Feld (`_agentsChangedHandler`) gehalten, genau wie beim `CultureChanged`-Muster.
+  - Ohne Agenten zeigt die Kopfzeile den Hinweis `Chat.NoAgents` statt eines leeren `ComboBox`; die Sichtbarkeit läuft über `HasAgents` und die inverse Bindung `{Binding !HasAgents}` (funktioniert nur mit Reflection-Bindings, nicht mit kompilierten).
+  - `ComboBox.ItemTemplate` braucht `x:DataType="models:AgentConfig"` und den `models`-Namespace im Wurzelelement – sonst bleibt die Vorlage leer.
+  - `FunctionChoiceBehavior.Auto` erwartet `IEnumerable<KernelFunction>`; `KernelPlugin` ist über seinen Enumerator direkt als Funktionen-Quelle nutzbar. Ein `HashSet` mit `StringComparer.OrdinalIgnoreCase` vergleicht die Plugin-Namen tolerant gegen die Konfiguration.
+  - `GC.GetTotalMemory(false)` kann **0** liefern, solange der Heap leer ist: der Test `SystemInfoPlugin_GetMemoryInfo_ReturnsPositiveValues` hielt deshalb ein 1-MB-Puffer-Objekt mit `GC.KeepAlive` am Leben (vorher sporadisch rot).
+  - `ChatViewModel` bekam einen dritten Konstruktorparameter; die DI-Registrierung `AddSingleton<ChatViewModel>()` bleibt unverändert, weil `IAgentConfigStore` bereits in Core registriert ist.
 
 ### [2026-11-07] 4.8 – Agent-Karten exportieren und importieren
 - **Status:** ✅

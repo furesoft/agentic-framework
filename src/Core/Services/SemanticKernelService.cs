@@ -66,14 +66,18 @@ public sealed class SemanticKernelService : ISemanticKernelService
         }
     }
 
-    public async Task<string> SendAsync(IEnumerable<ChatMessageModel> history, CancellationToken cancellationToken = default)
+    public async Task<string> SendAsync(
+        IEnumerable<ChatMessageModel> history,
+        AgentConfig? agent = null,
+        CancellationToken cancellationToken = default)
     {
-        var chat = BuildChatHistory(history);
-        var executionSettings = CreateExecutionSettings();
-        var chatService = GetKernel().GetRequiredService<IChatCompletionService>();
+        var kernel = GetKernel();
+        var chat = BuildChatHistory(history, agent);
+        var executionSettings = CreateExecutionSettings(kernel, agent);
+        var chatService = kernel.GetRequiredService<IChatCompletionService>();
 
         var response = await chatService
-            .GetChatMessageContentAsync(chat, executionSettings, GetKernel(), cancellationToken)
+            .GetChatMessageContentAsync(chat, executionSettings, kernel, cancellationToken)
             .ConfigureAwait(false);
 
         return response.Content ?? string.Empty;
@@ -81,11 +85,12 @@ public sealed class SemanticKernelService : ISemanticKernelService
 
     public async IAsyncEnumerable<string> StreamAsync(
         IEnumerable<ChatMessageModel> history,
+        AgentConfig? agent = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var chat = BuildChatHistory(history);
-        var executionSettings = CreateExecutionSettings();
         var kernel = GetKernel();
+        var chat = BuildChatHistory(history, agent);
+        var executionSettings = CreateExecutionSettings(kernel, agent);
         var chatService = kernel.GetRequiredService<IChatCompletionService>();
 
         await foreach (var chunk in chatService
@@ -158,18 +163,63 @@ public sealed class SemanticKernelService : ISemanticKernelService
         }
     }
 
-    private OpenAIPromptExecutionSettings CreateExecutionSettings()
+    private OpenAIPromptExecutionSettings CreateExecutionSettings(Kernel kernel, AgentConfig? agent)
     {
         var settings = _settings.Current;
 
-        return new OpenAIPromptExecutionSettings
+        var executionSettings = new OpenAIPromptExecutionSettings
         {
-            Temperature = settings.Temperature,
-            FunctionChoiceBehavior = FunctionChoiceBehavior.Auto(autoInvoke: true),
+            Temperature = agent?.Temperature ?? settings.Temperature,
+            FunctionChoiceBehavior = CreateFunctionChoiceBehavior(kernel, agent),
         };
+
+        if (agent is not null)
+        {
+            // An empty model keeps the globally configured one, so a partly filled-in
+            // agent still produces a working request.
+            if (!string.IsNullOrWhiteSpace(agent.Model))
+            {
+                executionSettings.ModelId = agent.Model.Trim();
+            }
+
+            if (agent.MaxTokens is > 0)
+            {
+                executionSettings.MaxTokens = agent.MaxTokens;
+            }
+        }
+
+        return executionSettings;
     }
 
-    private static ChatHistory BuildChatHistory(IEnumerable<ChatMessageModel> messages)
+    /// <summary>
+    /// Restricts the automatically invoked plugins to the ones enabled on the agent.
+    /// Without an agent, or with an agent that enables none, every registered plugin stays available.
+    /// </summary>
+    private static FunctionChoiceBehavior CreateFunctionChoiceBehavior(Kernel kernel, AgentConfig? agent)
+    {
+        if (agent is null || agent.EnabledPlugins.Count == 0)
+        {
+            return FunctionChoiceBehavior.Auto(autoInvoke: true);
+        }
+
+        var enabled = new HashSet<string>(agent.EnabledPlugins, StringComparer.OrdinalIgnoreCase);
+
+        var functions = new List<KernelFunction>();
+
+        foreach (var plugin in kernel.Plugins)
+        {
+            if (enabled.Contains(plugin.Name))
+            {
+                functions.AddRange(plugin);
+            }
+        }
+
+        return functions.Count == 0
+            ? FunctionChoiceBehavior.Auto(autoInvoke: true)
+            : FunctionChoiceBehavior.Auto(functions, autoInvoke: true);
+    }
+
+    private static ChatHistory BuildChatHistory(IEnumerable<ChatMessageModel> messages, AgentConfig? agent)
     {
         var history = new ChatHistory();
 
@@ -190,6 +240,14 @@ public sealed class SemanticKernelService : ISemanticKernelService
                     history.AddUserMessage(message.Content);
                     break;
             }
+        }
+
+        // The agent's system prompt leads the conversation, but an explicitly supplied
+        // system message wins - it carries the user's own framing.
+        if (!string.IsNullOrWhiteSpace(agent?.SystemPrompt) &&
+            !history.Any(static message => message.Role == AuthorRole.System))
+        {
+            history.Insert(0, new ChatMessageContent(AuthorRole.System, agent!.SystemPrompt));
         }
 
         return history;
