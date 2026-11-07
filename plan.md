@@ -1,0 +1,295 @@
+# Master-Implementierungsplan: Avalonia AI-Agent Workspace
+
+**Target:** C# .NET 8/9, Avalonia UI, Semantic Kernel, LM Studio (local LLM)
+**UI-Sprachen:** Deutsch + Englisch (erweiterbar) · **Versionierung:** GitVersion · **Distribution:** Velopack
+
+> ⚠️ **Dieses Dokument enthält ausschließlich OFFENE Arbeit.**
+> Erledigte Tasks werden hier gelöscht und in [`implemented.md`](./implemented.md) dokumentiert.
+
+---
+
+## 🔄 Workflow-Regeln (verbindlich für die KI)
+
+| ID | Regel |
+|----|-------|
+| **W1** | **Single Source of Truth:** `plan.md` = offene Tasks. Nach Implementierung **und** grünem Build/Test: Task-Zeile hier entfernen, Eintrag in `implemented.md` anlegen. |
+| **W2** | **implemented.md-Format:** Datum · Task-ID · Titel · geänderte Dateien · Verifikation (Build/Test/manuell) · Entscheidungen & Gotchas. |
+| **W3** | **Keine Duplikate:** In `plan.md` stehen nur Task + Akzeptanzkriterium, keine Implementierungsdetails. |
+| **W4** | **Wissen sichern:** Neue Erkenntnisse (Gotchas, Befehle, API-Eigenheiten) sofort in die passende Skill-/Instruction-Datei schreiben. |
+| **W5** | **Token sparen:** Vor Code-Exploration `implemented.md` + `.github/skills/**` + `.github/instructions/**` lesen. Antworten kurz halten. |
+| **W6** | **i18n ist Pflicht:** Kein sichtbarer Text als Literal in `.axaml`/`.cs`. Immer Resource-Key verwenden. |
+| **W7** | **Commit pro Feature:** Nach jedem abgeschlossenen Feature (Build/Test grün) ein sauberer Commit im **Conventional-Commit-Format** (`feat(core): …`). Code- und Doku-Änderungen desselben Features gehören in denselben Commit. Keine `wip`-Commits. |
+
+### KI-Support-Dateien (wachsen mit dem Projekt)
+
+| Datei | Zweck |
+|-------|-------|
+| `.github/copilot-instructions.md` | Immer aktiv: Stack, Workflow, Befehle |
+| `.github/instructions/csharp-avalonia.instructions.md` | C#/AXAML-Konventionen (`**/*.cs`, `**/*.axaml`) |
+| `.github/instructions/localization.instructions.md` | i18n-Regeln (Keys, neue Sprache hinzufügen) |
+| `.github/skills/plan-tracking/SKILL.md` | Prozedur: Task abschließen → plan.md → implemented.md |
+| `.github/skills/avalonia-agent-workspace/SKILL.md` | Architektur-, Build- & Gotcha-Wissen (wird ab Phase 1 gefüllt) |
+| `implemented.md` | Historie aller erledigten Tasks |
+
+---
+
+## 📋 Project Structure
+
+```
+AvaloniaAgentWorkspace/
+├── src/
+│   ├── Core/                     # Bibliothek (UI-frei)
+│   │   ├── Models/               # AgentConfig, PluginMetadata, ChatMessageModel, PromptTemplate
+│   │   ├── Interfaces/           # ISemanticKernelService, INuGetPluginLoader, IMCPServerAdapter, ILocalizationService
+│   │   ├── Localization/         # LocalizationService, LocalizeExtension, Lang/{de,en}.json
+│   │   ├── Services/
+│   │   └── Plugins/
+│   │       ├── BuiltIn/          # SystemInfo, UtcpBridge, WebScraper
+│   │       └── Shared/
+│   └── App/                      # Avalonia UI-Host
+│       ├── App.axaml(.cs)
+│       ├── Program.cs
+│       ├── ViewModels/
+│       └── Views/
+├── tests/
+│   └── AvaloniaAgentWorkspace.Tests/   # inkl. LocalizationCompletenessTests
+├── tools/                        # Hilfsskripte (Translation-Export, LocalizationCheck)
+├── .github/
+│   ├── workflows/                # ci.yml, release.yml
+│   ├── instructions/
+│   └── skills/
+├── GitVersion.yml
+└── AvaloniaAgentWorkspace.sln
+```
+
+---
+
+## ✅ Phase 1: Core Setup & Infrastructure
+
+| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
+|---|------|--------|----------|--------------|---------------------|
+| 1.1 | Create solution + projects: `src/Core` (Library), `src/App` (Avalonia), `tests/AvaloniaAgentWorkspace.Tests` | ☐ | P0 | - | `dotnet build` succeeds |
+| 1.2 | Add NuGet packages: Avalonia, CommunityToolkit.Mvvm, Microsoft.SemanticKernel, Microsoft.Extensions.DependencyInjection | ☐ | P0 | 1.1 | Packages restore successfully |
+| 1.3 | Configure DI Container in `App.axaml.cs` | ☐ | P0 | 1.2 | Services resolvable |
+| 1.4 | Implement `ISemanticKernelService` + `SemanticKernelService` (LM Studio: http://localhost:1234/v1) | ☐ | P0 | 1.3 | Connects to LM Studio, streams responses |
+| 1.5 | Define Core Models: `AgentConfig`, `PluginMetadata`, `ChatMessageModel`, `PromptTemplate` | ☐ | P0 | 1.1 | Models compile, JSON serializable |
+| 1.6 | Create `MainWindow.axaml` with SplitView navigation shell | ☐ | P0 | 1.2 | Shell renders, navigation placeholders exist |
+| 1.7 | Implement base ViewModels: `MainViewModel`, `ViewModelBase` | ☐ | P0 | 1.3 | Navigation works between placeholder views |
+| 1.8 | Localization-Grundgerüst: `ILocalizationService` + JSON-Resources `Lang/de.json`/`en.json`, Culture-Erkennung (System → Fallback `en`) | ☐ | P0 | 1.2 | Sprache lädt korrekt beim Start |
+| 1.9 | `LocalizeExtension` (MarkupExtension) für AXAML + Sprachwechsel zur Laufzeit ohne Neustart | ☐ | P0 | 1.8 | `{loc:Localize Nav.Chat}` rendert; Culture-Switch aktualisiert UI live |
+| 1.10 | Basis-Resource-Keys für Shell/Navigation + Settings-Persistenz (`appsettings.user.json`) | ☐ | P0 | 1.8 | Keine hardcodierten Strings in der Shell |
+| 1.11 | `LocalizationCompletenessTests`: alle Keys existieren in allen Sprachen, keine Waisen | ☐ | P1 | 1.8 | Test schlägt bei fehlendem/überzähligem Key fehl |
+
+---
+
+## ✅ Phase 2: Native Plugins & MCP Adapter
+
+| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
+|---|------|--------|----------|--------------|---------------------|
+| 2.1 | Integrate SK Core Plugins: FileIO, Time, Http | ☐ | P0 | 1.4 | Functions callable from SK |
+| 2.2 | Implement `SystemInfoPlugin` (RAM, CPU, OS) | ☐ | P0 | 1.5 | Returns system info via `[KernelFunction]` |
+| 2.3 | Implement `UtcpBridgePlugin` (JSON-RPC bridge) | ☐ | P1 | 1.5 | Handles JSON-RPC requests |
+| 2.4 | Implement `WebScraperPlugin` | ☐ | P1 | 1.5 | Extracts web content |
+| 2.5 | Create `IMCPServerAdapter` interface | ☐ | P0 | 1.4 | Defines contract |
+| 2.6 | Implement `LocalMcpAdapter` (stdio + SSE transport) | ☐ | P0 | 2.5 | Discovers tools, maps to SK functions |
+| 2.7 | MCP Auto-Discovery UI (config path/URL input) | ☐ | P1 | 2.6 | User can add MCP servers, tools auto-discovered |
+
+---
+
+## ✅ Phase 3: Dynamic NuGet Plugin Loader
+
+| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
+|---|------|--------|----------|--------------|---------------------|
+| 3.1 | Create `INuGetPluginLoader` interface | ☐ | P0 | 1.4 | Defines search/load/unload contract |
+| 3.2 | Implement `DynamicPluginLoader` with `NuGet.Protocol` | ☐ | P0 | 3.1 | Searches NuGet v3 API |
+| 3.3 | Download & extract packages to `/plugins/{id}/{version}` | ☐ | P0 | 3.2 | Files on disk, versioned |
+| 3.4 | Load DLLs into isolated `AssemblyLoadContext` (collectible) | ☐ | P0 | 3.3 | Plugins load without polluting main context |
+| 3.5 | Scan for `[KernelFunction]` attributes & register with SK Kernel | ☐ | P0 | 3.4 | Functions invokable via SK |
+| 3.6 | Implement `Unload()` for clean plugin removal | ☐ | P0 | 3.4 | Memory released, no restart needed |
+| 3.7 | Plugin Sandbox: Permission system (FS, Network, System) | ☐ | P1 | 3.5 | User sees permissions before enabling |
+| 3.8 | Secure API Key storage per plugin (DPAPI/ProtectedData) | ☐ | P1 | 3.7 | Keys encrypted at rest |
+
+---
+
+## ✅ Phase 4: Agent Builder & Prompt Builder
+
+| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
+|---|------|--------|----------|--------------|---------------------|
+| 4.1 | Create `AgentEditorView` + `AgentEditorViewModel` | ☐ | P0 | 1.6 | CRUD for agent configs |
+| 4.2 | Implement Agent Config JSON serialization (prompt, temp, plugins) | ☐ | P0 | 1.5, 4.1 | Save/load works |
+| 4.3 | Create `PromptBuilderView` + `PromptBuilderViewModel` | ☐ | P0 | 1.6 | CO-STAR framework UI |
+| 4.4 | Implement CO-STAR Prompt Generator (Context, Objective, Style, Tone, Audience, Response) | ☐ | P0 | 4.3 | Generates structured prompts |
+| 4.5 | Variable Injection: `{{current_date}}`, `{{user_name}}`, `{{clipboard}}`, `{{installed_plugins}}` | ☐ | P1 | 4.4 | Placeholders resolve at runtime |
+| 4.6 | Prompt Optimizer Agent (meta-agent for best practices) | ☐ | P2 | 4.4 | Improves prompts with guardrails, examples |
+| 4.7 | Prompt A/B Testing Workbench | ☐ | P2 | 4.2 | Compare 2 agents side-by-side |
+| 4.8 | Export/Import Agent Cards (.json/.zip with plugins) | ☐ | P1 | 4.2 | Shareable agent packages |
+
+---
+
+## ✅ Phase 5: Chat UI & Tool Execution
+
+| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
+|---|------|--------|----------|--------------|---------------------|
+| 5.1 | Create `ChatView` + `ChatViewModel` | ☐ | P0 | 1.6 | Basic chat UI renders |
+| 5.2 | Real-time streaming from LM Studio | ☐ | P0 | 1.4, 5.1 | Tokens appear as generated |
+| 5.3 | Markdown rendering with syntax highlighting | ☐ | P0 | 5.1 | Code blocks, tables render |
+| 5.4 | Tool Execution Logs (expandable accordions per call) | ☐ | P0 | 1.4, 5.1 | Shows function, params, result |
+| 5.5 | Agent Switcher in Chat (dropdown to change active agent) | ☐ | P0 | 4.2, 5.1 | Switches config mid-session |
+| 5.6 | Tool Execution Inspector (DevTools panel) | ☐ | P1 | 5.4 | Shows raw JSON payloads |
+| 5.7 | System Tray + Global Hotkey (Alt+Space overlay) | ☐ | P2 | 5.1 | App hides to tray, opens overlay |
+
+---
+
+## ✅ Phase 6: Plugin Marketplace & Management
+
+| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
+|---|------|--------|----------|--------------|---------------------|
+| 6.1 | Create `PluginMarketplaceView` + ViewModel | ☐ | P0 | 3.1 | Search NuGet packages |
+| 6.2 | Install button → triggers DynamicPluginLoader | ☐ | P0 | 3.2, 6.1 | One-click install |
+| 6.3 | Create `PluginManagerView` + ViewModel | ☐ | P0 | 3.5 | List loaded plugins |
+| 6.4 | Enable/Disable/Uninstall plugins | ☐ | P0 | 3.6, 6.3 | Runtime toggle |
+| 6.5 | Plugin Settings UI (API keys, permissions) | ☐ | P1 | 3.7, 3.8 | Per-plugin config |
+| 6.6 | `SettingsView` + ViewModel: Sprache, Theme, LM-Studio-Endpoint, Datenverzeichnis | ☐ | P0 | 1.9, 1.10 | Einstellungen werden persistiert & sofort angewendet |
+
+---
+
+## ✅ Phase 7: CI/CD, Versionierung & Distribution
+
+| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
+|---|------|--------|----------|--------------|---------------------|
+| 7.1 | `GitVersion.yml` + `GitVersion.MsBuild` (ContinuousDeployment, Branch-Config) | ☐ | P0 | 1.1 | SemVer in AssemblyInfo & Build-Artefakten |
+| 7.2 | `.github/workflows/ci.yml`: restore → build → test → Localization-Check → Artefakte | ☐ | P0 | 7.1 | Workflow grün auf PR & main |
+| 7.3 | Velopack-Setup: `vpk`-Tool, `vpk pack`, Update-Feed-Konfiguration | ☐ | P0 | 7.2 | Setup-Installer + Update-Pakete erzeugt |
+| 7.4 | `.github/workflows/release.yml`: Tag → Velopack-Paket → GitHub Release + Feed | ☐ | P0 | 7.3 | Neues Release installierbar, Update erkannt |
+| 7.5 | Auto-Update-Check in App (`UpdateManager`) + lokalisierter UI-Hinweis | ☐ | P1 | 7.3, 6.6 | Update-Dialog erscheint, Strings lokalisiert |
+| 7.6 | Code-Signing vorbereiten (Secrets, optional aktivierbar) | ☐ | P2 | 7.4 | Signierte Binaries ohne Workflow-Änderung |
+
+---
+
+## ✅ Phase 8: Advanced Features (Post-MVP)
+
+| # | Feature | Priority | Notes |
+|---|---------|----------|-------|
+| 8.1 | Multi-Agent Workflows / Agent Swarm | P1 | Pipeline: Agent A → B → C |
+| 8.2 | Visual Graph Editor (NodeNetwork/PanAndZoom) | P2 | Drag-drop agent pipelines |
+| 8.3 | Trigger System: Cron, File Watcher, Webhooks | P2 | Background task execution |
+| 8.4 | Vector DB / RAG (Qdrant, Chroma, In-Memory) | P1 | Document memory for agents |
+| 8.5 | Adaptive Cards / Dynamic UI from Agent | P2 | Structured UI responses |
+| 8.6 | Token & Cost Dashboard | P2 | Usage analytics |
+| 8.7 | Lokalisierung der eingebauten Default-Prompts (CO-STAR-Vorlagen, Optimizer-Meta-Prompt) | P1 | Resource-Keys `Prompts.*` |
+| 8.8 | Übersetzungs-Workflow: Export/Import von Keys (CSV) für externe Übersetzer | P2 | Skript in `tools/` |
+
+---
+
+## 🔁 Querschnittsanforderungen (gelten für JEDEN UI-Task)
+
+1. Alle sichtbaren Texte über Resource-Keys – **kein Literal** in `.axaml`/`.cs` (siehe `.github/instructions/localization.instructions.md`).
+2. Kompilierte Bindings (`x:DataType`) in jeder View.
+3. Jede View hat ein ViewModel mit `[ObservableProperty]` / `[RelayCommand]` – keine Logik im Code-Behind.
+4. Neue Sprache = **1 JSON-Datei** + 1 Eintrag in `LocalizationOptions`.
+5. Task gilt erst als fertig, wenn `dotnet build` **und** `dotnet test` grün sind.
+
+---
+
+## 🤖 LLM Implementation Prompts (Sequential)
+
+> Use these prompts in order when implementing each phase.
+
+### Prompt 1: Core Setup
+```
+Create a .NET 8 Avalonia solution (src/Core library + src/App UI host) with CommunityToolkit.Mvvm. Configure DI in App.axaml.cs. Implement SemanticKernelService connecting to LM Studio (http://localhost:1234/v1) via OpenAI-compatible connector. Create MainWindow with SplitView navigation and placeholder views. Define core models: AgentConfig, PluginMetadata, ChatMessageModel, PromptTemplate. Add localization infrastructure: ILocalizationService, JSON resources Lang/de.json + Lang/en.json, LocalizeExtension markup extension, runtime culture switching, and LocalizationCompletenessTests.
+```
+
+### Prompt 2: Native Plugins & MCP
+```
+Implement SK Core Plugins (FileIO, Time, Http). Create SystemInfoPlugin, UtcpBridgePlugin, WebScraperPlugin with [KernelFunction] attributes. Build LocalMcpAdapter that connects to MCP servers via stdio/SSE, discovers tools via JSON-RPC, and dynamically registers them as SK functions. Add UI for MCP server config (path or URL).
+```
+
+### Prompt 3: Dynamic NuGet Plugin Loader
+```
+Create DynamicPluginLoader using NuGet.Protocol. Search NuGet v3 API, download packages to /plugins/{id}/{version}, load target-framework DLLs into collectible AssemblyLoadContext, scan for [KernelFunction] attributes, register with SK Kernel. Implement Unload() for clean removal. Add permission system (FS, Network, System) and secure API key storage per plugin.
+```
+
+### Prompt 4: Agent Studio & Prompt Builder
+```
+Build AgentEditorView/ViewModel for creating/editing agent configs (system prompt, temperature, plugins) as JSON. Build PromptBuilderView/ViewModel with CO-STAR framework (Context, Objective, Style, Tone, Audience, Response) and live preview. Add variable injection ({{current_date}}, {{user_name}}, etc.). Implement Prompt Optimizer meta-agent. Add A/B testing workbench. Export/import Agent Cards.
+```
+
+### Prompt 5: Chat UI
+```
+Create ChatView/ViewModel with: real-time streaming from LM Studio, Markdown rendering, expandable tool execution logs (function, params, result), agent switcher dropdown. Add Tool Execution Inspector panel (raw JSON payloads). Implement system tray + global hotkey (Alt+Space) for overlay mode.
+```
+
+### Prompt 6: Plugin Marketplace
+```
+Build PluginMarketplaceView for searching/installing NuGet packages. Build PluginManagerView for managing loaded plugins (enable/disable/uninstall). Integrate with DynamicPluginLoader. Add per-plugin settings UI for API keys and permissions.
+```
+
+### Prompt 7: CI/CD & Distribution
+```
+Set up GitVersion.yml and GitVersion.MsBuild. Create .github/workflows/ci.yml running restore, build, test and a localization completeness check, uploading artifacts. Add Velopack packaging (vpk pack) and .github/workflows/release.yml triggered by tags that publishes installer + update feed to GitHub Releases. Add an in-app update check using Velopack's UpdateManager with localized UI strings.
+```
+
+### Prompt 8: Advanced Features
+```
+Implement Multi-Agent Workflows (pipeline A→B→C), Visual Graph Editor (NodeNetwork/PanAndZoom), Trigger System (Cron/File/Webhook), Vector DB/RAG, Adaptive Cards, Token Dashboard. Add localization of built-in default prompts and a CSV export/import tool for translation keys.
+```
+
+> **Pflicht bei jeder Implementierung:** Nach grünem Build/Test Task aus `plan.md` entfernen, in `implemented.md` eintragen und das Wissen in `.github/skills/avalonia-agent-workspace/SKILL.md` ergänzen (Regeln W1–W6).
+
+---
+
+## ❓ Clarifying Questions for Additional Features
+
+Before implementing advanced features, please confirm:
+
+### Core Scope
+1. **Target Framework:** .NET 8 LTS or .NET 9 (current)?
+2. **LM Studio Only?** Or also support Ollama, OpenAI, Azure OpenAI?
+3. **Plugin Isolation:** Is `AssemblyLoadContext` (collectible) sufficient, or need process isolation?
+
+### Advanced Features Priority
+| Feature | Include? | Priority | Notes |
+|---------|----------|----------|-------|
+| **Multi-Agent Workflows** (Pipeline A→B→C) | ☐ Yes / ☐ No | P1/P2 | Core orchestration |
+| **Visual Graph Editor** (NodeNetwork) | ☐ Yes / ☐ No | P2 | Drag-drop pipelines |
+| **Trigger System** (Cron/File/Webhook) | ☐ Yes / ☐ No | P2 | Background execution |
+| **Vector DB / RAG** (Qdrant/Chroma/In-Memory) | ☐ Yes / ☐ No | P1 | Document memory |
+| **Adaptive Cards** (Dynamic UI from Agent) | ☐ Yes / ☐ No | P2 | Structured responses |
+| **Token/Cost Dashboard** | ☐ Yes / ☐ No | P2 | Usage analytics |
+
+### Security & Distribution
+4. **Plugin Signing:** Require signed packages? Verify signatures?
+5. **Velopack Updates:** Public GitHub releases or private feed?
+6. **Telemetry:** Opt-in usage analytics?
+
+### 🌍 Mehrsprachigkeit (i18n)
+| # | Frage | Vorschlag / Empfehlung |
+|---|-------|------------------------|
+| 7 | Welche Sprachen zum Start? | **Deutsch + Englisch** |
+| 8 | Standardsprache? | Systemsprache, Fallback **Englisch** |
+| 9 | Sprachwechsel zur Laufzeit (ohne Neustart)? | **Ja** |
+| 10 | Woher kommen Übersetzungen? | Manuell + optional LLM-gestützt (lokales Modell) |
+| 11 | Resource-Format? | **JSON** (diff-freundlich) statt `.resx` |
+| 12 | Sollen eingebaute Prompt-Vorlagen ebenfalls lokalisiert werden? | Ja (Task 8.7) |
+| 13 | Rechts-nach-links-Sprachen (z. B. Arabisch) geplant? | Nein → Layout bleibt LTR |
+
+### Performance & Plattform
+14. **Zielplattformen:** Windows-only oder auch Linux/macOS (Velopack-Support prüfen)?
+15. **Offline-Betrieb:** Muss die App vollständig ohne Internet laufen (NuGet-Marketplace dann optional)?
+
+---
+
+## 📝 Progress Tracking
+
+- ☐ = Not Started · 🔄 = In Progress · ✅ = Done (→ danach nach `implemented.md` verschieben)
+
+**Ablauf pro Task:**
+1. Task in `plan.md` auf 🔄 setzen
+2. Implementieren
+3. `dotnet build` + `dotnet test` grün
+4. Task-Zeile aus `plan.md` löschen
+5. Eintrag in `implemented.md` (Format siehe W2)
+6. Erkenntnisse in passende Skill-/Instruction-Datei schreiben (W4)
+
+**Current Phase:** 1 | **Next Milestone:** Core App + i18n-Grundgerüst lauffähig mit LM Studio Chat
