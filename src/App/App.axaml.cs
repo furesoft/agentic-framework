@@ -48,6 +48,7 @@ public partial class App : Application
 
         services.AddSingleton<ChatViewModel>();
         services.AddSingleton<AgentEditorViewModel>();
+        services.AddSingleton<PromptBuilderViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();

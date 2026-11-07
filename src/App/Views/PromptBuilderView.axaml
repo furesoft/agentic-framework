@@ -1,0 +1,93 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:pui="using:PleasantUI.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
+             x:Class="AvaloniaAgentWorkspace.App.Views.PromptBuilderView"
+             x:DataType="vm:PromptBuilderViewModel">
+
+    <Grid Margin="24" RowDefinitions="Auto,*" RowSpacing="16">
+        <StackPanel Grid.Row="0" Spacing="4">
+            <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="24">
+            <!-- CO-STAR input form. -->
+            <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="16" Margin="0,0,4,0">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding ContextLabel}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding Context, Mode=TwoWay}"
+                                 PlaceholderText="{Binding ContextHint}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 Height="96"
+                                 VerticalContentAlignment="Top" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding ObjectiveLabel}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding Objective, Mode=TwoWay}"
+                                 PlaceholderText="{Binding ObjectiveHint}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 Height="96"
+                                 VerticalContentAlignment="Top" />
+                    </StackPanel>
+
+                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="16">
+                        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                            <TextBlock Text="{Binding StyleLabel}" FontWeight="SemiBold" />
+                            <TextBox Text="{Binding Style, Mode=TwoWay}"
+                                     PlaceholderText="{Binding StyleHint}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
+                            <TextBlock Text="{Binding ToneLabel}" FontWeight="SemiBold" />
+                            <TextBox Text="{Binding Tone, Mode=TwoWay}"
+                                     PlaceholderText="{Binding ToneHint}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
+                            <TextBlock Text="{Binding AudienceLabel}" FontWeight="SemiBold" />
+                            <TextBox Text="{Binding Audience, Mode=TwoWay}"
+                                     PlaceholderText="{Binding AudienceHint}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+                            <TextBlock Text="{Binding ResponseLabel}" FontWeight="SemiBold" />
+                            <TextBox Text="{Binding Response, Mode=TwoWay}"
+                                     PlaceholderText="{Binding ResponseHint}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Button Content="{Binding ResetLabel}"
+                            Command="{Binding ResetCommand}"
+                            HorizontalAlignment="Left" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Live preview, selectable so it can be copied by hand. -->
+            <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="8">
+                <TextBlock Grid.Row="0" Text="{Binding PreviewLabel}" FontWeight="SemiBold" />
+
+                <pui:PleasantBorder Grid.Row="1">
+                    <Grid Margin="16">
+                        <TextBlock Text="{Binding EmptyPreview}"
+                                   Opacity="0.5"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding !HasContent}" />
+                        <ScrollViewer IsVisible="{Binding HasContent}">
+                            <SelectableTextBlock Text="{Binding GeneratedPrompt}"
+                                                 TextWrapping="Wrap"
+                                                 FontFamily="Consolas,Menlo,monospace" />
+                        </ScrollViewer>
+                    </Grid>
+                </pui:PleasantBorder>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -11,6 +11,8 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 4.3 | `PromptBuilderView` + `PromptBuilderViewModel` (CO-STAR-Formular mit Live-Vorschau) | ✅ |
+| 2026-11-07 | 4.4 | CO-STAR Prompt-Generator (Context, Objective, Style, Tone, Audience, Response) | ✅ |
 | 2026-11-07 | 4.1 | `AgentEditorView` + `AgentEditorViewModel` (Agenten-Liste mit Detailformular) | ✅ |
 | 2026-11-07 | 5.2 | Streaming-Antworten in der Chat-UI | 🧪 |
 | 2026-11-07 | 5.1 | `ChatView` + `ChatViewModel` mit Verlauf, Senden und Stoppen | ✅ |
@@ -43,6 +45,21 @@
 ---
 
 ## Details
+
+### [2026-11-07] 4.3 / 4.4 – `PromptBuilderView` + `PromptBuilderViewModel` (CO-STAR)
+- **Status:** ✅
+- **Dateien:** `src/App/ViewModels/PromptBuilderViewModel.cs`, `src/App/Views/PromptBuilderView.axaml`, `src/App/Views/PromptBuilderView.axaml.cs`, `src/App/App.axaml.cs`, `src/App/ViewModels/MainViewModel.cs`, `src/Core/Localization/Lang/{de,en}.json`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` → 0 Warnungen / 0 Fehler; `dotnet test` → 95/95 grün.
+- **Entscheidungen:**
+  - 4.3 und 4.4 in einem Schritt umgesetzt: die Live-Vorschau *ist* der CO-STAR-Generator, ein separater "Generieren"-Button wäre nur ein zusätzlicher Klick.
+  - `GeneratedPrompt` ist eine berechnete Property (kein Zustand); jedes Feld trägt `[NotifyPropertyChangedFor(nameof(GeneratedPrompt))]`, damit die Vorschau beim Tippen mitläuft.
+  - Leere Abschnitte werden weggelassen; Abschnittsüberschriften kommen aus dem Katalog (`## {lokalisierter Titel}`), damit der Prompt der UI-Sprache folgt.
+  - Kein Kopier-Button: `SelectableTextBlock` erlaubt manuelles Kopieren, ohne dass das ViewModel eine Clipboard-Abhängigkeit bekommt.
+  - `ResetCommand` leert alle sechs Felder; `HasContent` schaltet zwischen Empty-State und Vorschau um.
+- **Gotchas:**
+  - `CultureChanged` ist ein schwaches Event → Handler in `readonly`-Feld halten, sonst bleibt die UI nach Sprachwechsel deutsch.
+  - `TextBlock` kennt kein `TextWrapping`-Problem, aber mehrzeilige Felder brauchen `AcceptsReturn="True"` **und** `TextWrapping="Wrap"`; `VerticalScrollBarVisibility` existiert auf `TextBox` nicht (AVLN2000).
+  - `FontFamily="Consolas,Menlo,monospace"` funktioniert als Fallback-Liste; kein `FontFamily`-Resource-Key nötig.
 
 ### [2026-11-07] 4.1 – `AgentEditorView` + `AgentEditorViewModel`
 - **Status:** ✅

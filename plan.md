@@ -124,9 +124,7 @@ AvaloniaAgentWorkspace/
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
 | 4.2 | Implement Agent Config JSON serialization (prompt, temp, plugins) | ☐ | P0 | - | Save/load works |
-| 4.3 | Create `PromptBuilderView` + `PromptBuilderViewModel` | ☐ | P0 | - | CO-STAR framework UI |
-| 4.4 | Implement CO-STAR Prompt Generator (Context, Objective, Style, Tone, Audience, Response) | ☐ | P0 | 4.3 | Generates structured prompts |
-| 4.5 | Variable Injection: `{{current_date}}`, `{{user_name}}`, `{{clipboard}}`, `{{installed_plugins}}` | ☐ | P1 | 4.4 | Placeholders resolve at runtime |
+| 4.5 | Variable Injection: `{{current_date}}`, `{{user_name}}`, `{{clipboard}}`, `{{installed_plugins}}` | ☐ | P1 | - | Placeholders resolve at runtime |
 | 4.6 | Prompt Optimizer Agent (meta-agent for best practices) | ☐ | P2 | 4.4 | Improves prompts with guardrails, examples |
 | 4.7 | Prompt A/B Testing Workbench | ☐ | P2 | 4.2 | Compare 2 agents side-by-side |
 | 4.8 | Export/Import Agent Cards (.json/.zip with plugins) | ☐ | P1 | 4.2 | Shareable agent packages |

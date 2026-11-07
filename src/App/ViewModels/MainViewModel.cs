@@ -13,16 +13,18 @@ public sealed class MainViewModel : ViewModelBase
         ILocalizationService localization,
         ChatViewModel chat,
         AgentEditorViewModel agentEditor,
+        PromptBuilderViewModel promptBuilder,
         SettingsViewModel settings)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(agentEditor);
+        ArgumentNullException.ThrowIfNull(promptBuilder);
         ArgumentNullException.ThrowIfNull(settings);
 
         ChatPage = chat;
         AgentEditorPage = agentEditor;
-        PromptBuilderPage = new PlaceholderViewModel(localization, "PromptBuilder.Title");
+        PromptBuilderPage = promptBuilder;
         MarketplacePage = new PlaceholderViewModel(localization, "Marketplace.Title");
         PluginManagerPage = new PlaceholderViewModel(localization, "PluginManager.Title");
         SettingsPage = settings;
@@ -35,7 +37,7 @@ public sealed class MainViewModel : ViewModelBase
     public AgentEditorViewModel AgentEditorPage { get; }
 
     /// <summary>Page of the prompt builder.</summary>
-    public PlaceholderViewModel PromptBuilderPage { get; }
+    public PromptBuilderViewModel PromptBuilderPage { get; }
 
     /// <summary>Page of the marketplace.</summary>
     public PlaceholderViewModel MarketplacePage { get; }
