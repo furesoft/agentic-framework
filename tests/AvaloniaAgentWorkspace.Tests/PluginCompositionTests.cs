@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.ComponentModel.Composition;
 using System.IO;
 using System.Linq;
@@ -8,6 +9,7 @@ using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 using AvaloniaAgentWorkspace.Core.Plugins.Composition;
 using AvaloniaAgentWorkspace.Core.Plugins.Contracts;
+using Microsoft.SemanticKernel;
 using Xunit;
 
 namespace AvaloniaAgentWorkspace.Tests;
@@ -223,7 +225,7 @@ public sealed class CompositionSamplePlugin : IAgentPlugin, IUiPlugin
     public IReadOnlyList<PluginViewContribution> Views => [];
 }
 
-/// <summary>Plugin that exports only the agent contract.</summary>
+/// <summary>Plugin that exports only the agent contract and contributes kernel functions.</summary>
 [Export(typeof(IAgentPlugin))]
 public sealed class AgentOnlyCompositionPlugin : IAgentPlugin
 {
@@ -238,6 +240,11 @@ public sealed class AgentOnlyCompositionPlugin : IAgentPlugin
     public string? Description => null;
 
     public object AgentFunctions => this;
+
+    /// <summary>Minimal kernel function; the function-echo keeps the call observable.</summary>
+    [KernelFunction]
+    [Description("Returns the given text unchanged.")]
+    public string Echo(string text) => text;
 }
 
 /// <summary>Plugin that exports two contracts, so MEF would instantiate it twice.</summary>

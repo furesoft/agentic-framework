@@ -119,7 +119,6 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 3.6 | Agent-Fähigkeiten registrieren (`IAgentPlugin` → SK-Kernel) | ☐ | P0 | 3.5 | Exportierte `[KernelFunction]` im Kernel aufrufbar |
 | 3.7 | UI-Beiträge einbinden (`IUiPlugin` → Navigation + View-Auflösung) | ☐ | P0 | 3.5 | Plugin-Seite erscheint in der Navigation, ohne App-Neustart |
 | 3.8 | `Unload()` – Entladen inkl. Kernel-Abmeldung | ☐ | P0 | 3.5, 3.6 | ALC entladen, Funktionen abgemeldet, kein Neustart nötig |
 | 3.9 | Plugin-Sandbox: Berechtigungen (FS, Network, System) | ☐ | P1 | 3.6 | Nutzer sieht Rechte vor dem Aktivieren |

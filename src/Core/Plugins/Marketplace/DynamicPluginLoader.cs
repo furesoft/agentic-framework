@@ -2,21 +2,25 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Plugins.Composition;
 using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.Extensions.Logging;
+using Microsoft.SemanticKernel;
 using NuGet.Protocol;
 using NuGet.Protocol.Core.Types;
 
 namespace AvaloniaAgentWorkspace.Core.Plugins.Marketplace;
 
 /// <summary>
-/// Discovers agent-workspace plugins on a NuGet v3 feed. This stage of the plugin phase covers the
-/// search side of the <see cref="INuGetPluginLoader"/> contract; downloading, MEF composition and
-/// unloading are added by the follow-up tasks of the plugin phase.
+/// Discovers agent-workspace plugins on a NuGet v3 feed and loads the packages the user installs.
+/// Loading installs the package on disk, composes its MEF exports and registers the
+/// <c>[KernelFunction]</c> methods of every agent contributor with the Semantic Kernel.
+/// Unloading is added by the follow-up task of the plugin phase.
 /// </summary>
 public sealed class DynamicPluginLoader : INuGetPluginLoader
 {
@@ -27,20 +31,42 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
     public const string PluginsFolderName = "plugins";
 
     private readonly IAppSettingsService _settingsService;
+    private readonly IPluginPackageManager _packageManager;
+    private readonly IPluginCompositionService _compositionService;
+    private readonly ISemanticKernelService _kernelService;
     private readonly ILogger<DynamicPluginLoader> _logger;
     private readonly SourceRepository _repository;
+    private readonly Lock _sync = new();
+
+    // Loaded plugins and their compositions live side by side: the state is what the UI shows,
+    // the composition keeps the container and the collectible load context alive until unload.
+    private readonly List<LoadedNuGetPlugin> _loaded = [];
+    private readonly Dictionary<string, ComposedPlugin> _compositions =
+        new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Creates a loader that searches the public NuGet feed.</summary>
     /// <param name="settingsService">Provides the data directory used for installed plugins.</param>
-    /// <param name="logger">Receives diagnostics for failed feed requests.</param>
+    /// <param name="packageManager">Downloads and extracts the packages.</param>
+    /// <param name="compositionService">Composes the package assemblies through MEF.</param>
+    /// <param name="kernelService">Receives the <c>[KernelFunction]</c> methods of the plugins.</param>
+    /// <param name="logger">Receives diagnostics for failed feed requests and skipped plugins.</param>
     public DynamicPluginLoader(
         IAppSettingsService settingsService,
+        IPluginPackageManager packageManager,
+        IPluginCompositionService compositionService,
+        ISemanticKernelService kernelService,
         ILogger<DynamicPluginLoader> logger)
     {
         ArgumentNullException.ThrowIfNull(settingsService);
+        ArgumentNullException.ThrowIfNull(packageManager);
+        ArgumentNullException.ThrowIfNull(compositionService);
+        ArgumentNullException.ThrowIfNull(kernelService);
         ArgumentNullException.ThrowIfNull(logger);
 
         _settingsService = settingsService;
+        _packageManager = packageManager;
+        _compositionService = compositionService;
+        _kernelService = kernelService;
         _logger = logger;
         _repository = Repository.Factory.GetCoreV3(DefaultSourceUrl);
     }
@@ -52,18 +78,19 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
             PluginsFolderName);
 
     /// <inheritdoc />
-    public IReadOnlyList<LoadedNuGetPlugin> LoadedPlugins => [];
+    public IReadOnlyList<LoadedNuGetPlugin> LoadedPlugins
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return [.. _loaded];
+            }
+        }
+    }
 
     /// <inheritdoc />
-    /// <remarks>
-    /// Declared with explicit accessors: nothing is loaded yet, and an unused field-like event
-    /// would raise CS0067.
-    /// </remarks>
-    public event EventHandler? LoadedPluginsChanged
-    {
-        add { }
-        remove { }
-    }
+    public event EventHandler? LoadedPluginsChanged;
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<NuGetPluginPackage>> SearchAsync(
@@ -180,10 +207,7 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
     }
 
     /// <inheritdoc />
-    /// <exception cref="NotSupportedException">
-    /// Downloading and composing packages is not part of the search stage yet.
-    /// </exception>
-    public Task<LoadedNuGetPlugin> LoadAsync(
+    public async Task<LoadedNuGetPlugin> LoadAsync(
         string packageId,
         string version,
         CancellationToken cancellationToken = default)
@@ -191,8 +215,114 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
         ArgumentException.ThrowIfNullOrWhiteSpace(packageId);
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
 
-        throw new NotSupportedException(
-            "Loading NuGet plugins requires the download and MEF composition stage, which is not implemented yet.");
+        ThrowIfAlreadyLoaded(packageId);
+
+        var package = await _packageManager
+            .InstallAsync(packageId, version, cancellationToken)
+            .ConfigureAwait(false);
+
+        var composition = _compositionService.Compose(package);
+        var assemblyPath = composition.AssemblyPaths.Count > 0 ? composition.AssemblyPaths[0] : string.Empty;
+
+        var pluginNames = new List<string>();
+        var functionNames = new List<string>();
+
+        try
+        {
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var agentPlugin in composition.AgentPlugins)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var functions = agentPlugin.AgentFunctions;
+                if (functions is null)
+                {
+                    _logger.LogWarning(
+                        "Plugin '{PluginId}' in package '{PackageId}' provides no agent functions; skipping it.",
+                        agentPlugin.Id,
+                        package.PackageId);
+
+                    continue;
+                }
+
+                var pluginName = CreatePluginName(agentPlugin.Id, package.PackageId, usedNames);
+
+                KernelPlugin kernelPlugin;
+                try
+                {
+                    kernelPlugin = KernelPluginFactory.CreateFromObject(functions, pluginName);
+                }
+                catch (Exception exception) when (exception is KernelException or ArgumentException)
+                {
+                    // A plugin without any [KernelFunction] contributes nothing to the agent; it
+                    // stays a UI-only contributor instead of failing the whole package.
+                    _logger.LogWarning(
+                        exception,
+                        "Plugin '{PluginId}' in package '{PackageId}' exposes no [KernelFunction]; skipping it.",
+                        agentPlugin.Id,
+                        package.PackageId);
+
+                    continue;
+                }
+
+                _kernelService.RegisterPlugin(functions, pluginName);
+                pluginNames.Add(pluginName);
+                functionNames.AddRange(kernelPlugin.Select(function => function.Name));
+
+                if (assemblyPath.Length == 0)
+                {
+                    assemblyPath = functions.GetType().Assembly.Location;
+                }
+            }
+
+            if (pluginNames.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    $"The package '{package.PackageId}' version '{package.Version}' contains no [KernelFunction] method to register.");
+            }
+        }
+        catch
+        {
+            composition.Dispose();
+            throw;
+        }
+
+        var state = new LoadedNuGetPlugin
+        {
+            PackageId = package.PackageId,
+            Version = package.Version,
+            PluginName = pluginNames[0],
+            InstallDirectory = package.InstallDirectory,
+            AssemblyPath = assemblyPath,
+            FunctionNames = functionNames,
+        };
+
+        lock (_sync)
+        {
+            // A concurrent load of the same package may have won the race while the package was
+            // being installed; the second composition has to be dropped, not registered twice.
+            if (!_compositions.TryAdd(package.PackageId, composition))
+            {
+                composition.Dispose();
+
+                throw new InvalidOperationException(
+                    $"The plugin package '{package.PackageId}' is already loaded.");
+            }
+
+            _loaded.Add(state);
+        }
+
+        _logger.LogInformation(
+            "Loaded plugin package '{PackageId}' version '{Version}' with {FunctionCount} kernel function(s): {FunctionNames}.",
+            package.PackageId,
+            package.Version,
+            functionNames.Count,
+            string.Join(", ", functionNames));
+
+        LoadedPluginsChanged?.Invoke(this, EventArgs.Empty);
+
+        return state;
     }
 
     /// <inheritdoc />
@@ -212,7 +342,79 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
     }
 
     /// <inheritdoc />
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        ComposedPlugin[] compositions;
+
+        lock (_sync)
+        {
+            compositions = [.. _compositions.Values];
+            _compositions.Clear();
+            _loaded.Clear();
+        }
+
+        foreach (var composition in compositions)
+        {
+            composition.Dispose();
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    private void ThrowIfAlreadyLoaded(string packageId)
+    {
+        lock (_sync)
+        {
+            if (_compositions.ContainsKey(packageId))
+            {
+                throw new InvalidOperationException(
+                    $"The plugin package '{packageId}' is already loaded.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Derives the kernel plugin name from the plugin id, falling back to the package id. Dots,
+    /// dashes and any other separator become underscores because <c>[KernelFunction]</c> names may
+    /// only contain letters, digits and underscores.
+    /// </summary>
+    private static string CreatePluginName(string pluginId, string packageId, HashSet<string> usedNames)
+    {
+        var baseName = ToName(pluginId);
+
+        if (baseName.Length == 0)
+        {
+            baseName = ToName(packageId);
+        }
+
+        if (baseName.Length == 0)
+        {
+            baseName = "plugin";
+        }
+
+        var uniqueName = baseName;
+        var suffix = 2;
+
+        while (!usedNames.Add(uniqueName))
+        {
+            uniqueName = $"{baseName}_{suffix}";
+            suffix++;
+        }
+
+        return uniqueName;
+    }
+
+    private static string ToName(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+
+        foreach (var character in value)
+        {
+            builder.Append(char.IsAsciiLetterOrDigit(character) ? character : '_');
+        }
+
+        return builder.ToString().Trim('_');
+    }
 
     private static NuGetPluginPackage Map(IPackageSearchMetadata metadata)
     {

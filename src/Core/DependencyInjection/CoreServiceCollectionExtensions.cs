@@ -81,7 +81,13 @@ public static class CoreServiceCollectionExtensions
 
         // The default loader searches the public NuGet feed. Hosts without network access can
         // still swap in NullNuGetPluginLoader; TryAdd keeps that override regardless of order.
-        services.TryAddSingleton<INuGetPluginLoader, DynamicPluginLoader>();
+        services.TryAddSingleton<INuGetPluginLoader>(sp =>
+            new DynamicPluginLoader(
+                sp.GetRequiredService<IAppSettingsService>(),
+                sp.GetRequiredService<IPluginPackageManager>(),
+                sp.GetRequiredService<IPluginCompositionService>(),
+                sp.GetRequiredService<ISemanticKernelService>(),
+                sp.GetRequiredService<ILogger<DynamicPluginLoader>>()));
 
         // Owns the on-disk plugin packages; every plugin stage installs through this service so
         // the {plugins}/{id}/{version} layout stays in one place.

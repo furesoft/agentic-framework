@@ -20,4 +20,10 @@
     <EmbeddedResource Include="Localization\Lang\*.json" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The plugin loader tests build compositions directly so they can cover plugin shapes that
+         no compiled test assembly can express (missing kernel functions, duplicate ids). -->
+    <InternalsVisibleTo Include="AvaloniaAgentWorkspace.Tests" />
+  </ItemGroup>
+
 </Project>

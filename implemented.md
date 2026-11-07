@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 3.6 | Agent-Fähigkeiten registrieren (`IAgentPlugin` → SK-Kernel): Paket installieren, MEF-komponieren, `[KernelFunction]`s registrieren, `FunctionNames` füllen | ✅ |
 | 2026-11-07 | 3.5 | MEF-Komposition in collectiblem `AssemblyLoadContext` (`IPluginCompositionService`, `PluginLoadContext`, `ComposedPlugin`, `HostSharedAssemblies`) | ✅ |
 | 2026-11-07 | 3.3 | Download & Extraktion von Plugin-Paketen nach `{DataDirectory}/plugins/{id}/{version}` (`IPluginPackageManager`, atomar über Staging-Verzeichnis) | ✅ |
 | 2026-11-07 | 3.4 | MEF-Kontrakte in Core (`IAgentWorkspacePlugin`, `IAgentPlugin`, `IUiPlugin`, `PluginViewContribution`) – UI-frei, per Reflection-Test abgesichert | ✅ |
@@ -60,6 +61,34 @@
 ---
 
 ## Details
+
+### [2026-11-07] 3.6 – Agent-Fähigkeiten registrieren (`IAgentPlugin` → SK-Kernel)
+
+**Status:** ✅
+
+**Dateien**
+- `src/Core/Plugins/Marketplace/DynamicPluginLoader.cs` — `LoadAsync` installiert das Paket, komponiert es und registriert die `[KernelFunction]`s; Kompositionen werden bis zum Entladen gehalten
+- `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` — `INuGetPluginLoader` per Factory registriert (Loader braucht Paketmanager, Komposition, Kernel und Logger)
+- `src/Core/AvaloniaAgentWorkspace.Core.csproj` — `InternalsVisibleTo("AvaloniaAgentWorkspace.Tests")` für direkte `ComposedPlugin`-Konstruktion in Tests
+- `tests/AvaloniaAgentWorkspace.Tests/DynamicPluginLoaderTests.cs` — 9 neue Tests (Registrierung, Zustand, doppeltes Laden, Namenskollisionen, fehlende Funktionen, echte Komposition, Dispose)
+
+**Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` → erfolgreich, 0 Warnungen · `dotnet test` → **258/258 grün**
+
+**Entscheidungen**
+- **`LoadAsync` ruft `IPluginPackageManager.InstallAsync` auf, statt einen Pfad zu erwarten.** Der Vertrag von `INuGetPluginLoader` verlangt Installieren auf Platte; das Zustandsmodell `LoadedNuGetPlugin` braucht `InstallDirectory` und `AssemblyPath`.
+- **`ComposedPlugin` bleibt im Feld `_compositions` erhalten.** Komposition und Zustand sind getrennte Sammlungen: `_loaded` ist das, was die UI zeigt, `_compositions` hält Container **und** collectible ALC bis zum Entladen am Leben. Ohne diese Referenz würde der GC das ALC einsammeln und MEF-Instanzen wären tot.
+- **`IReadOnlyList<LoadedNuGetPlugin>`-Snapshot statt Live-Liste.** `lock (_sync) { return [.. _loaded]; }` verhindert, dass die UI eine Liste liest, während sie verändert wird.
+- **Eindeutige Plugin-Namen per Suffix, nicht per Ausnahme.** Zwei Plugins mit demselben `Id` in verschiedenen Paketen würden sich im Kernel überschreiben; `CreatePluginName` hängt `_2`, `_3` … an, weil `[KernelFunction]`-Namen nur Buchstaben, Ziffern und Unterstriche erlauben (`ToName` ersetzt alles andere).
+- **Fehlende `[KernelFunction]`s im *einzelnen* Plugin überspringen, im *gesamten* Paket nicht.** Ein reines UI-Plugin, das zusätzlich `IAgentPlugin` implementiert, darf das Laden nicht verhindern; findet sich im ganzen Paket nichts Registrierbares, ist das ein Fehler (`InvalidOperationException`), weil `FunctionNames` sonst leer bliebe.
+- **`catch`-Filter `KernelException or ArgumentException`.** `KernelPluginFactory.CreateFromObject` wirft `ArgumentException` (nicht `KernelException`), wenn die Instanz keine `[KernelFunction]`-Methoden hat — erst der Testlauf hat das gezeigt.
+- **Kein `UnregisterPlugin` in diesem Task.** `SemanticKernelService` kann Plugins nur ersetzen; Abmelden gehört zu 3.8 (`Unload`).
+
+**Gotchas**
+- **Alles nach `Compose` muss in einem `try/catch` mit `composition.Dispose()` stehen.** Sonst bleibt bei einem Registrierungsfehler ein geladenes ALC samt MEF-Container zurück und die Abhängigkeiten des Plugins bleiben gesperrt — der Test `LoadAsync_PluginWithoutKernelFunction_ThrowsAndReleasesComposition` sichert das ab.
+- **`AssemblyPath` kommt aus `ComposedPlugin.AssemblyPaths[0]`, nicht aus dem Paketmodell.** Ein Paket kann mehrere Assemblies enthalten; nur die erste ist der Anker für die Anzeige. Ist die Liste leer, fällt der Loader auf `functions.GetType().Assembly.Location` zurück.
+- **`internal ComposedPlugin`-Konstruktor erfordert `InternalsVisibleTo`.** Tests komponieren direkt, um Plugin-Formen abzudecken, die keine kompilierte Test-Assembly ausdrücken kann (fehlende Kernel-Funktionen, doppelte Ids).
+- **Die echte Komposition braucht ein existierendes Verzeichnis.** `PluginCompositionService` wirft `DirectoryNotFoundException`, wenn `InstallDirectory` fehlt — der Test-Fake muss deshalb `AppContext.BaseDirectory` überschreiben können.
+- **`DisposeAsync` ist absichtlich nicht `async`.** Es gibt nichts zu awaiten; es werden nur Container und ALC entsorgt (`ValueTask.CompletedTask`).
 
 ### [2026-11-07] 3.5 – MEF-Komposition in collectiblem `AssemblyLoadContext`
 
