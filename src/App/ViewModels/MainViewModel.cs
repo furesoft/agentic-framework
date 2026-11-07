@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Icons = PleasantUI.MaterialIcons;
 
 namespace AvaloniaAgentWorkspace.App.ViewModels;
 
@@ -19,12 +20,12 @@ public sealed partial class MainViewModel : ViewModelBase
 
         Items =
         [
-            new NavigationItem(localization, "Nav.Chat", "\uE8BD", new PlaceholderViewModel(localization, "Chat.Title")),
-            new NavigationItem(localization, "Nav.AgentEditor", "\uE77B", new PlaceholderViewModel(localization, "AgentEditor.Title")),
-            new NavigationItem(localization, "Nav.PromptBuilder", "\uE70F", new PlaceholderViewModel(localization, "PromptBuilder.Title")),
-            new NavigationItem(localization, "Nav.Marketplace", "\uE719", new PlaceholderViewModel(localization, "Marketplace.Title")),
-            new NavigationItem(localization, "Nav.PluginManager", "\uE74C", new PlaceholderViewModel(localization, "PluginManager.Title")),
-            new NavigationItem(localization, "Nav.Settings", "\uE713", settings),
+            new NavigationItem(localization, "Nav.Chat", Icons.ChatOutline, new PlaceholderViewModel(localization, "Chat.Title")),
+            new NavigationItem(localization, "Nav.AgentEditor", Icons.RobotOutline, new PlaceholderViewModel(localization, "AgentEditor.Title")),
+            new NavigationItem(localization, "Nav.PromptBuilder", Icons.TextBoxEditOutline, new PlaceholderViewModel(localization, "PromptBuilder.Title")),
+            new NavigationItem(localization, "Nav.Marketplace", Icons.StorefrontOutline, new PlaceholderViewModel(localization, "Marketplace.Title")),
+            new NavigationItem(localization, "Nav.PluginManager", Icons.PuzzleOutline, new PlaceholderViewModel(localization, "PluginManager.Title")),
+            new NavigationItem(localization, "Nav.Settings", Icons.CogOutline, settings),
         ];
 
         _selectedItem = Items[0];

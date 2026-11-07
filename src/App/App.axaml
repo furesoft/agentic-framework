@@ -2,6 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="AvaloniaAgentWorkspace.App.App"
              xmlns:local="using:AvaloniaAgentWorkspace.App"
+             xmlns:pui="using:PleasantUI"
+             xmlns:puikit="using:PleasantUI.ToolKit"
              RequestedThemeVariant="Default">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
 
@@ -9,7 +11,17 @@
         <local:ViewLocator />
     </Application.DataTemplates>
 
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- ToolKit liefert Dialoge, Theme-Editor und Hilfs-Controls als Styles/Ressourcen. -->
+                <puikit:PleasantUIToolKit />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
     <Application.Styles>
-        <FluentTheme />
+        <!-- PleasantUI ersetzt das Fluent-Theme vollständig (inkl. Controls-Templates). -->
+        <pui:PleasantTheme />
     </Application.Styles>
 </Application>

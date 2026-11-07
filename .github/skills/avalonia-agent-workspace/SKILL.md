@@ -81,7 +81,10 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[MCP]** SK-Pluginnamen erlauben nur Buchstaben/Ziffern/`_` → Servernamen normalisieren (Leerzeichen/Bindestriche), sonst wirft `KernelPluginFactory`.
 - **[MCP]** `Microsoft.Extensions.AI.Abstractions` 10.x enthält `HostedMcpServerTool`/`McpServerToolCallContent` – das ist die **serverseitige** Hosted-Variante, kein lokaler MCP-Client; nicht verwechseln.
 - **[PowerShell 5.1]** Reflection über net9-Assemblies scheitert (`System.Runtime, Version=9.0.0.0` nicht gefunden) → temporäres `dotnet`-Konsolenprojekt für API-Probes, danach löschen.
-- **[PleasantUI]** Paket-TFM und Avalonia-Version müssen zum Projekt passen: **5.2.2** = `net9.0` + Avalonia 12.0.0 (passt zu net9.0/Avalonia 12.1.5), **5.3.1** = `net10.0` + Avalonia 12.1.1 → erst nach der .NET-10-Migration heben. Vor jedem Bump `pleasantui.nuspec` prüfen.
+- **[PleasantUI]** Paket-TFM und Avalonia-Version müssen zum Projekt passen: **5.2.2** = `net9.0` + Avalonia 12.0.0 (passt zu net9.0/Avalonia 12.1.5), **5.3.1** = `net10.0` + Avalonia 12.1.1 → erst nach der .NET-10-Migration heben. Vor jedem Bump `pleasantui.nuspec` prüfen. `PleasantUI.MaterialIcons` hat **keine** 5.3.x – letzte Version ist 5.2.2.
+- **[PleasantUI]** Theme-Aktivierung: `PleasantTheme(IServiceProvider serviceProvider = null)` → `<pui:PleasantTheme />` funktioniert direkt in `App.axaml`, `null` ist zulässig. `FluentTheme` **entfernen** (PleasantUI ist ein vollständiges Theme). `PleasantUIToolKit` (`ResourceDictionary`) als `MergedDictionaries`-Eintrag in `Application.Resources`.
+- **[PleasantUI]** Icon-Typ heißt `PleasantUI.MaterialIcons` (Klasse `MaterialIcons` im Namespace `PleasantUI`) → Alias `using Icons = PleasantUI.MaterialIcons;`. `PleasantUI.MaterialIcons.MaterialIcons` gibt es nicht (`CS0426`). ~7450 statische `Geometry`-Felder, keine XAML-Ressourcen → nur `x:Static` oder C#.
+- **[PleasantUI]** Icons in XAML immer als `PathIcon` (erbt `Foreground`, bekommt Theme-Hover/Selection) – **nie** Glyph-Strings mit `SymbolThemeFontFamily` und nie eigene `Fill`-Literale.
 
 ## Offene Fragen / zu verifizieren
 

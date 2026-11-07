@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | UI.1 | PleasantUI-Theme, `MaterialIcons` und `ToolKit` aktiviert | ✅ |
 | 2026-11-07 | 2.6 | `LocalMcpAdapter` (stdio + SSE) + SK-Plugin-Brücke | ✅ |
 | 2026-11-07 | 2.5 | `IMCPServerAdapter` + MCP-Modelle | ✅ |
 | 2026-11-07 | 2.2 | `SystemInfoPlugin` (OS, CPU, RAM) | ✅ |
@@ -31,6 +32,28 @@
 ---
 
 ## Details
+
+### [2026-11-07] UI.1 – PleasantUI-Theme, `MaterialIcons` und `ToolKit` aktiviert
+- **Status:** ✅
+- **Dateien:**
+  - `src/App/AvaloniaAgentWorkspace.App.csproj` (neue Pakete `PleasantUI` 5.2.2, `PleasantUI.MaterialIcons` 5.2.2, `PleasantUI.ToolKit` 5.2.2)
+  - `src/App/App.axaml` (`<FluentTheme />` → `<pui:PleasantTheme />`; `PleasantUIToolKit` in `Application.Resources` als `MergedDictionaries`-Eintrag)
+  - `src/App/ViewModels/NavigationItem.cs` (`string Glyph` → `Geometry Icon`, `ArgumentNullException.ThrowIfNull`)
+  - `src/App/ViewModels/MainViewModel.cs` (Navigations-Icons aus `MaterialIcons`)
+  - `src/App/Views/MainWindow.axaml` (`TextBlock`-Glyph mit `SymbolThemeFontFamily` → `PathIcon`)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen, 0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (51/51 grün) · App startet mit PleasantUI-Theme und MaterialIcons ohne Exception (manuell)
+- **Entscheidungen:**
+  - **Version 5.2.2 für alle drei PleasantUI-Pakete:** `PleasantUI` 5.3.1 verlangt `net10.0` + Avalonia 12.1.1; `PleasantUI.MaterialIcons` hat **gar keine** 5.3.x-Version (letzte ist 5.2.2). Mit 5.2.2 bleiben alle drei auf `net9.0` und sind untereinander konsistent. Der Bump ist als Task 9.4 hinter die .NET-10-Migration gelegt.
+  - **`MaterialIcons` statt Segoe-Fluent-Glyph-Strings:** Die bisherigen `\uE8BD`-Codepoints brauchten `SymbolThemeFontFamily` und waren an die Windows-Symbolschrift gebunden. `PleasantUI.MaterialIcons` liefert ~7450 `Geometry`-Felder (Material Design Icons) – plattformunabhängig, färbbar und in der Breite ausreichend für alle geplanten Views.
+  - **`PathIcon` statt `TextBlock`:** `PathIcon` erbt `Foreground` vom umgebenden `ListBoxItem` und bekommt so Hover-/Selection-Farben des PleasantUI-Themes, ohne eigene Brush-Literale (Querschnittsregel 6).
+  - **`ToolKit` als `MergedDictionaries`-Eintrag:** Damit stehen `ThemeEditorWindow`, `PleasantDialog`, `MessageBox`, `ColorPickerWindow`, `StepDialog`, `LogViewerPanel`, `DownloadPanel`, `TerminalPanel` und `NoticeDialog` ab sofort zur Verfügung – `ThemeEditorWindow` wird direkt für UI.3 (Akzentfarbe) gebraucht.
+- **Gotchas:**
+  - **`PleasantTheme` hat keinen parameterlosen Konstruktor, aber einen optionalen Parameter:** Signatur ist `PleasantTheme(IServiceProvider serviceProvider = null)`. Deshalb funktioniert `<pui:PleasantTheme />` in XAML trotzdem, und `null` ist zulässig (zur Laufzeit verifiziert) – kein Code-Behind-Umweg und keine DI-Verdrahtung nötig.
+  - **Der MaterialIcons-Typ heißt `PleasantUI.MaterialIcons`:** Er liegt im Namespace `PleasantUI`, die Klasse heißt `MaterialIcons`. `PleasantUI.MaterialIcons.MaterialIcons` existiert **nicht** (`CS0426`). In C# daher Alias `using Icons = PleasantUI.MaterialIcons;`.
+  - **`PleasantUI.MaterialIcons` enthält keine XAML-Ressourcen:** Nur statische `Geometry`-Felder, keine `!AvaloniaResources` und kein `ResourceDictionary` – Zugriff ausschließlich über `x:Static` oder C#.
+  - **`FluentTheme` darf nicht parallel stehen:** PleasantUI ist ein vollständiges Theme inklusive Control-Templates; beide zusammen erzeugen doppelte Style-Auflösung.
+  - **App-Projekt hat keine ImplicitUsings:** `using System;` muss für `ArgumentNullException` explizit stehen.
+  - **PleasantUI bringt eine eigene `LocalizeExtension` mit** (`PleasantUI.Core.Extensions.Markup.LocalizeExtension`). Für dieses Projekt bleibt `loc:Localize` (EmbeddedResource-JSON) verbindlich – nicht vermischen.
 
 ### [2026-11-07] 2.6 – `LocalMcpAdapter` (stdio + SSE) und SK-Plugin-Brücke
 - **Status:** ✅

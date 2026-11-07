@@ -33,9 +33,9 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:NavigationItem">
                             <StackPanel Orientation="Horizontal" Spacing="12">
-                                <TextBlock Text="{Binding Glyph}"
-                                           FontFamily="{StaticResource SymbolThemeFontFamily}"
-                                           VerticalAlignment="Center" />
+                                <PathIcon Data="{Binding Icon}"
+                                          Width="16" Height="16"
+                                          VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
                             </StackPanel>
                         </DataTemplate>

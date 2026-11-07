@@ -1,3 +1,5 @@
+using System;
+using Avalonia.Media;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -30,18 +32,21 @@ public sealed class NavigationItem : ObservableObject
 {
     private readonly ILocalizationService _localization;
 
-    public NavigationItem(ILocalizationService localization, string titleKey, string glyph, ViewModelBase content)
+    public NavigationItem(ILocalizationService localization, string titleKey, Geometry icon, ViewModelBase content)
     {
+        ArgumentNullException.ThrowIfNull(icon);
+
         _localization = localization;
         TitleKey = titleKey;
-        Glyph = glyph;
+        Icon = icon;
         Content = content;
         _localization.CultureChanged += (_, _) => OnPropertyChanged(nameof(Title));
     }
 
     public string TitleKey { get; }
 
-    public string Glyph { get; }
+    /// <summary>Icon des Navigationsziels als MaterialIcon-Geometrie.</summary>
+    public Geometry Icon { get; }
 
     public ViewModelBase Content { get; }
 

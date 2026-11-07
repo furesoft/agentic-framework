@@ -24,6 +24,7 @@ applyTo: '**/*.cs,**/*.axaml'
 - Immer kompilierte Bindings: `x:DataType` auf jedem `UserControl`/`Window`
 - Texte ausschließlich über `{loc:Localize Key}` (siehe `localization.instructions.md`)
 - Styles/Themes über `DynamicResource`, keine hartcodierten Farben
+- UI-Bausteine und Icons kommen aus **PleasantUI** (`PleasantTheme`, `NavigationView`, `ContentDialog`, `PleasantSnackbar`, `ProgressRing`, `PathIcon` + `PleasantUI.MaterialIcons`) – keine eigenen Farb-/Radius-/Schatten-Literale, keine Glyph-Strings
 - `ReactiveUI`/`Avalonia.ReactiveUI` nur wenn nötig – Standard ist `CommunityToolkit.Mvvm`
 - Steuerelemente in `Views/`, ein View = eine Datei, Name = `<Name>View.axaml`
 

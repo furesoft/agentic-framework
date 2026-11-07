@@ -86,9 +86,8 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| UI.1 | PleasantUI 5.2.2 referenzieren und Theme in `App.axaml` aktivieren | ☐ | P0 | - | Paket in `src/App` gebunden · `PleasantTheme` statt/zusätzlich zu Fluent eingebunden · Build 0 Warnungen · Tests grün |
-| UI.2 | Shell auf PleasantUI umbauen (Titelleiste, Navigation) | ☐ | P0 | UI.1 | `MainWindow` nutzt PleasantUI-Styles/Controls · Navigation funktioniert wie bisher · keine Literale |
-| UI.3 | Theme-Umschaltung (Hell/Dunkel/Akzent) an Settings binden | ☐ | P1 | UI.1 | Auswahl in den Settings · wirkt sofort · wird persistiert · Start mit gespeichertem Theme |
+| UI.2 | Shell auf PleasantUI umbauen (Titelleiste, Navigation) | ☐ | P0 | - | `MainWindow` nutzt PleasantUI-Styles/Controls · Navigation funktioniert wie bisher · keine Literale |
+| UI.3 | Theme-Umschaltung (Hell/Dunkel/Akzent) an Settings binden | ☐ | P1 | UI.2 | Auswahl in den Settings · wirkt sofort · wird persistiert · Start mit gespeichertem Theme |
 | UI.4 | PleasantUI-Controls für künftige Views dokumentieren | ☐ | P2 | UI.2 | Kurzreferenz in `.github/skills/avalonia-agent-workspace/SKILL.md` (welches Control wofür, welche Fallstricke) |
 | UI.5 | Neue UI-Strings vollständig lokalisieren | ☐ | P0 | UI.2 | Alle Keys in `de.json` **und** `en.json` · `LocalizationTests` grün |
 
