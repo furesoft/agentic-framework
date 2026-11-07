@@ -350,11 +350,15 @@ public sealed partial class ChatViewModel : ViewModelBase
         var reasoningStopwatch = new Stopwatch();
         var hasReasoning = false;
 
+        // A model the catalog knows not to think must not show a reasoning block, even when a
+        // gateway echoes such a field. Unknown models keep showing whatever arrives.
+        var acceptsReasoning = AcceptsReasoningOutput();
+
         try
         {
             await foreach (var fragment in _kernel.StreamAsync(history, ResolveRequestAgent(), cancellation.Token))
             {
-                if (!string.IsNullOrEmpty(fragment.Reasoning))
+                if (acceptsReasoning && !string.IsNullOrEmpty(fragment.Reasoning))
                 {
                     if (!hasReasoning)
                     {
@@ -877,7 +881,10 @@ public sealed partial class ChatViewModel : ViewModelBase
 
             foreach (var entry in _availableModels)
             {
-                ModelOptions.Add(new ChatModelOption(entry.Id, entry.Caption));
+                ModelOptions.Add(new ChatModelOption(
+                    entry.Id,
+                    entry.Caption,
+                    capabilities: entry.Capabilities));
             }
 
             // A model stored with the conversation stays listed even when the provider no longer
@@ -917,6 +924,27 @@ public sealed partial class ChatViewModel : ViewModelBase
         {
             _isSyncingModelOption = false;
         }
+    }
+
+    /// <summary>
+    /// Tells whether the model of the next request may show a reasoning trace. When the catalog
+    /// knows the model and the provider said it cannot think, reasoning fragments are dropped;
+    /// an unknown or unavailable model keeps whatever the provider streams.
+    /// </summary>
+    /// <returns><see langword="true"/> when reasoning output should be displayed.</returns>
+    private bool AcceptsReasoningOutput()
+    {
+        var modelId = ResolveRequestAgent()?.Model;
+
+        if (string.IsNullOrWhiteSpace(modelId))
+        {
+            return true;
+        }
+
+        var entry = _availableModels.FirstOrDefault(
+            candidate => string.Equals(candidate.Id, modelId, StringComparison.OrdinalIgnoreCase));
+
+        return entry?.SupportsReasoning ?? true;
     }
 
     /// <summary>

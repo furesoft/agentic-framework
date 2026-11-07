@@ -117,6 +117,135 @@ public sealed class ModelCatalogServiceTests
     }
 
     [Fact]
+    public async Task GetModelsAsync_OpenRouterMetadata_ReportsCapabilities()
+    {
+        const string payload = """
+            {
+              "data": [
+                {
+                  "id": "vendor/vision-thinker",
+                  "architecture": { "input_modalities": [ "text", "image" ] },
+                  "supported_parameters": [ "temperature", "tools", "reasoning" ]
+                },
+                {
+                  "id": "vendor/plain-text",
+                  "architecture": { "input_modalities": [ "text" ] },
+                  "supported_parameters": [ "temperature" ]
+                }
+              ]
+            }
+            """;
+
+        var catalog = CreateCatalog(_ => Json(HttpStatusCode.OK, payload));
+
+        var result = await catalog.GetModelsAsync(OpenRouterProfile());
+
+        var thinker = Assert.Single(result.Models, entry => entry.Id == "vendor/vision-thinker");
+        Assert.True(thinker.Capabilities!.IsReported);
+        Assert.True(thinker.SupportsVision);
+        Assert.True(thinker.SupportsReasoning);
+        Assert.True(thinker.SupportsToolCalling);
+
+        // "Reported but empty" stays authoritative and is not replaced by the name heuristic.
+        var plain = Assert.Single(result.Models, entry => entry.Id == "vendor/plain-text");
+        Assert.True(plain.Capabilities!.IsReported);
+        Assert.False(plain.SupportsVision);
+        Assert.False(plain.SupportsReasoning);
+        Assert.False(plain.SupportsToolCalling);
+    }
+
+    [Fact]
+    public async Task GetModelsAsync_LmStudioNativeType_ReportsVision()
+    {
+        const string payload = """
+            {
+              "data": [
+                { "id": "qwen/qwen2-vl-7b", "type": "vlm" },
+                { "id": "qwen/qwen2.5-coder-7b", "type": "llm" }
+              ]
+            }
+            """;
+
+        var catalog = CreateCatalog(_ => Json(HttpStatusCode.OK, payload));
+
+        var result = await catalog.GetModelsAsync();
+
+        var vision = Assert.Single(result.Models, entry => entry.Id == "qwen/qwen2-vl-7b");
+        Assert.True(vision.Capabilities!.IsReported);
+        Assert.True(vision.SupportsVision);
+
+        var text = Assert.Single(result.Models, entry => entry.Id == "qwen/qwen2.5-coder-7b");
+        Assert.True(text.Capabilities!.IsReported);
+        Assert.False(text.SupportsVision);
+    }
+
+    [Fact]
+    public async Task GetModelsAsync_OllamaCapabilityArray_IsRead()
+    {
+        const string payload = """
+            {
+              "models": [
+                { "name": "qwen3:8b", "capabilities": [ "completion", "tools", "thinking" ] },
+                { "name": "llava:latest", "capabilities": [ "completion", "vision" ] }
+              ]
+            }
+            """;
+
+        var catalog = CreateCatalog(_ => Json(HttpStatusCode.OK, payload));
+
+        var result = await catalog.GetModelsAsync();
+
+        var thinking = Assert.Single(result.Models, entry => entry.Id == "qwen3:8b");
+        Assert.True(thinking.Capabilities!.IsReported);
+        Assert.True(thinking.SupportsReasoning);
+        Assert.True(thinking.SupportsToolCalling);
+        Assert.False(thinking.SupportsVision);
+
+        var vision = Assert.Single(result.Models, entry => entry.Id == "llava:latest");
+        Assert.True(vision.SupportsVision);
+    }
+
+    [Fact]
+    public async Task GetModelsAsync_WithoutCapabilityFields_InfersFromName()
+    {
+        const string payload = """
+            {
+              "data": [
+                { "id": "deepseek-r1-distill-7b" },
+                { "id": "some-random-model" }
+              ]
+            }
+            """;
+
+        var catalog = CreateCatalog(_ => Json(HttpStatusCode.OK, payload));
+
+        var result = await catalog.GetModelsAsync();
+
+        var reasoner = Assert.Single(result.Models, entry => entry.Id == "deepseek-r1-distill-7b");
+        Assert.True(reasoner.Capabilities!.IsReported is false);
+        Assert.True(reasoner.SupportsReasoning);
+
+        var unknown = Assert.Single(result.Models, entry => entry.Id == "some-random-model");
+        Assert.Equal(ModelCapabilities.Unknown, unknown.Capabilities);
+        Assert.False(unknown.SupportsVision || unknown.SupportsReasoning || unknown.SupportsToolCalling);
+    }
+
+    [Fact]
+    public async Task GetModelsAsync_PlainStringEntry_InfersCapabilities()
+    {
+        const string payload = """
+            [ "llava-llama3:8b" ]
+            """;
+
+        var catalog = CreateCatalog(_ => Json(HttpStatusCode.OK, payload));
+
+        var result = await catalog.GetModelsAsync();
+
+        var model = Assert.Single(result.Models);
+        Assert.True(model.SupportsVision);
+    }
+
+    [Fact]
     public async Task GetModelsAsync_ListingWithoutPrices_ReportsUnknownCost()
     {
         var catalog = CreateCatalog(_ => Json(HttpStatusCode.OK, LmStudioPayload));

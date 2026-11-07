@@ -1,4 +1,5 @@
 using System;
+using AvaloniaAgentWorkspace.Core.Models;
 
 namespace AvaloniaAgentWorkspace.App.ViewModels;
 
@@ -14,7 +15,13 @@ public sealed class ChatModelOption
     /// <param name="caption">Localized caption shown in the chooser.</param>
     /// <param name="hint">Optional secondary text, e.g. the reason an entry cannot be used.</param>
     /// <param name="isUnavailable">Whether the provider no longer offers this model.</param>
-    public ChatModelOption(string? modelId, string caption, string? hint = null, bool isUnavailable = false)
+    /// <param name="capabilities">What the model can do, when the provider reported it.</param>
+    public ChatModelOption(
+        string? modelId,
+        string caption,
+        string? hint = null,
+        bool isUnavailable = false,
+        ModelCapabilities? capabilities = null)
     {
         ArgumentNullException.ThrowIfNull(caption);
 
@@ -22,6 +29,7 @@ public sealed class ChatModelOption
         Caption = caption;
         Hint = hint;
         IsUnavailable = isUnavailable;
+        Capabilities = capabilities;
     }
 
     /// <summary>Gets the model identifier, or <see langword="null"/> when the agent model is used.</summary>
@@ -38,4 +46,19 @@ public sealed class ChatModelOption
 
     /// <summary>Gets a value indicating whether the provider no longer offers the model.</summary>
     public bool IsUnavailable { get; }
+
+    /// <summary>Gets what the model can do, or <see langword="null"/> when nothing is known.</summary>
+    public ModelCapabilities? Capabilities { get; }
+
+    /// <summary>Gets a value indicating whether the model accepts images.</summary>
+    public bool SupportsVision => Capabilities?.SupportsVision ?? false;
+
+    /// <summary>Gets a value indicating whether the model emits a reasoning stream.</summary>
+    public bool SupportsReasoning => Capabilities?.SupportsReasoning ?? false;
+
+    /// <summary>Gets a value indicating whether the model can call tools.</summary>
+    public bool SupportsToolCalling => Capabilities?.SupportsToolCalling ?? false;
+
+    /// <summary>Gets a value indicating whether any capability icon is shown.</summary>
+    public bool HasCapabilities => SupportsVision || SupportsReasoning || SupportsToolCalling;
 }

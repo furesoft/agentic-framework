@@ -250,7 +250,9 @@ public sealed class ModelCatalogService : IModelCatalogService, IDisposable
 
                     if (!string.IsNullOrWhiteSpace(text) && seen.Add(text.Trim()))
                     {
-                        models.Add(new ModelCatalogEntry(text.Trim()));
+                        models.Add(new ModelCatalogEntry(
+                            text.Trim(),
+                            Capabilities: ModelCapabilities.Infer(text.Trim())));
                     }
 
                     continue;
@@ -275,7 +277,8 @@ public sealed class ModelCatalogService : IModelCatalogService, IDisposable
                     string.Equals(name, id, StringComparison.Ordinal) ? null : name,
                     ReadString(entry, "owned_by"),
                     ReadPricing(entry),
-                    ReadInt32(entry, "context_length")));
+                    ReadInt32(entry, "context_length"),
+                    ReadCapabilities(entry, name ?? id)));
             }
 
             models.Sort(static (left, right) => string.CompareOrdinal(left.Id, right.Id));
@@ -349,6 +352,113 @@ public sealed class ModelCatalogService : IModelCatalogService, IDisposable
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Reads the capabilities a provider publishes for one entry. Nothing here is standard, so
+    /// every shape is optional: OpenRouter sends <c>architecture.input_modalities</c> plus
+    /// <c>supported_parameters</c>, LM Studio's native listing a <c>type</c>, and an Ollama-shaped
+    /// entry a <c>capabilities</c> array. When none of them is present the capabilities are
+    /// inferred from the model name.
+    /// </summary>
+    /// <param name="entry">One model object of the listing.</param>
+    /// <param name="modelName">Name used for the inference fallback.</param>
+    /// <returns>The capabilities of the entry, never <see langword="null"/>.</returns>
+    private static ModelCapabilities ReadCapabilities(JsonElement entry, string modelName)
+    {
+        var flags = ModelCapability.None;
+        var reported = false;
+
+        if (entry.TryGetProperty("architecture", out var architecture)
+            && architecture.ValueKind == JsonValueKind.Object
+            && TryGetCapabilityArray(architecture, "input_modalities", out var modalities))
+        {
+            reported = true;
+
+            foreach (var modality in modalities.EnumerateArray())
+            {
+                if (modality.ValueKind == JsonValueKind.String
+                    && modality.GetString() is { } text
+                    && text.Contains("image", StringComparison.OrdinalIgnoreCase))
+                {
+                    flags |= ModelCapability.Vision;
+                }
+            }
+        }
+
+        if (TryGetCapabilityArray(entry, "supported_parameters", out var parameters))
+        {
+            reported = true;
+
+            foreach (var parameter in parameters.EnumerateArray())
+            {
+                if (parameter.ValueKind != JsonValueKind.String
+                    || parameter.GetString() is not { } text)
+                {
+                    continue;
+                }
+
+                if (text.Contains("reasoning", StringComparison.OrdinalIgnoreCase))
+                {
+                    flags |= ModelCapability.Reasoning;
+                }
+                else if (text.Equals("tools", StringComparison.OrdinalIgnoreCase)
+                    || text.Equals("tool_choice", StringComparison.OrdinalIgnoreCase)
+                    || text.Equals("function_call", StringComparison.OrdinalIgnoreCase))
+                {
+                    flags |= ModelCapability.ToolCalling;
+                }
+            }
+        }
+
+        if (TryGetCapabilityArray(entry, "capabilities", out var capabilities))
+        {
+            reported = true;
+
+            foreach (var capability in capabilities.EnumerateArray())
+            {
+                if (capability.ValueKind != JsonValueKind.String
+                    || capability.GetString() is not { } text)
+                {
+                    continue;
+                }
+
+                flags |= text.ToLowerInvariant() switch
+                {
+                    "vision" => ModelCapability.Vision,
+                    "thinking" or "reasoning" => ModelCapability.Reasoning,
+                    "tools" => ModelCapability.ToolCalling,
+                    _ => ModelCapability.None,
+                };
+            }
+        }
+
+        // LM Studio's native listing distinguishes plain text models from vision-language ones.
+        if (entry.TryGetProperty("type", out var type)
+            && type.ValueKind == JsonValueKind.String
+            && type.GetString() is { } modelType)
+        {
+            reported = true;
+
+            if (modelType.Equals("vlm", StringComparison.OrdinalIgnoreCase))
+            {
+                flags |= ModelCapability.Vision;
+            }
+        }
+
+        if (reported)
+        {
+            return new ModelCapabilities(flags, IsReported: true);
+        }
+
+        return ModelCapabilities.Infer(modelName);
+    }
+
+    private static bool TryGetCapabilityArray(JsonElement parent, string property, out JsonElement array)
+    {
+        array = default;
+
+        return parent.TryGetProperty(property, out array) && array.ValueKind == JsonValueKind.Array;
     }
 
     private static int? ReadInt32(JsonElement entry, string property)

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 5.11-Modellfähigkeiten | Modelle zeigen ihre Fähigkeiten (Vision, Reasoning, Tools) als Icons in beiden Modellauswahlen; der Denk-Block erscheint nur noch bei Modellen, die laut Katalog nachdenken können | ✅ |
 | 2026-11-07 | 5.7-Hotkey | Globaler Hotkey `Alt+Space` blendet das Chat-Overlay ein und aus: eigener Nachrichten-Thread mit `RegisterHotKey`, Rücksprung auf den UI-Thread, fehlende Registrierung wird nur geloggt | ✅ |
 | 2026-11-07 | 5.9-fix | Denk-Block klappt beim ersten Antwort-Fragment zu, ist auf 180 px begrenzt (scrollbar) und die Tipp-Animation sitzt jetzt in der Antwort-Bubble statt unter der Liste | ✅ |
 | 2026-11-07 | Tray-Autonomie | Chat-Overlay und Tray-Icon überleben das Schließen des Hauptfensters: `ShutdownMode.OnExplicitShutdown`, Fenster-✕ legt die App in den Tray | ✅ |
@@ -96,6 +97,25 @@
 ---
 
 ## Details
+
+### [2026-11-07] 5.11-Modellfähigkeiten – Capability-Icons in der Modellauswahl, Reasoning nur wo möglich
+
+**Status:** ✅ (Build grün ohne neue Warnungen, 543 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien:** `src/Core/Models/ModelCapabilities.cs` (neu), `src/Core/Models/ModelCatalogEntry.cs`, `src/Core/Services/ModelCatalogService.cs`, `src/Core/Localization/Lang/de.json`, `src/Core/Localization/Lang/en.json`, `src/App/ViewModels/ChatModelOption.cs`, `src/App/ViewModels/ChatViewModel.cs`, `src/App/Views/ChatView.axaml`, `src/App/Views/SettingsView.axaml`, `tests/AvaloniaAgentWorkspace.Tests/ModelCatalogServiceTests.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler, 40 Warnungen – ausschließlich vorbestehende NU1902/NU1903 sowie PUILOC002/PUILOC102, die **jeden** `{loc:Localize}`-Key betreffen) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (543/543) · `tools/Test-Localization.ps1` ✅ (de/en je 322 Keys)
+- **Entscheidungen:**
+  - **Es gibt kein universelles Capability-Feld.** Ein OpenAI-kompatibles `GET /models` liefert nur `id`/`object`/`created`/`owned_by`. Deshalb ein toleranter, geschichteter Parser: OpenRouter (`architecture.input_modalities`, `supported_parameters`), LM Studio native (`type: "vlm"`), Ollama (`capabilities`), zuletzt Namens-Heuristik (`ModelCapabilities.Infer`).
+  - `ModelCapabilities.IsReported` trennt „Provider sagt: keine Fähigkeit“ von „nichts geraten“ – ein gemeldetes leeres Set wird **nicht** durch die Heuristik überstimmt.
+  - `ModelCapability` ist ein `[Flags]`-Enum (`Vision`, `Reasoning`, `ToolCalling`), damit sich Sets billig kombinieren und `Has(...)` prüfen lässt.
+  - Bewusst **kein** Fan-out auf Ollamas `/api/show` (ein Request pro Modell): langsam, im Test nicht sinnvoll abbildbar, und die Heuristik deckt den Rest ab.
+  - Das Reasoning-Gate sitzt im `ChatViewModel` beim **Anhängen** der Fragmente (`AcceptsReasoningOutput()`), nicht im Konstruktor von `ChatMessageItemViewModel` – so bleibt der Session-Restore-Pfad unberührt.
+  - Icons: `ImageOutline` (Vision), `Brain` (Reasoning), `Wrench` (Tools) aus `PleasantUI.MaterialIcons`, 14 × 14, mit lokalisiertem `ToolTip.Tip`.
+- **Gotchas:**
+  - Die drei Capability-Icons hängen in `SettingsView` **einzeln** an `IsVisible`, im Chat zusätzlich hinter einem `HasCapabilities`-Sammelpanel – sonst bliebe pro Eintrag ein leerer 4-px-Abstand stehen.
+  - `ModelCapabilities.Unknown` ist ein `static`-Property auf einem `record` → Gleichheit funktioniert, weil Records Wertgleichheit über die Parameter implementieren; im Test wird genau darauf geprüft.
+  - Unbekannte Fähigkeiten zeigen Reasoning **immer** an (`?? true`) – ein stillschweigend versteckter Denk-Block wäre der schlechtere Fehler.
+  - Die Namens-Heuristik läuft auf dem kleingeschriebenen Modell-String mit `StringComparison.Ordinal`; Marker wie `r1-`/`-r1` decken `deepseek-r1:7b` **und** `deepseek-r1-distill-qwen` ab.
 
 ### [2026-11-07] 5.7-Hotkey – Globaler Hotkey Alt+Space für das Chat-Overlay
 

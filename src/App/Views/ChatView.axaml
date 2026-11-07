@@ -380,6 +380,26 @@
                         <DataTemplate x:DataType="vm:ChatModelOption">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="{Binding Caption}" />
+                                <StackPanel Orientation="Horizontal"
+                                            Spacing="4"
+                                            VerticalAlignment="Center"
+                                            IsVisible="{Binding HasCapabilities}">
+                                    <PathIcon Width="14"
+                                              Height="14"
+                                              Data="{x:Static puiicons:MaterialIcons.ImageOutline}"
+                                              IsVisible="{Binding SupportsVision}"
+                                              ToolTip.Tip="{loc:Localize Model.Capability.Vision}" />
+                                    <PathIcon Width="14"
+                                              Height="14"
+                                              Data="{x:Static puiicons:MaterialIcons.Brain}"
+                                              IsVisible="{Binding SupportsReasoning}"
+                                              ToolTip.Tip="{loc:Localize Model.Capability.Reasoning}" />
+                                    <PathIcon Width="14"
+                                              Height="14"
+                                              Data="{x:Static puiicons:MaterialIcons.Wrench}"
+                                              IsVisible="{Binding SupportsToolCalling}"
+                                              ToolTip.Tip="{loc:Localize Model.Capability.ToolCalling}" />
+                                </StackPanel>
                                 <TextBlock Text="{Binding Hint}"
                                            IsVisible="{Binding HasHint}"
                                            Opacity="0.6" />
