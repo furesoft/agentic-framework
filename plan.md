@@ -56,7 +56,7 @@ AvaloniaAgentWorkspace/
 │       ├── ViewModels/
 │       └── Views/
 ├── tests/
-│   └── AvaloniaAgentWorkspace.Tests/   # inkl. LocalizationCompletenessTests
+│   └── AvaloniaAgentWorkspace.Tests/   # inkl. LocalizationTests (Key-Parität)
 ├── tools/                        # Hilfsskripte (Translation-Export, LocalizationCheck)
 ├── .github/
 │   ├── workflows/                # ci.yml, release.yml
@@ -98,12 +98,9 @@ AvaloniaAgentWorkspace/
 
 ## ✅ Phase UI: PleasantUI-Theme & Design-Grundlagen
 
-> **Entscheidung:** Das UI wird auf **PleasantUI** aufgebaut (Theme + eigene Controls: `NavigationView`, `PleasantTabView`, `ProgressRing`, `PleasantSnackbar`, `ContentDialog`, `InformationBlock`, Theme-Editor).
+> **Abgeschlossen** (UI.1–UI.5) – Details in [`implemented.md`](./implemented.md).
 > **Version:** **5.2.2** – letzte Version mit `net9.0`-Target und `Avalonia 12.0.0`-Abhängigkeit (kompatibel mit Avalonia 12.1.5). **5.3.1** zielt auf `net10.0`/Avalonia 12.1.1 → erst nach Phase 9 heben.
-> **Voraussetzung:** Alle UI-Tasks (Phase 4–8) bauen auf dieser Phase auf und dürfen **keine** eigenen Farb-/Style-Literale einführen.
-
-| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
-|---|------|--------|----------|--------------|---------------------|
+> **Verbindlich für alle UI-Tasks (Phase 4–8):** PleasantUI-Controls verwenden, **keine** eigenen Farb-/Style-Literale, **kein** Text-Literal (Regel W6).
 
 ---
 
