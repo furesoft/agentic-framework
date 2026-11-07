@@ -39,4 +39,18 @@ public interface IFilePickerService
         IReadOnlyList<string> patterns,
         string suggestedFileName,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Shows a folder dialog and returns the selected folder, or <see langword="null"/> when the
+    /// user cancels or no picker is available.
+    /// </summary>
+    /// <param name="title">The dialog title.</param>
+    /// <param name="startPath">
+    /// The folder the dialog opens in; ignored when it does not exist.
+    /// </param>
+    /// <param name="cancellationToken">Token to cancel the operation.</param>
+    Task<string?> PickFolderAsync(
+        string title,
+        string? startPath = null,
+        CancellationToken cancellationToken = default);
 }

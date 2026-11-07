@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Net.Http;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Services;
+using AvaloniaAgentWorkspace.Core.Settings;
 
 namespace AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
 
@@ -62,13 +63,8 @@ public static class BuiltInPlugins
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        var dataDirectory = settings.Current.DataDirectory;
-
-        if (string.IsNullOrWhiteSpace(dataDirectory))
-        {
-            dataDirectory = AppSettingsService.DefaultDataDirectory;
-        }
-
-        return System.IO.Path.Combine(dataDirectory!, "workspace");
+        return System.IO.Path.Combine(
+            AppSettingsPaths.ResolveDataDirectory(settings.Current),
+            "workspace");
     }
 }

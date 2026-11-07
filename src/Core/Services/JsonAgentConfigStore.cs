@@ -4,6 +4,7 @@ using System.IO;
 using System.Text.Json;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.Extensions.Logging;
 
 namespace AvaloniaAgentWorkspace.Core.Services;
@@ -99,10 +100,5 @@ public sealed class JsonAgentConfigStore : IAgentConfigStore
     }
 
     private string ResolveDirectory()
-    {
-        var configured = _settings.Current.DataDirectory;
-        return string.IsNullOrWhiteSpace(configured)
-            ? AppSettingsService.DefaultDataDirectory
-            : configured;
-    }
+        => AppSettingsPaths.ResolveDataDirectory(_settings.Current);
 }

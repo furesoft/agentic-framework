@@ -3,29 +3,33 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using AvaloniaAgentWorkspace.App.Theming;
 using AvaloniaAgentWorkspace.Core.Interfaces;
+using AvaloniaAgentWorkspace.Core.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace AvaloniaAgentWorkspace.App.ViewModels;
 
 /// <summary>
-/// Settings: language (live switching), theme, accent color and LLM endpoint.
+/// Settings: language (live switching), theme, accent color, LLM endpoint and data directory.
 /// </summary>
 public sealed partial class SettingsViewModel : ViewModelBase
 {
     private readonly ILocalizationService _localization;
     private readonly IAppSettingsService _settings;
     private readonly ISemanticKernelService _kernel;
+    private readonly IFilePickerService _filePicker;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
 
     public SettingsViewModel(
         ILocalizationService localization,
         IAppSettingsService settings,
-        ISemanticKernelService kernel)
+        ISemanticKernelService kernel,
+        IFilePickerService filePicker)
     {
         _localization = localization;
         _settings = settings;
         _kernel = kernel;
+        _filePicker = filePicker;
 
         Cultures = new ObservableCollection<CultureOption>(
             _localization.AvailableCultures.Select(static culture => new CultureOption(culture)));
@@ -41,6 +45,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         _theme = _settings.Current.Theme;
         _llmEndpoint = _settings.Current.LlmEndpoint;
+        _dataDirectory = _settings.Current.DataDirectory ?? string.Empty;
 
         _isSystemTheme = _theme is not ("Light" or "Dark");
         _isLightTheme = _theme == "Light";
@@ -70,6 +75,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private string _llmEndpoint;
 
+    /// <summary>Configured data directory; empty means the default under <c>%APPDATA%</c>.</summary>
+    [ObservableProperty]
+    private string _dataDirectory;
+
     [ObservableProperty]
     private string? _connectionStatus;
 
@@ -95,6 +104,19 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public string EndpointLabel => _localization["Settings.LlmEndpoint"];
 
     public string TestConnectionLabel => _localization["Settings.TestConnection"];
+
+    public string DataDirectoryLabel => _localization["Settings.DataDirectory"];
+
+    public string DataDirectoryHint => _localization["Settings.DataDirectoryHint"];
+
+    public string BrowseLabel => _localization["Settings.Browse"];
+
+    public string ResetLabel => _localization["Settings.Reset"];
+
+    /// <summary>
+    /// The folder that is actually used: the configured one, or the default when the field is empty.
+    /// </summary>
+    public string EffectiveDataDirectory => AppSettingsPaths.ResolveDataDirectory(_settings.Current);
 
     partial void OnSelectedCultureChanged(CultureOption? value)
     {
@@ -163,6 +185,31 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _settings.Save();
     }
 
+    partial void OnDataDirectoryChanged(string value)
+    {
+        _settings.Current.DataDirectory = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        _settings.Save();
+
+        OnPropertyChanged(nameof(EffectiveDataDirectory));
+    }
+
+    [RelayCommand]
+    private async System.Threading.Tasks.Task BrowseDataDirectoryAsync()
+    {
+        var selected = await _filePicker
+            .PickFolderAsync(DataDirectoryLabel, EffectiveDataDirectory)
+            .ConfigureAwait(true);
+
+        if (selected is not null)
+        {
+            DataDirectory = selected;
+        }
+    }
+
+    /// <summary>Clears the field so the default directory in the user profile is used again.</summary>
+    [RelayCommand]
+    private void ResetDataDirectory() => DataDirectory = string.Empty;
+
     [RelayCommand]
     private async System.Threading.Tasks.Task TestConnectionAsync()
     {
@@ -183,6 +230,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(AccentLabel));
         OnPropertyChanged(nameof(EndpointLabel));
         OnPropertyChanged(nameof(TestConnectionLabel));
+        OnPropertyChanged(nameof(DataDirectoryLabel));
+        OnPropertyChanged(nameof(DataDirectoryHint));
+        OnPropertyChanged(nameof(BrowseLabel));
+        OnPropertyChanged(nameof(ResetLabel));
+        OnPropertyChanged(nameof(EffectiveDataDirectory));
     }
 
     private void RefreshCultureNames()

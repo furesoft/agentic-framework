@@ -74,6 +74,24 @@
                                Opacity="0.8" />
                 </StackPanel>
             </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="{Binding DataDirectoryLabel}" FontWeight="SemiBold" />
+                <TextBox Text="{Binding DataDirectory, Mode=TwoWay}"
+                         PlaceholderText="{Binding EffectiveDataDirectory}" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button Content="{Binding BrowseLabel}"
+                            Command="{Binding BrowseDataDirectoryCommand}" />
+                    <Button Content="{Binding ResetLabel}"
+                            Command="{Binding ResetDataDirectoryCommand}" />
+                </StackPanel>
+                <TextBlock Text="{Binding EffectiveDataDirectory}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding DataDirectoryHint}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

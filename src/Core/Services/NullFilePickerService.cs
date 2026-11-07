@@ -27,4 +27,11 @@ public sealed class NullFilePickerService : IFilePickerService
         string suggestedFileName,
         CancellationToken cancellationToken = default)
         => Task.FromResult<string?>(null);
+
+    /// <inheritdoc />
+    public Task<string?> PickFolderAsync(
+        string title,
+        string? startPath = null,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult<string?>(null);
 }

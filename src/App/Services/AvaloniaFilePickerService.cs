@@ -70,6 +70,51 @@ public sealed class AvaloniaFilePickerService : IFilePickerService
         return file?.TryGetLocalPath();
     }
 
+    /// <inheritdoc />
+    public async Task<string?> PickFolderAsync(
+        string title,
+        string? startPath = null,
+        CancellationToken cancellationToken = default)
+    {
+        var storageProvider = GetStorageProvider();
+
+        if (storageProvider is null)
+        {
+            return null;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var folders = await storageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            SuggestedStartLocation = await TryGetFolderAsync(storageProvider, startPath).ConfigureAwait(true),
+        }).ConfigureAwait(true);
+
+        return folders.Count == 0 ? null : folders[0].TryGetLocalPath();
+    }
+
+    private static async Task<IStorageFolder?> TryGetFolderAsync(
+        IStorageProvider storageProvider,
+        string? startPath)
+    {
+        if (string.IsNullOrWhiteSpace(startPath) || !Directory.Exists(startPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            return await storageProvider.TryGetFolderFromPathAsync(startPath).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is UriFormatException or ArgumentException)
+        {
+            // An unusable start folder must not stop the dialog from opening.
+            return null;
+        }
+    }
+
     private static FilePickerFileType CreateFileType(string name, IReadOnlyList<string> patterns)
         => new(name) { Patterns = [.. patterns] };
 

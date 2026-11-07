@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 6.6 | Settings: Datenverzeichnis wählbar (Ordner-Dialog, Fallback auf `%APPDATA%`, wirkt sofort auf alle Speichervorgänge) | ✅ |
 | 2026-11-07 | 5.5 | Agent-Switcher im Chat (Auswahl des aktiven Agenten steuert Modell, Temperatur, System-Prompt und Plugins pro Anfrage) | ✅ |
 | 2026-11-07 | 4.8 | Agent-Karten exportieren/importieren (`.json`-Karte, `.zip`-Paket mit Manifest, Plugin-Abgleich) | ✅ |
 | 2026-11-07 | 4.2 | Agent-Konfigurationen als JSON persistieren (versioniertes Dokument, Autosave, Toleranz gegen kaputte Dateien) | ✅ |
@@ -54,6 +55,22 @@
 ---
 
 ## Details
+
+### [2026-11-07] 6.6 – Settings: Datenverzeichnis wählbar
+- **Status:** ✅
+- **Dateien:** `src/Core/Settings/AppSettingsPaths.cs` (neu – gemeinsame Auflösung des effektiven Datenverzeichnisses), `src/Core/Interfaces/IFilePickerService.cs` (`PickFolderAsync`), `src/Core/Services/NullFilePickerService.cs`, `src/App/Services/AvaloniaFilePickerService.cs` (Ordner-Dialog über `OpenFolderPickerAsync`), `src/App/ViewModels/SettingsViewModel.cs` (`DataDirectory` + `Browse…`/`Standard verwenden`), `src/App/Views/SettingsView.axaml` (Abschnitt mit Eingabe, Buttons, effektivem Pfad und Hinweis), `src/Core/Services/JsonAgentConfigStore.cs` + `src/Core/Plugins/BuiltIn/BuiltInPlugins.cs` (nutzen den gemeinsamen Resolver), `src/Core/Localization/Lang/{de,en}.json` (`Settings.DataDirectoryHint`, `Settings.Browse`, `Settings.Reset`), `tests/AvaloniaAgentWorkspace.Tests/AppSettingsPathsTests.cs` (neu, 6 Tests)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen, 0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (139/139 grün, davon 6 neu)
+- **Entscheidungen:**
+  - **Nur der fehlende Teil wurde umgesetzt:** Sprache, Theme, Akzent und LLM-Endpunkt waren bereits an die Persistenz gebunden; offen war allein das Datenverzeichnis. Der Task wurde deshalb nicht neu gebaut, sondern ergänzt.
+  - **`AppSettingsPaths.ResolveDataDirectory` statt zwei Kopien der Regel:** Store und Plugins hatten die Fallback-Logik dupliziert. Eine statische Hilfe im Core macht die Regel testbar (Unit-Tests ohne UI) und garantiert, dass Settings-Seite und Ablage denselben Ordner zeigen.
+  - **Leeres Feld = Standardverzeichnis:** `DataDirectory` bleibt `null`, wenn das Feld geleert wird. Ein explizit gesetzter Standardpfad würde die Nutzerentscheidung „Standard“ von „nie gewählt“ unterscheidbar machen, ohne einen Vorteil zu bieten.
+  - **Wirkt ohne Neustart, aber nur für künftige Schreibvorgänge:** `ResolveDirectory()` wird bei jedem Zugriff neu ausgewertet, deshalb landen weitere Speicherungen im neuen Ordner. Bereits geladene Daten bleiben im Speicher – der Hinweistext sagt das bewusst, statt einen Neustart zu verlangen.
+  - **Ordner-Dialog über `IFilePickerService`:** Datei-Dialoge gehören nicht ins ViewModel; die Erweiterung des bestehenden Interfaces hält den Core UI-frei und den `NullFilePickerService` als Headless-Fallback gültig.
+- **Gotchas:**
+  - **`TextBox` hat in Avalonia 12 `PlaceholderText`, nicht `Watermark`:** `Watermark` ist ein `[Obsolete]`-Alias; die Warnung hätte den Build vergiftet.
+  - **`IStorageProvider.TryGetFolderFromPathAsync` wirft bei unbrauchbaren Pfaden:** Der Startordner wird deshalb nur bei `Directory.Exists` übergeben und der Aufruf fängt `UriFormatException`/`ArgumentException` – ein kaputter gespeicherter Pfad darf den Dialog nicht verhindern.
+  - **`TryGetFolderAsync` ist `async`:** `SuggestedStartLocation` ist eine Property des Options-Objekts, kein `await`-fähiger Ausdruck – der Ordner muss vor dem Öffnen des Dialogs ermittelt werden.
+  - **Relativer Pfad in der Datei:** `AppSettingsPaths` macht ihn per `Path.GetFullPath` absolut; sonst hinge der Ablageort am Arbeitsverzeichnis des Prozesses.
 
 ### [2026-11-07] 5.5 – Agent-Switcher im Chat
 - **Status:** ✅

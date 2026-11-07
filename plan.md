@@ -147,7 +147,6 @@ AvaloniaAgentWorkspace/
 | 6.2 | Install button → triggers DynamicPluginLoader | ☐ | P0 | 3.2, 6.1 | One-click install |
 | 6.4 | Enable/Disable/Uninstall plugins | ☐ | P0 | 3.6 | Runtime toggle |
 | 6.5 | Plugin Settings UI (API keys, permissions) | ☐ | P1 | 3.7, 3.8 | Per-plugin config |
-| 6.6 | `SettingsView` + ViewModel: Sprache, Theme, LM-Studio-Endpoint, Datenverzeichnis | ☐ | P0 | - | Einstellungen werden persistiert & sofort angewendet |
 
 ---
 
@@ -159,7 +158,7 @@ AvaloniaAgentWorkspace/
 | 7.2 | `.github/workflows/ci.yml`: restore → build → test → Localization-Check → Artefakte | ☐ | P0 | 7.1 | Workflow grün auf PR & main |
 | 7.3 | Velopack-Setup: `vpk`-Tool, `vpk pack`, Update-Feed-Konfiguration | ☐ | P0 | 7.2 | Setup-Installer + Update-Pakete erzeugt |
 | 7.4 | `.github/workflows/release.yml`: Tag → Velopack-Paket → GitHub Release + Feed | ☐ | P0 | 7.3 | Neues Release installierbar, Update erkannt |
-| 7.5 | Auto-Update-Check in App (`UpdateManager`) + lokalisierter UI-Hinweis | ☐ | P1 | 7.3, 6.6 | Update-Dialog erscheint, Strings lokalisiert |
+| 7.5 | Auto-Update-Check in App (`UpdateManager`) + lokalisierter UI-Hinweis | ☐ | P1 | 7.3 | Update-Dialog erscheint, Strings lokalisiert |
 | 7.6 | Code-Signing vorbereiten (Secrets, optional aktivierbar) | ☐ | P2 | 7.4 | Signierte Binaries ohne Workflow-Änderung |
 
 ---
