@@ -38,3 +38,5 @@ logs/
 ## OS
 Thumbs.db
 .DS_Store
+
+.fake

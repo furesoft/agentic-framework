@@ -3,7 +3,6 @@
              x:Class="AvaloniaAgentWorkspace.App.App"
              xmlns:local="using:AvaloniaAgentWorkspace.App"
              xmlns:pui="using:PleasantUI"
-             xmlns:puikit="using:PleasantUI.ToolKit"
              RequestedThemeVariant="Default">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
 
@@ -11,14 +10,6 @@
         <local:ViewLocator />
     </Application.DataTemplates>
 
-    <Application.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <!-- The ToolKit provides dialogs, the theme editor and helper controls as styles/resources. -->
-                <puikit:PleasantUIToolKit />
-            </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
-    </Application.Resources>
 
     <Application.Styles>
         <!-- PleasantUI fully replaces the Fluent theme (including control templates). -->
