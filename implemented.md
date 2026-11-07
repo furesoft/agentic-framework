@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | MP.5 | Modell-Katalog: `IModelCatalogService` liest `GET {endpoint}/models` tolerant für LM Studio, Ollama und OpenRouter, inkl. Token-Preisen (nur OpenRouter publiziert sie) | ✅ |
 | 2026-11-07 | MP.1–MP.3 | Modell-Provider als Profile: `ModelProviderKind`/`ModelProviderProfile`/`ModelProviderDefaults` + `IModelProviderCatalog`, `AppSettings` migriert das flache Tripel verlustfrei, `SemanticKernelService` baut den Kernel aus dem aktiven Profil inkl. Provider-Header | ✅ |
 | 2026-11-07 | MP.4 | API-Key-Verschlüsselung (DPAPI) – **auf Wunsch übersprungen und zurückgestellt**; Keys bleiben unpersistiert, `ApiKeyProtected` wartet auf einen späteren Task | ⏭ |
 | 2026-11-07 | 7.5 | Auto-Update-Check in der App: `IUpdateInstaller`/`IUpdateService` in Core (Velopack nur in `src/App`), Startprüfung öffnet lokalisierten `UpdateDialogWindow`, manuelle Prüfung in den Settings | ✅ |
@@ -78,6 +79,39 @@
 ---
 
 ## Details
+
+### [2026-11-07] MP.5 – Modell-Katalog des aktiven Providers
+
+**Status:** ✅
+
+**Dateien:**
+- `src/Core/Models/ModelCatalogEntry.cs` (neu: `Id`, `DisplayName`, `OwnedBy`, `Pricing`, `ContextLength`, `Caption`, `HasKnownCost`)
+- `src/Core/Models/ModelPricing.cs` (neu: `PromptPerToken`, `CompletionPerToken`, `RequestPerToken`, `IsKnown`, `EstimateCost`)
+- `src/Core/Models/ModelCatalogResult.cs` (neu: `IsSuccess`, `Models`, `Failure`, `Detail`, `Endpoint`, `IsEmpty`, `Success`/`Failed`)
+- `src/Core/Interfaces/IModelCatalogService.cs` (neu: `GetModelsAsync()` + Overload mit Profil als Default-Implementierung)
+- `src/Core/Services/ModelCatalogService.cs` (neu: HTTP + toleranter Parser, eigener/fremder `HttpClient`, Linked-Timeout)
+- `src/Core/Models/ModelProviderDescriptor.cs` (`ModelProviderDefaults.BuildModelsUri` – eine Stelle für die `/models`-Route)
+- `src/Core/Services/LlmConnectionProbe.cs` (nutzt jetzt `BuildModelsUri`, privates `TryBuildProbeUri` entfallen)
+- `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (`IModelCatalogService` als Singleton)
+- `tests/AvaloniaAgentWorkspace.Tests/ModelCatalogServiceTests.cs` (neu: 38 Tests)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Fehler, 0 Warnungen
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release` → 468/468 grün
+- `powershell -File tools/Test-Localization.ps1` → „Localization check passed“
+
+**Entscheidungen:**
+- **Tolerant statt strikt:** akzeptiert `data[]` (LM Studio, Ollama `/v1`, OpenRouter), `models[]` (Ollama nativ `/api/tags`) und eine nackte Root-Liste; Id aus `id` → `name` → `model`. Duplikate werden case-insensitiv zusammengefasst, Ergebnis ordinal sortiert.
+- **Fehler werden zurückgegeben, nicht geworfen:** Timeout, nicht erreichbar, 401/403/404/5xx und kaputtes JSON enden alle in `ModelCatalogResult`. Eine leere oder unlesbare Antwort ist `IsSuccess` + leere Liste – die App blockiert nie.
+- **Route nur an einer Stelle:** `ModelProviderDefaults.BuildModelsUri` baut `/models` und ist idempotent (ein bereits vorhandenes `/models` bleibt unverändert). Probe und Katalog adressieren damit garantiert dieselbe Ressource.
+- **Token-Preise mitgelesen, aber nicht erzwungen:** OpenRouter liefert `pricing.prompt`/`completion`/`request` als Dezimal-Strings **pro Token** plus `context_length`; LM Studio und Ollama liefern keine Preise → `Pricing` bleibt `null`. `null` = unbekannt und ausdrücklich **nicht** 0 (kostenlos).
+- **Getter statt Rechnung im UI:** `ModelPricing.EstimateCost(promptTokens, completionTokens)` liefert `null`, wenn für eine Seite mit >0 Tokens kein Preis bekannt ist – so entstehen keine Schein-Nullkosten.
+
+**Gotchas:**
+- `/models` ist bei allen drei Providern OpenAI-kompatibel, aber die **Id-Felder unterscheiden sich**: bei LM Studio/OpenRouter ist es `id`, bei Ollama nativ `name`. Immer über `ModelCatalogEntry.Id` gehen.
+- OpenRouter sendet Preise als **String** (`"0.000003"`), deshalb `decimal.TryParse` mit `CultureInfo.InvariantCulture`; einige kompatible Server senden Zahlen – beides wird akzeptiert.
+- Kein `InternalsVisibleTo` in Core: der Parser ist `private` und wird ausschließlich über HTTP-Stubs getestet.
+- Der Katalog nutzt denselben Platzhalter-Key wie die Probe; ein fehlender echter Key äußert sich daher als `Unauthorized` (401) und nicht als Client-Fehler.
 
 ### [2026-11-07] MP.4 – API-Key-Verschlüsselung (übersprungen)
 

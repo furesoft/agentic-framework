@@ -1,0 +1,363 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using AvaloniaAgentWorkspace.Core.Interfaces;
+using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Settings;
+using Microsoft.Extensions.Logging;
+
+namespace AvaloniaAgentWorkspace.Core.Services;
+
+/// <summary>
+/// Reads the model listing of a provider over its OpenAI-compatible <c>/models</c> route. LM
+/// Studio, Ollama and OpenRouter all answer the same shape (<c>{"data":[{"id":"..."}]}</c>), so a
+/// single implementation covers every kind; Ollama's native listing is accepted as a fallback.
+/// </summary>
+public sealed class ModelCatalogService : IModelCatalogService, IDisposable
+{
+    /// <summary>
+    /// Deadline of one listing request. A local server may have to load its index first, so this
+    /// is more generous than the reachability probe, but it still ends: an unresponsive provider
+    /// must not keep the settings page spinning.
+    /// </summary>
+    public static readonly TimeSpan DefaultCatalogTimeout = TimeSpan.FromSeconds(10);
+
+    private readonly IAppSettingsService _settings;
+    private readonly IModelProviderCatalog? _providers;
+    private readonly ILogger<ModelCatalogService>? _logger;
+    private readonly HttpClient _httpClient;
+    private readonly bool _ownsHttpClient;
+    private readonly TimeSpan _catalogTimeout;
+
+    /// <summary>Initializes a new instance of the <see cref="ModelCatalogService"/> class.</summary>
+    /// <param name="settings">Settings used when no provider catalog was supplied.</param>
+    /// <param name="httpClient">Client to use; a private instance is created when omitted.</param>
+    /// <param name="logger">Optional logger.</param>
+    /// <param name="catalogTimeout">Optional deadline override.</param>
+    public ModelCatalogService(
+        IAppSettingsService settings,
+        HttpClient? httpClient = null,
+        ILogger<ModelCatalogService>? logger = null,
+        TimeSpan? catalogTimeout = null)
+        : this(settings, providers: null, httpClient, logger, catalogTimeout)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="ModelCatalogService"/> class.</summary>
+    /// <param name="settings">Settings that carry the provider profiles.</param>
+    /// <param name="providers">
+    /// Catalog that resolves the profile to query; when omitted, the active profile is taken from
+    /// <paramref name="settings"/>.
+    /// </param>
+    /// <param name="httpClient">Client to use; a private instance is created when omitted.</param>
+    /// <param name="logger">Optional logger.</param>
+    /// <param name="catalogTimeout">Optional deadline override.</param>
+    public ModelCatalogService(
+        IAppSettingsService settings,
+        IModelProviderCatalog? providers,
+        HttpClient? httpClient = null,
+        ILogger<ModelCatalogService>? logger = null,
+        TimeSpan? catalogTimeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        _settings = settings;
+        _providers = providers;
+        _logger = logger;
+        _catalogTimeout = catalogTimeout ?? DefaultCatalogTimeout;
+
+        if (httpClient is null)
+        {
+            // The deadline comes from the linked token below, so the client must not impose one.
+            _httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            _ownsHttpClient = true;
+        }
+        else
+        {
+            _httpClient = httpClient;
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<ModelCatalogResult> GetModelsAsync(CancellationToken cancellationToken = default)
+        => GetModelsAsync(_providers?.ActiveProfile, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<ModelCatalogResult> GetModelsAsync(
+        ModelProviderProfile? profile,
+        CancellationToken cancellationToken = default)
+    {
+        profile ??= _providers?.ActiveProfile ?? _settings.Current.ResolveActiveProvider();
+
+        if (!profile.TryGetEndpointUri(out var baseUri))
+        {
+            var invalidReason = string.IsNullOrWhiteSpace(profile.Endpoint)
+                ? "no endpoint configured"
+                : $"endpoint '{profile.Endpoint}' is not an absolute http(s) address";
+
+            _logger?.LogDebug("Model catalog not requested: {Reason}", invalidReason);
+
+            return ModelCatalogResult.Failed(
+                LlmConnectionFailureKind.NotReachable,
+                detail: invalidReason,
+                endpoint: profile.Endpoint);
+        }
+
+        var uri = ModelProviderDefaults.BuildModelsUri(baseUri);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+
+        foreach (var (name, value) in profile.GetEffectiveHeaders())
+        {
+            request.Headers.TryAddWithoutValidation(name, value);
+        }
+
+        var apiKey = profile.EffectiveApiKey;
+
+        if (!string.IsNullOrEmpty(apiKey))
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(_catalogTimeout);
+
+        try
+        {
+            using var response = await _httpClient
+                .SendAsync(request, HttpCompletionOption.ResponseContentRead, timeout.Token)
+                .ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var status = (int)response.StatusCode;
+                var failure = response.StatusCode switch
+                {
+                    System.Net.HttpStatusCode.Unauthorized
+                        or System.Net.HttpStatusCode.Forbidden => LlmConnectionFailureKind.Unauthorized,
+                    System.Net.HttpStatusCode.NotFound => LlmConnectionFailureKind.NotFound,
+                    _ => LlmConnectionFailureKind.Unexpected,
+                };
+
+                _logger?.LogDebug(
+                    "Model catalog request failed: HTTP {Status} {Endpoint}",
+                    status,
+                    uri);
+
+                return ModelCatalogResult.Failed(
+                    failure,
+                    detail: $"HTTP {status} {response.ReasonPhrase}".TrimEnd(),
+                    endpoint: uri.ToString());
+            }
+
+            var payload = await response.Content
+                .ReadAsStringAsync(timeout.Token)
+                .ConfigureAwait(false);
+
+            var models = ParseModels(payload);
+
+            _logger?.LogDebug("Model catalog reported {Count} model(s)", models.Count);
+
+            return ModelCatalogResult.Success(models, uri.ToString());
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger?.LogDebug(
+                "Model catalog request timed out after {Timeout}",
+                _catalogTimeout);
+
+            return ModelCatalogResult.Failed(
+                LlmConnectionFailureKind.Timeout,
+                detail: $"{_catalogTimeout.TotalSeconds:0.#}s",
+                endpoint: uri.ToString());
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogDebug(ex, "Model catalog request failed for {Endpoint}", uri);
+
+            return ModelCatalogResult.Failed(
+                LlmConnectionFailureKind.NotReachable,
+                detail: ex.Message,
+                endpoint: uri.ToString());
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_ownsHttpClient)
+        {
+            _httpClient.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Reads the model ids out of a provider answer. The parser is deliberately forgiving: a
+    /// provider that returns a shape this build does not know yields an empty list rather than an
+    /// exception, because the catalog is a suggestion and never a requirement.
+    /// </summary>
+    /// <param name="payload">Raw response body.</param>
+    /// <returns>Deduplicated models sorted by id; empty when nothing could be read.</returns>
+    private static IReadOnlyList<ModelCatalogEntry> ParseModels(string payload)
+    {
+        if (string.IsNullOrWhiteSpace(payload))
+        {
+            return [];
+        }
+
+        JsonDocument document;
+
+        try
+        {
+            document = JsonDocument.Parse(payload);
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+
+        using (document)
+        {
+            var root = document.RootElement;
+
+            // "data" is the OpenAI-compatible shape of LM Studio, Ollama (/v1) and OpenRouter;
+            // "models" is Ollama's native /api/tags answer, accepted so a bare host address works.
+            if (!TryGetArray(root, "data", out var entries)
+                && !TryGetArray(root, "models", out entries)
+                && root.ValueKind != JsonValueKind.Array)
+            {
+                return [];
+            }
+
+            if (root.ValueKind == JsonValueKind.Array)
+            {
+                entries = root;
+            }
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var models = new List<ModelCatalogEntry>();
+
+            foreach (var entry in entries.EnumerateArray())
+            {
+                if (entry.ValueKind == JsonValueKind.String)
+                {
+                    var text = entry.GetString();
+
+                    if (!string.IsNullOrWhiteSpace(text) && seen.Add(text.Trim()))
+                    {
+                        models.Add(new ModelCatalogEntry(text.Trim()));
+                    }
+
+                    continue;
+                }
+
+                if (entry.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var id = ReadString(entry, "id") ?? ReadString(entry, "name") ?? ReadString(entry, "model");
+
+                if (string.IsNullOrWhiteSpace(id) || !seen.Add(id.Trim()))
+                {
+                    continue;
+                }
+
+                var name = ReadString(entry, "name");
+
+                models.Add(new ModelCatalogEntry(
+                    id.Trim(),
+                    string.Equals(name, id, StringComparison.Ordinal) ? null : name,
+                    ReadString(entry, "owned_by"),
+                    ReadPricing(entry),
+                    ReadInt32(entry, "context_length")));
+            }
+
+            models.Sort(static (left, right) => string.CompareOrdinal(left.Id, right.Id));
+
+            return models;
+        }
+    }
+
+    private static bool TryGetArray(JsonElement root, string property, out JsonElement array)
+    {
+        array = default;
+
+        return root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty(property, out array)
+            && array.ValueKind == JsonValueKind.Array;
+    }
+
+    private static string? ReadString(JsonElement entry, string property)
+    {
+        if (!entry.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var text = value.GetString();
+
+        return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    }
+
+    /// <summary>
+    /// Reads the OpenRouter <c>pricing</c> object. Both the per-token amounts and a plain number
+    /// are accepted, because some providers send numbers instead of the decimal strings
+    /// OpenRouter uses.
+    /// </summary>
+    private static ModelPricing? ReadPricing(JsonElement entry)
+    {
+        if (!entry.TryGetProperty("pricing", out var pricing) || pricing.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var result = new ModelPricing(
+            ReadDecimal(pricing, "prompt"),
+            ReadDecimal(pricing, "completion"),
+            ReadDecimal(pricing, "request"));
+
+        return result.IsKnown ? result : null;
+    }
+
+    private static decimal? ReadDecimal(JsonElement parent, string property)
+    {
+        if (!parent.TryGetProperty(property, out var value))
+        {
+            return null;
+        }
+
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Number:
+                return value.TryGetDecimal(out var number) && number >= 0m ? number : null;
+
+            case JsonValueKind.String:
+                return decimal.TryParse(
+                    value.GetString(),
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out var parsed) && parsed >= 0m
+                    ? parsed
+                    : null;
+
+            default:
+                return null;
+        }
+    }
+
+    private static int? ReadInt32(JsonElement entry, string property)
+    {
+        if (!entry.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.Number)
+        {
+            return null;
+        }
+
+        return value.TryGetInt32(out var number) && number > 0 ? number : null;
+    }
+}

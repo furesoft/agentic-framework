@@ -86,14 +86,15 @@ AvaloniaAgentWorkspace/
 > **Zurückgestellt (bewusst übersprungen):** **MP.4** (API-Keys per DPAPI verschlüsselt ablegen) → Profil hat bereits `ApiKeyProtected`, `ApiKey` ist `[JsonIgnore]`; Keys werden heute **gar nicht persistiert** und müssen nach jedem Start neu eingegeben werden. Siehe `implemented.md`.
 > **Entscheidung:** Da LM Studio, Ollama und OpenRouter OpenAI-kompatibel sind, bleibt **ein** Connector ausreichend – kein zusätzliches Paket. **Azure OpenAI ist bewusst nicht Teil dieser Phase** (eigener Connector + Deployment-/`ApiVersion`-Semantik → separater Task bei Bedarf).
 > **OpenRouter-Besonderheit:** benötigt echten API-Key; `HTTP-Referer`/`X-Title`-Header sind für die Attribution empfohlen (seit MP.3 automatisch gesetzt).
+> **Modell-Katalog (MP.5, erledigt):** `IModelCatalogService.GetModelsAsync` liefert Id/Caption/Owner; **Token-Preise** werden mitgelesen, aber nur OpenRouter publiziert sie (`pricing.prompt`/`completion`/`request` pro Token) – LM Studio und Ollama liefern **keine** Preise, dort bleibt `Pricing` `null` (= unbekannt, nicht 0).
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| MP.5 | Modell-Katalog: verfügbare Modelle des aktiven Providers abrufen | ☐ | P1 | MP.3 | `GET {endpoint}/models` liefert Liste für LM Studio, Ollama und OpenRouter · leere Antwort/Fehler blockiert die App nicht |
-| MP.6 | Settings-UI für Provider (Auswahl, Endpoint, Modell, API-Key, Verbindungstest) | ☐ | P0 | MP.3 | Alle Labels/Meldungen als Keys in `de.json` **und** `en.json` · kein Literal in `.axaml` · Auswahl und Endpoint/Modell persistiert · API-Key wird nur zur Laufzeit gehalten (MP.4 übersprungen) · Verbindungstest zeigt Ergebnis inline |
+| MP.6 | Settings-UI für Provider (Auswahl, Endpoint, Modell, API-Key, Verbindungstest) | ☐ | P0 | MP.3 | Alle Labels/Meldungen als Keys in `de.json` **und** `en.json` · kein Literal in `.axaml` · Auswahl und Endpoint/Modell persistiert · API-Key wird nur zur Laufzeit gehalten (MP.4 übersprungen) · Verbindungstest zeigt Ergebnis inline · Modell-Dropdown kommt aus `IModelCatalogService` |
 | MP.7 | Differenzierte Verbindungsdiagnose (`ConnectionTestResult` + lokalisierte Fehlermeldungen) | ☐ | P1 | MP.3, MP.6 | 401/403/404/Timeout/Nicht-erreichbar unterscheidbar · Meldungen lokalisiert · Tests grün |
 | MP.8 | Provider pro Agent (Agent-Config referenziert Profil, optionaler Fallback) | ☐ | P2 | MP.3, 4.2 | Agent nutzt sein Profil statt des globalen · Fallback greift bei Provider-Fehler · Tests grün |
-| MP.9 | Lokale Provider automatisch erkennen (LM Studio `:1234`, Ollama `:11434`) | ☐ | P2 | MP.5 | Erreichbare lokale Endpunkte werden im UI vorgeschlagen · App blockiert nicht, wenn keiner läuft |
+| MP.9 | Lokale Provider automatisch erkennen (LM Studio `:1234`, Ollama `:11434`) | ☐ | P2 | MP.3 | Erreichbare lokale Endpunkte werden im UI vorgeschlagen · App blockiert nicht, wenn keiner läuft |
+| MP.10 | Token-Kosten anzeigen und pro Antwort mitschreiben | ☐ | P2 | MP.5 | Modellliste zeigt Preis pro 1 Mio. Tokens, wenn der Provider Preise publiziert · lokale Modelle zeigen „lokal (keine Kostenangabe)“ statt eines Preises · Kosten einer Antwort = `ModelPricing.EstimateCost(prompt, completion)` aus den gemeldeten Token-Zahlen · Summe pro Session in der UI sichtbar · Preise/Schätzung als solche gekennzeichnet · Tests grün |
 
 ---
 

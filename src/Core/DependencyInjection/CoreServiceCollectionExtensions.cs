@@ -90,6 +90,15 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<ILlmConnectionProbe>(),
                 sp.GetService<ILogger<LlmAvailabilityService>>()));
 
+        // Suggests the models the active provider reports, so the settings page does not have to
+        // rely on the user typing an id. A failure leaves the list empty instead of blocking.
+        services.AddSingleton<IModelCatalogService>(sp =>
+            new ModelCatalogService(
+                sp.GetRequiredService<IAppSettingsService>(),
+                sp.GetRequiredService<IModelProviderCatalog>(),
+                httpClient: null,
+                sp.GetService<ILogger<ModelCatalogService>>()));
+
         services.AddTransient<IMCPServerAdapter>(sp =>
             new LocalMcpAdapter(sp.GetService<ILoggerFactory>()));
 

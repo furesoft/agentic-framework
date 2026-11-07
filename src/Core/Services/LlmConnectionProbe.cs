@@ -102,15 +102,9 @@ public sealed class LlmConnectionProbe : ILlmConnectionProbe, IDisposable
                 endpoint: profile.Endpoint);
         }
 
-        if (!TryBuildProbeUri(baseUri, out var uri, out var reason))
-        {
-            _logger?.LogWarning("LLM endpoint is not usable: {Reason}", reason);
-
-            return LlmConnectionResult.Failed(
-                LlmConnectionFailureKind.NotReachable,
-                detail: reason,
-                endpoint: profile.Endpoint);
-        }
+        // The probe target is the OpenAI-compatible model listing route; building it is shared
+        // with the model catalog so both always address the same resource.
+        var uri = ModelProviderDefaults.BuildModelsUri(baseUri);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(_probeTimeout);
@@ -185,25 +179,5 @@ public sealed class LlmConnectionProbe : ILlmConnectionProbe, IDisposable
         {
             _httpClient.Dispose();
         }
-    }
-
-    /// <summary>
-    /// Turns the configured base address into the probe target. All supported providers expose an
-    /// OpenAI-compatible API below <c>/v1</c>, so <c>models</c> is appended to the configured path.
-    /// </summary>
-    private static bool TryBuildProbeUri(Uri baseUri, out Uri uri, out string? reason)
-    {
-        uri = null!;
-        reason = null;
-
-        var path = baseUri.AbsolutePath.TrimEnd('/');
-
-        // An endpoint that already names the route is used as it is, so a copied
-        // ".../v1/models" URL still probes the right target.
-        uri = path.EndsWith("/models", StringComparison.OrdinalIgnoreCase)
-            ? baseUri
-            : new Uri($"{baseUri.GetLeftPart(UriPartial.Path).TrimEnd('/')}/models", UriKind.Absolute);
-
-        return true;
     }
 }

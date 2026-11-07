@@ -106,6 +106,30 @@ public static class ModelProviderDefaults
         [LmStudio, Ollama, OpenRouter, OpenAiCompatible];
 
     /// <summary>
+    /// Turns the configured base address into the address of the model listing route. All
+    /// supported providers expose an OpenAI-compatible API below <c>/v1</c>, so
+    /// <c>models</c> is appended to the configured path; an endpoint that already names the
+    /// route is returned unchanged, so a copied <c>.../v1/models</c> URL still works.
+    /// </summary>
+    /// <param name="baseUri">Absolute base address of the provider.</param>
+    /// <returns>The address of the model listing route.</returns>
+    public static Uri BuildModelsUri(Uri baseUri)
+    {
+        ArgumentNullException.ThrowIfNull(baseUri);
+
+        var path = baseUri.AbsolutePath.TrimEnd('/');
+
+        if (path.EndsWith("/models", StringComparison.OrdinalIgnoreCase))
+        {
+            return baseUri;
+        }
+
+        return new Uri(
+            $"{baseUri.GetLeftPart(UriPartial.Path).TrimEnd('/')}/models",
+            UriKind.Absolute);
+    }
+
+    /// <summary>
     /// Returns the descriptor for a kind. Unknown values (a file edited by hand, a future kind)
     /// fall back to LM Studio instead of throwing.
     /// </summary>
