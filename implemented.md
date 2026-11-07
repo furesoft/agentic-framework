@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 3.3 | Download & Extraktion von Plugin-Paketen nach `{DataDirectory}/plugins/{id}/{version}` (`IPluginPackageManager`, atomar über Staging-Verzeichnis) | ✅ |
 | 2026-11-07 | 3.4 | MEF-Kontrakte in Core (`IAgentWorkspacePlugin`, `IAgentPlugin`, `IUiPlugin`, `PluginViewContribution`) – UI-frei, per Reflection-Test abgesichert | ✅ |
 | 2026-11-07 | 3.2 | NuGet-v3-Suche im `DynamicPluginLoader` (Paket- und Versionssuche mit `NuGet.Protocol`, offline-tolerant) | ✅ |
 | 2026-11-07 | 3.1 | `INuGetPluginLoader` (Vertrag für Suche, Laden und Entladen von NuGet-Plugins inkl. Modelle und Headless-Fallback) | ✅ |
@@ -58,6 +59,24 @@
 ---
 
 ## Details
+
+### [2026-11-07] 3.3 – Download & Extraktion von Plugin-Paketen
+- **Status:** ✅
+- **Dateien:** `src/Core/Models/InstalledPluginPackage.cs` (neu – installierte Version: `PackageId`, `Version`, `InstallDirectory`, `AssemblyPaths`), `src/Core/Interfaces/IPluginPackageManager.cs` (neu – Vertrag für Installieren, Deinstallieren, Abfragen und die Pfadregel), `src/Core/Plugins/Marketplace/PluginPackageManager.cs` (neu – Download über `FindPackageByIdResource`, Extraktion in ein Staging-Verzeichnis), `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (`IPluginPackageManager` registriert), `tests/AvaloniaAgentWorkspace.Tests/PluginPackageManagerTests.cs` (neu, 28 Tests), `plan.md`, `.github/skills/avalonia-agent-workspace/SKILL.md`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` → 0 Warnungen, 0 Fehler; `dotnet test AvaloniaAgentWorkspace.slnx` → 225/225 grün (197 + 28 neu). Die Tests laufen **ohne Netzwerk** (Pfadregel, Temp-Verzeichnisse), der NuGet-Feed wird nie berührt.
+- **Entscheidungen:**
+  - **Eigener Service statt Erweiterung von `DynamicPluginLoader`:** Der Loader besitzt Suche und (später) Komposition; Download/Extraktion/Deinstallation ist eine eigene Verantwortung mit eigenem Zustand (Dateien auf Platte). 3.5 und 6.4 hängen damit von einem kleinen, testbaren Vertrag ab statt von einem wachsenden Alleskönner.
+  - **Die Pfadregel ist eine reine Methode** (`GetInstallDirectory`) – ohne Dateisystem- oder Netzzugriff prüfbar. Genau das fordert das Akzeptanzkriterium „Pfadregel testbar“, und es hält die Ordnerkonvention an einer Stelle (`{plugins}/{id}/{version}`, alles kleingeschrieben).
+  - **Atomare Installation über ein Staging-Verzeichnis:** Erst `{version}.staging-{guid}` befüllen, dann `Directory.Move` auf den Zielpfad. Ein abgebrochener Download hinterlässt so nie ein Verzeichnis, das später fälschlich als installiert gilt.
+  - **`IsInstalled` verlangt mindestens eine DLL**, nicht nur das Verzeichnis – ein leeres oder halb extrahiertes Verzeichnis gilt bewusst nicht als Installation.
+  - **`UninstallAsync` gehört schon hierher**, obwohl der Task-Text nur Download/Extraktion nennt: es teilt sich dieselbe Ordnerregel und hätte sonst in 3.8/6.4 gedoppelt werden müssen. Das leere Paketverzeichnis wird mitgelöscht, solange keine andere Version mehr darin liegt.
+  - **`NuGetVersion.TryParse` vor jedem I/O:** eine ungültige Version scheitert als `ArgumentException`, bevor irgendetwas angelegt oder heruntergeladen wird.
+  - **`ToFolderName` als Schutz gegen Pfad-Traversal:** `..`, `Path.GetInvalidFileNameChars()` und leere Werte werden abgewiesen, damit ein Paketname nie aus dem Plugin-Verzeichnis ausbrechen kann.
+- **Gotchas:**
+  - Ein `.nupkg` ist ein **ZIP** → `ZipFile.ExtractToDirectory(..., overwriteFiles: true)` extrahiert direkt; die heruntergeladene Datei wird danach gelöscht und liegt nicht im Zielverzeichnis.
+  - `FindPackageByIdResource.CopyNupkgToStreamAsync` **wirft nicht**, wenn das Paket fehlt, sondern liefert `false` → ohne Prüfung würde ein leeres Verzeichnis als „installiert“ durchgehen.
+  - `NuGet.Common.NullLogger.Instance` **voll qualifizieren** – `using NuGet.Common` bringt `ILogger` in den Scope und kollidiert mit `Microsoft.Extensions.Logging.ILogger`.
+  - Das Ablegen des Kommentarblocks über der Registrierung in `CoreServiceCollectionExtensions.cs` hat einmal die Zeile `services.TryAddSingleton<INuGetPluginLoader, ...>` mit dem neuen Code verschmolzen – beim Einfügen auf die Zeilengrenze achten, sonst CS1002/CS1513.
 
 ### [2026-11-07] 3.4 – MEF-Kontrakte (`IAgentWorkspacePlugin`, `IAgentPlugin`, `IUiPlugin`)
 - **Status:** ✅

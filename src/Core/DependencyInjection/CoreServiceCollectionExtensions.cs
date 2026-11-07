@@ -82,6 +82,14 @@ public static class CoreServiceCollectionExtensions
         // still swap in NullNuGetPluginLoader; TryAdd keeps that override regardless of order.
         services.TryAddSingleton<INuGetPluginLoader, DynamicPluginLoader>();
 
+        // Owns the on-disk plugin packages; every plugin stage installs through this service so
+        // the {plugins}/{id}/{version} layout stays in one place.
+        services.AddSingleton<IPluginPackageManager>(sp =>
+            new PluginPackageManager(
+                sp.GetRequiredService<IAppSettingsService>(),
+                sp.GetRequiredService<ILogger<PluginPackageManager>>()));
+
+
         services.AddSingleton<IPromptVariableResolver>(sp =>
             new PromptVariableResolver(
                 sp.GetRequiredService<ISemanticKernelService>(),
