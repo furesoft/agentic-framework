@@ -1,5 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AdaptiveCards;
@@ -18,28 +20,45 @@ namespace AvaloniaAgentWorkspace.App.ViewModels;
 /// </summary>
 public sealed partial class ChatMessageItemViewModel : ObservableObject
 {
+    /// <summary>
+    /// Minimum interval between two markdown refreshes while an answer streams. Re-rendering the
+    /// whole markdown document per token would dominate the frame time.
+    /// </summary>
+    private static readonly TimeSpan MarkdownRefreshInterval = TimeSpan.FromMilliseconds(100);
+
     private readonly ILocalizationService _localization;
     private readonly IClipboardWriter _clipboardWriter;
+    private readonly StringBuilder _contentBuilder;
+    private readonly StringBuilder _reasoningBuilder;
+    private readonly Stopwatch _markdownRefresh = Stopwatch.StartNew();
+
+    private TimeSpan? _reasoningDuration;
 
     /// <summary>Initializes a new instance of the <see cref="ChatMessageItemViewModel"/> class.</summary>
     /// <param name="localization">Localization service for the author label.</param>
     /// <param name="clipboardWriter">Clipboard used by the copy commands.</param>
     /// <param name="role">Role of the message.</param>
     /// <param name="content">Initial message text.</param>
+    /// <param name="reasoning">Reasoning a restored message carries, if any.</param>
     public ChatMessageItemViewModel(
         ILocalizationService localization,
         IClipboardWriter clipboardWriter,
         ChatRole role,
-        string content = "")
+        string content = "",
+        string? reasoning = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(clipboardWriter);
 
         _localization = localization;
         _clipboardWriter = clipboardWriter;
+        _contentBuilder = new StringBuilder(content);
+        _reasoningBuilder = new StringBuilder(reasoning ?? string.Empty);
         Role = role;
         _content = content;
         _markdownContent = content;
+        _reasoning = reasoning ?? string.Empty;
+        _isReasoningComplete = _reasoningBuilder.Length > 0;
 
         ApplyAdaptiveCards();
     }
@@ -65,6 +84,43 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
 
     /// <summary>Gets a value indicating whether the last copy attempt failed.</summary>
     public bool HasCopyError => !string.IsNullOrEmpty(CopyError);
+
+    /// <summary>
+    /// Gets or sets the reasoning the model produced before the answer. It is displayed in its own
+    /// collapsible block and never becomes part of <see cref="Content"/>.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReasoning))]
+    [NotifyPropertyChangedFor(nameof(ReasoningHeader))]
+    private string _reasoning = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether the model finished thinking.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReasoningHeader))]
+    private bool _isReasoningComplete;
+
+    /// <summary>Gets or sets a value indicating whether the reasoning block is unfolded.</summary>
+    [ObservableProperty]
+    private bool _isReasoningExpanded;
+
+    /// <summary>Gets a value indicating whether the message has reasoning to show at all.</summary>
+    public bool HasReasoning => !string.IsNullOrEmpty(Reasoning);
+
+    /// <summary>Gets the localized header of the reasoning block.</summary>
+    public string ReasoningHeader
+    {
+        get
+        {
+            if (!IsReasoningComplete)
+            {
+                return _localization["Chat.ReasoningInProgress"];
+            }
+
+            return _reasoningDuration is { } duration
+                ? _localization.Get("Chat.ReasoningFinished", Math.Ceiling(duration.TotalSeconds))
+                : _localization["Chat.ReasoningFinishedUnknown"];
+        }
+    }
     /// <summary>
     /// Gets the adaptive cards embedded in the message, in document order. A card is a fenced
     /// <c>AdaptiveCard</c> JSON block inside the answer; the block itself never reaches the
@@ -96,6 +152,76 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
 
         HasCards = Cards.Count > 0;
     }
+
+    /// <summary>
+    /// Appends a streamed answer fragment. The plain text follows every fragment, the markdown
+    /// rendering only every <see cref="MarkdownRefreshInterval"/>.
+    /// </summary>
+    /// <param name="fragment">The fragment as it arrived from the model.</param>
+    public void AppendContent(string? fragment)
+    {
+        if (string.IsNullOrEmpty(fragment))
+        {
+            return;
+        }
+
+        _contentBuilder.Append(fragment);
+        Content = _contentBuilder.ToString();
+
+        if (!IsAssistant)
+        {
+            MarkdownContent = Content;
+            return;
+        }
+
+        if (_markdownRefresh.Elapsed < MarkdownRefreshInterval)
+        {
+            return;
+        }
+
+        MarkdownContent = Content;
+        _markdownRefresh.Restart();
+    }
+
+    /// <summary>Publishes the accumulated text as markdown once the stream ended.</summary>
+    public void CommitStreamingContent()
+    {
+        Content = _contentBuilder.ToString();
+        MarkdownContent = Content;
+        _markdownRefresh.Restart();
+    }
+
+    /// <summary>Appends a streamed reasoning fragment and unfolds the block while thinking.</summary>
+    /// <param name="fragment">The reasoning fragment as it arrived from the model.</param>
+    public void AppendReasoning(string? fragment)
+    {
+        if (string.IsNullOrEmpty(fragment))
+        {
+            return;
+        }
+
+        _reasoningBuilder.Append(fragment);
+        Reasoning = _reasoningBuilder.ToString();
+        IsReasoningExpanded = true;
+    }
+
+    /// <summary>Marks the reasoning as finished and folds the block away again.</summary>
+    /// <param name="duration">How long the model was thinking.</param>
+    public void CompleteReasoning(TimeSpan duration)
+    {
+        if (_reasoningBuilder.Length == 0)
+        {
+            return;
+        }
+
+        _reasoningDuration = duration;
+        IsReasoningComplete = true;
+        IsReasoningExpanded = false;
+    }
+
+    /// <summary>Unfolds or folds the reasoning block.</summary>
+    [RelayCommand]
+    private void ToggleReasoning() => IsReasoningExpanded = !IsReasoningExpanded;
 
     /// <summary>Gets a value indicating whether the message was written by the user.</summary>
     public bool IsUser => Role == ChatRole.User;
@@ -144,6 +270,7 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     {
         Role = Role,
         Content = Content,
+        Reasoning = string.IsNullOrEmpty(Reasoning) ? null : Reasoning,
     };
 
     /// <summary>Copies the visible text of the message to the clipboard.</summary>
@@ -164,6 +291,7 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         OnPropertyChanged(nameof(Author));
         OnPropertyChanged(nameof(CopyTextTooltip));
         OnPropertyChanged(nameof(CopyMarkdownTooltip));
+        OnPropertyChanged(nameof(ReasoningHeader));
 
         // The previous message names the old culture only, so it is dropped rather than translated.
         CopyError = null;

@@ -292,6 +292,34 @@
                                         </StackPanel>
                                     </Grid>
 
+                                    <StackPanel IsVisible="{Binding HasReasoning}" Spacing="2">
+                                        <Button Classes="bubbleAction"
+                                                Command="{Binding ToggleReasoningCommand}"
+                                                HorizontalAlignment="Left">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <PathIcon Data="{x:Static puiicons:MaterialIcons.ChevronRight}"
+                                                          Width="10" Height="10"
+                                                          IsVisible="{Binding !IsReasoningExpanded}" />
+                                                <PathIcon Data="{x:Static puiicons:MaterialIcons.ChevronDown}"
+                                                          Width="10" Height="10"
+                                                          IsVisible="{Binding IsReasoningExpanded}" />
+                                                <TextBlock Text="{Binding ReasoningHeader}"
+                                                           FontSize="12"
+                                                           FontStyle="Italic"
+                                                           Opacity="0.6"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <SelectableTextBlock Text="{Binding Reasoning}"
+                                                             IsVisible="{Binding IsReasoningExpanded}"
+                                                             FontSize="12"
+                                                             FontStyle="Italic"
+                                                             Opacity="0.65"
+                                                             TextWrapping="Wrap"
+                                                             Margin="16,0,0,0" />
+                                    </StackPanel>
+
                                     <SelectableTextBlock Text="{Binding PlainText}"
                                                          TextWrapping="Wrap"
                                                          IsVisible="{Binding IsPlainText}" />

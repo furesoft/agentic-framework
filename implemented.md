@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 5.9 | Reasoning-Anzeige live und ausklappbar: SSE-Mitschnitt von `reasoning_content` am HTTP-Handler, getrennte Stream-Fragmente, Denk-Block mit Dauer in der Überschrift, eigenes Session-Feld | ✅ |
 | 2026-11-07 | Tray-Agenten-2 | Tray-Agent öffnet eine **neue** Session und klappt die Session-Liste ein; Liste startet generell eingeklappt | ✅ |
 | 2026-11-07 | Tray-Agenten | Tray-Untermenü „Agenten“: zeigt alle gespeicherten Agents und öffnet beim Klick das Chat-Overlay mit dem gewählten Agent | ✅ |
 | 2026-11-07 | PC.5–PC.7 | Chat-Sessions in der UI: ein-/ausblendbare Session-Sidebar (umbenennen/löschen), Modellauswahl als Session-Override, Store-Tests | ✅ |
@@ -91,6 +92,44 @@
 ---
 
 ## Details
+
+### [2026-11-07] 5.9 – Reasoning-/Thinking-Anzeige live und ausklappbar
+
+**Status:** ✅ (Build grün, 535 Tests grün, Localization-Gate grün; manueller Test mit einem Thinking-Modell offen)
+
+**Dateien:**
+- `src/Core/Services/ReasoningSinkScope.cs` – `AsyncLocal`-Senke, die den aktuellen Mitschnitt pro Stream trägt
+- `src/Core/Services/ReasoningCapturingStream.cs` – lesender Durchreicher, der die SSE-Zeilen mitschneidet
+- `src/Core/Services/ReasoningCaptureHandler.cs` – `DelegatingHandler`, der den Antwort-Body umwickelt
+- `src/Core/Services/SemanticKernelService.cs` – `StreamAsync` als Channel (Erzeuger/Verbraucher), Handler im `HttpClient`
+- `src/Core/Interfaces/ISemanticKernelService.cs` – neuer Rückgabetyp `IAsyncEnumerable<ChatStreamFragment>`
+- `src/Core/Models/ChatMessageModel.cs` – neues Feld `Reasoning`
+- `src/App/ViewModels/ChatMessageItemViewModel.cs` – Reasoning- und Streaming-Zustand, Dauer, Toggle
+- `src/App/ViewModels/ChatViewModel.cs` – Fragment-Schleife, Dauer-Messung, Session-Wiederherstellung
+- `src/App/Views/ChatView.axaml` – Denk-Block über der Antwort
+- `src/Core/Localization/Lang/de.json`, `en.json` – `Chat.ReasoningInProgress|Finished|FinishedUnknown`
+- `tests/…/ReasoningCapturingStreamTests.cs`, `tests/…/ChatMessageModelReasoningTests.cs` – neu; `PromptVariableResolverTests.cs` – Fake angepasst
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx` → 0 Fehler, 34 Warnungen (nur vorbestehende NU1902/NU1903 + PUILOC)
+- `dotnet test AvaloniaAgentWorkspace.slnx` → 535/535 grün (vorher 521)
+- `tools/Test-Localization.ps1` → „Localization check passed“, 316 Keys je Katalog
+
+**Entscheidungen:**
+- **Mitschnitt am HTTP-Body statt über Semantic Kernel:** Der OpenAI-Connector von SK 1.82 gibt Reasoning nicht weiter. Nachgeprüft: in `Microsoft.SemanticKernel.Connectors.OpenAI.dll` kommen `reasoning_content`, `ReasoningContent` und `StreamingReasoningContent` **je 0-mal** vor (nur `ReasoningEffort`/`Reasoning` als Optionen); die Abstractions-DLL *definiert* `StreamingReasoningContent`, der Connector erzeugt es aber nie. Ein Live-Aufruf gegen LM Studio zeigt dagegen 30 `reasoning_content`-Deltas bei 1 `content`-Delta. Also wird der SSE-Strom mitgeschnitten, den der Connector ohnehin liest.
+- **`AsyncLocal`-Senke statt Dienst-Feld:** Zwei Streams können gleichzeitig laufen (Chat und Plugin-Test). Ein Feld auf dem Dienst würde die Denk-Fragmente des einen in die Blase des anderen schreiben; `ReasoningSinkScope.Current` fließt dagegen in den Erzeuger-Task und ist ohne aktive Senke schlicht `null` (kein Reasoning, kein Absturz).
+- **Channel als Naht zwischen Erzeuger und Verbraucher:** `GetStreamingChatMessageContentsAsync` läuft in einem eigenen Task, der die Abstractions-Senke *vor* dem ersten `await` setzt; der Verbraucher liest nur noch. So bleiben Text- und Denk-Fragmente in Ankunftsreihenfolge, ohne dass beide Seiten voneinander wissen.
+- **Text-Reihenfolge gewinnt:** `ChatStreamFragment` tr��gt entweder Antworttext oder Reasoning – nie beides. `ChatViewModel` hängt Denk-Fragmente an den Denk-Puffer, alles andere an den Text.
+- **Dauer misst „Denken bis Antwort“:** gestoppt wird beim ersten Text-Fragment, nicht beim Stream-Ende – sonst zählt die Generierung der Antwort mit. Ohne Messung (z. B. aus einer alten Session) greift `Chat.ReasoningFinishedUnknown`.
+- **Markdown höchstens 10×/s neu rendern:** `AppendContent` setzt `Content` bei jedem Fragment, `MarkdownContent` aber nur alle 100 ms und am Ende über `CommitStreamingContent()`. Das behebt den Nebenbefund (unsichtbarer wachsender Text), ohne für jedes Token Markdig laufen zu lassen.
+- **Reasoning bleibt aus allen Ausgaben heraus:** `PlainText`, `CopyableMarkdown` und die Kopier-Befehle lesen ausschließlich `Content`; `Reasoning` wird separat persistiert (`WhenWritingNull` lässt es bei Modellen ohne Reasoning ganz weg).
+
+**Gotchas:**
+- **`Content-Length` beim Umwickeln weglassen:** Der neue `StreamContent` kopiert die Kopfzeilen des Originals, muss aber `Content-Length` überspringen – sonst kündigt der Client eine Länge an, die zum umwickelten Strom nicht mehr passt.
+- **`ReadAsync(byte[],…)` nicht überschreiben:** die Basisklasse leitet auf die `Memory<byte>`-Überladung weiter; ein eigenes Override würde jede Zeile doppelt scannen und Reasoning doppelt emittieren.
+- **Zeilen über 8 KiB werden verworfen, nicht halb geparst:** eine abgeschnittene Zeile würde nur als kaputtes JSON enden; `_lineOverflow` sorgt dafür, dass sie komplett übersprungen wird.
+- **Eine werfende Senke darf den Stream nicht abbrechen:** `Emit` fängt jede Ausnahme – ein UI-Fehler darf die Antwort nie beenden.
+- **Neue Tests brauchen `role` als Zahl:** `ChatSessionSerializer.Options` hat keinen `JsonStringEnumConverter`; `"role": "Assistant"` scheitert beim Deserialisieren, `"role": 2` funktioniert.
 
 ### [2026-11-07] Tray-Agenten-2 – Tray-Agent startet neue Session, Session-Liste eingeklappt
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
@@ -135,7 +136,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         return response.Content ?? string.Empty;
     }
 
-    public async IAsyncEnumerable<string> StreamAsync(
+    public async IAsyncEnumerable<ChatStreamFragment> StreamAsync(
         IEnumerable<ChatMessageModel> history,
         AgentConfig? agent = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -145,14 +146,55 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         var executionSettings = CreateExecutionSettings(kernel, agent);
         var chatService = kernel.GetRequiredService<IChatCompletionService>();
 
-        await foreach (var chunk in chatService
-                           .GetStreamingChatMessageContentsAsync(chat, executionSettings, kernel, cancellationToken)
-                           .ConfigureAwait(false))
+        // Answer text and reasoning arrive from two different layers (the parsed chunks and the
+        // transport tap), so they are merged into one sequence for the caller. Without the channel
+        // the reasoning would only be visible after the answer was complete.
+        var channel = Channel.CreateUnbounded<ChatStreamFragment>(
+            new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+
+        using var producerCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        async Task ProduceAsync()
         {
-            if (!string.IsNullOrEmpty(chunk.Content))
+            try
             {
-                yield return chunk.Content!;
+                using var scope = ReasoningSinkScope.Begin(
+                    fragment => channel.Writer.TryWrite(new ChatStreamFragment(Reasoning: fragment)));
+
+                await foreach (var chunk in chatService
+                                   .GetStreamingChatMessageContentsAsync(
+                                       chat, executionSettings, kernel, producerCancellation.Token)
+                                   .ConfigureAwait(false))
+                {
+                    if (!string.IsNullOrEmpty(chunk.Content))
+                    {
+                        channel.Writer.TryWrite(new ChatStreamFragment(Text: chunk.Content!));
+                    }
+                }
+
+                channel.Writer.TryComplete();
             }
+            catch (Exception exception)
+            {
+                // Rethrown on the consumer side, where the caller's catch blocks are.
+                channel.Writer.TryComplete(exception);
+            }
+        }
+
+        // Deliberately not awaited: the producer only finishes after the consumer drained the
+        // channel, and it reports its result through the channel itself.
+        _ = ProduceAsync();
+
+        try
+        {
+            await foreach (var fragment in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            {
+                yield return fragment;
+            }
+        }
+        finally
+        {
+            await producerCancellation.CancelAsync().ConfigureAwait(false);
         }
     }
 
@@ -261,7 +303,10 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
 
     private static HttpClient CreateHttpClient(ModelProviderProfile profile)
     {
-        var client = new HttpClient();
+        // The reasoning tap sits in the same client: the connector neither exposes the raw stream
+        // nor surfaces the reasoning deltas of a thinking model.
+        var handler = new ReasoningCaptureHandler { InnerHandler = new HttpClientHandler() };
+        var client = new HttpClient(handler);
 
         foreach (var (name, value) in profile.GetEffectiveHeaders())
         {

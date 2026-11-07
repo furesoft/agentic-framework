@@ -25,14 +25,20 @@ public interface ISemanticKernelService
         AgentConfig? agent = null,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Sends the history as a stream and yields text fragments.</summary>
+    /// <summary>
+    /// Sends the history as a stream and yields the fragments of the answer, including the separate
+    /// reasoning fragments of a thinking model.
+    /// </summary>
     /// <param name="history">The conversation so far.</param>
     /// <param name="agent">
     /// Optional agent whose system prompt, model, temperature, token limit and plugin selection
     /// override the global settings for this single request.
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    IAsyncEnumerable<string> StreamAsync(
+    /// <returns>
+    /// Fragments in arrival order; a fragment carries either answer text or reasoning, never both.
+    /// </returns>
+    IAsyncEnumerable<ChatStreamFragment> StreamAsync(
         IEnumerable<ChatMessageModel> history,
         AgentConfig? agent = null,
         CancellationToken cancellationToken = default);

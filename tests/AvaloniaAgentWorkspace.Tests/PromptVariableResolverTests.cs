@@ -151,7 +151,7 @@ public sealed class PromptVariableResolverTests
             CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public IAsyncEnumerable<string> StreamAsync(
+        public IAsyncEnumerable<ChatStreamFragment> StreamAsync(
             IEnumerable<ChatMessageModel> history,
             AgentConfig? agent = null,
             CancellationToken cancellationToken = default)

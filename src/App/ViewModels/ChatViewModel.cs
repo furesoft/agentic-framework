@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -344,25 +344,46 @@ public sealed partial class ChatViewModel : ViewModelBase
         var answer = new ChatMessageItemViewModel(_localization, _clipboardWriter, ChatRole.Assistant);
         Messages.Add(answer);
 
-        var builder = new StringBuilder(256);
+        // Measured from the first reasoning fragment to the first answer fragment, so the header
+        // reports how long the model actually thought.
+        var reasoningStopwatch = new Stopwatch();
+        var hasReasoning = false;
 
         try
         {
             await foreach (var fragment in _kernel.StreamAsync(history, ResolveRequestAgent(), cancellation.Token))
             {
-                builder.Append(fragment);
-                answer.Content = builder.ToString();
+                if (!string.IsNullOrEmpty(fragment.Reasoning))
+                {
+                    if (!hasReasoning)
+                    {
+                        hasReasoning = true;
+                        reasoningStopwatch.Start();
+                    }
+
+                    answer.AppendReasoning(fragment.Reasoning);
+                    continue;
+                }
+
+                if (reasoningStopwatch.IsRunning)
+                {
+                    reasoningStopwatch.Stop();
+                }
+
+                answer.AppendContent(fragment.Text);
             }
 
             // Extract embedded adaptive cards once the stream is complete instead of on every
             // fragment, which would re-parse the whole answer for each token.
+            answer.CommitStreamingContent();
             answer.ApplyAdaptiveCards();
         }
         catch (OperationCanceledException)
         {
             StatusMessage = _localization["Chat.Cancelled"];
+            answer.CommitStreamingContent();
 
-            if (builder.Length == 0)
+            if (answer.Content.Length == 0 && !hasReasoning)
             {
                 Messages.Remove(answer);
             }
@@ -374,6 +395,12 @@ public sealed partial class ChatViewModel : ViewModelBase
         }
         finally
         {
+            if (hasReasoning)
+            {
+                // The block folds away once the answer is there — also after a cancellation.
+                answer.CompleteReasoning(reasoningStopwatch.Elapsed);
+            }
+
             _cancellation = null;
             cancellation.Dispose();
             IsBusy = false;
@@ -649,7 +676,12 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         foreach (var message in newValue?.Messages ?? [])
         {
-            Messages.Add(new ChatMessageItemViewModel(_localization, _clipboardWriter, message.Role, message.Content));
+            Messages.Add(new ChatMessageItemViewModel(
+                _localization,
+                _clipboardWriter,
+                message.Role,
+                message.Content,
+                message.Reasoning));
         }
 
         foreach (var item in SessionItems)
