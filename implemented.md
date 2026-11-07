@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 7.1 | GitVersion-basierte Versionierung: `GitVersion.yml` (GitHubFlow, Branch-Strategien, Conventional-Commit-Inkremente) + `Directory.Build.props` (`GitVersion.MsBuild` 6.8.2 für alle Projekte), Test `AssemblyVersionTests` | ✅ |
 | 2026-11-07 | 5.3 | Markdown-Darstellung der Assistenten-Antworten: `MarkdownParser` (Markdig), `SyntaxHighlighter` (ColorCode), `MarkdownView`-Control (Überschriften, Listen, Tabellen, Zitate, Codeblöcke mit Sprachlabel) | ✅ |
 | 2026-11-07 | 6.8 | Startprüfung des LLM-Dienstes: `GET /models` beim App-Start, Chat bei nicht erreichbarem Dienst gesperrt, differenzierte/lokalisierte Diagnose mit „Erneut prüfen“ | ✅ |
 | 2026-11-07 | 6.7 | Marketplace-Suche: Enter startet die Suche, Treffer auf Semantic-Kernel-Pakete und Pakete mit Tag `agentic-framework` begrenzt (`PluginPackageRelevance`) | ✅ |
@@ -70,6 +71,39 @@
 ---
 
 ## Details
+
+### [2026-11-07] 7.1 – Versionierung aus der Git-Historie (GitVersion)
+
+**Status:** ✅
+
+**Dateien:**
+- `GitVersion.yml` (neu: `workflow: GitHubFlow/v1`, `tag-prefix`, Conventional-Commit-Inkremente, Branch-Strategien für `main`, `feature`, `pull-request`, `unknown`)
+- `Directory.Build.props` (neu: `GitVersion.MsBuild` 6.8.2 als `PrivateAssets="all"` für **alle** Projekte, `IncludeSourceRevisionInInformationalVersion=false`, `Deterministic=true`)
+- `tests/AvaloniaAgentWorkspace.Tests/AssemblyVersionTests.cs` (neu, 4 Tests)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` ✅ (0 Warnungen)
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release --no-build` ✅ 392/392 (388 + 4 neue)
+- Alle drei Assemblies tragen identisch `0.1.0.0` / `0.1.0-54+Branch.main.Sha.71f980a…` (geprüft über `obj/gitversion.json` je Projekt).
+- Die Tests sichern: Informationsversion ist gültiges SemVer, ist **nicht** der SDK-Default `1.0.0` (sonst wäre eine kaputte Konfiguration unbemerkt), `AssemblyVersion` stimmt mit dem Major.Minor.Patch der Informationsversion überein und Core- und Test-Assembly teilen dieselbe Version.
+
+**Entscheidungen:**
+- **GitVersion 6 statt manueller Versionierung:** Version entsteht aus Commits + Tags, damit ab Task 7.3/7.4 (`vpk pack`, Release-Workflow) keine Versionsnummer im Repo gepflegt werden muss.
+- **`workflow: GitHubFlow/v1`:** ein langlebiger Branch (`main`) + kurzlebige Feature-/PR-Branches passen exakt zu diesem Repo.
+- **Kein `mode` mehr:** GitVersion 6 hat den `mode`-Begriff abgeschafft; ehemaliges `ContinuousDeployment` ergibt sich hier daraus, dass `main` ein **leeres** Pre-Release-Label hat und die Commit-Anzahl in die Pre-Release-Nummer fließt (`0.1.0-<n>`) → jeder Build ist eindeutig und streng aufsteigend, aber ohne Label-Rauschen.
+- **`Directory.Build.props` statt drei csproj-Änderungen:** eine Stelle für alle Projekte, damit Core, App und Tests zwangsläufig dieselbe Version tragen (per Test abgesichert).
+- **Conventional Commits steuern das Inkrement:** `BREAKING CHANGE`/`!` → Major, `feat:` → Minor, `fix:`/`perf:`/`refactor:` → Patch. Wirkt ab dem ersten echten Tag (Version-Source); bis dahin bleibt die Basis 0.1.0.
+- **Kein `next-version`** – siehe Gotcha.
+
+**Gotchas:**
+- **`next-version` ist in GitVersion 6.8.2 defekt:** jeder Wert (`0.1.0`, `'1.2.3'`) bricht den Build mit `Failed to parse <wert> into a Semantic Version` in der Strict-Format-Stufe (`MSB3073` beim Aufruf von `gitversion.dll`) – unabhängig von Anführungszeichen. Ohne den Schlüssel greift die eingebaute Basis 0.1.0. Basisversion daher über **Tags** steuern, nicht über `next-version`.
+- **Variablen-Änderung erfordert keinen Clean:** Inkrement/Strategie-Änderungen greifen beim nächsten Build; die Cache-Datei liegt unter `.git/gitversion_cache/` (außerhalb des Worktrees, kein `.gitignore`-Eintrag nötig).
+- **Nichtssagende Version ohne Tag:** Solange kein Tag existiert, ist `VersionSourceSemVer` = `0.0.0` und `VersionSourceIncrement` = `None` → Commit-Message-Inkremente bleiben folgenlos. Erst der erste Tag (7.4) aktiviert sie.
+- **CI braucht die volle Historie:** `actions/checkout` mit flachem Klon liefert keine Commits/Tags → im Workflow (7.2) `fetch-depth: 0` setzen, sonst weicht die CI-Version von der lokalen ab.
+- **Fehlerbild untypisch:** GitVersion schreibt `INFO`/`WARN`-Zeilen mitten in die Build-Ausgabe; ein Konfigurationsfehler erscheint als `MSB3073` („Der Befehl … wurde mit dem Code 1 beendet"), nicht als Compilerfehler.
+- **Fremder Datei-Lock:** Ein verwaister `testhost`-Prozess hält `…Tests.dll` → `MSB3026/MSB3027` (Retry-Warnungen). Vor dem Messen eines „warnungsfreien" Builds `Get-Process testhost | Stop-Process -Force`.
+
+---
 
 ### [2026-11-07] 5.3 – Markdown-Darstellung mit Syntax-Highlighting
 

@@ -22,6 +22,7 @@ Desktop-App für KI-Agenten mit lokalen LLMs.
 4. **Wissen sichern:** Neue Erkenntnisse sofort in die passende Skill-Datei schreiben, nicht nur in den Chat.
 5. **Kurze Antworten:** Kein Code-Dump im Chat, keine Wiederholung von Dateiinhalten.
 6. **Commit pro Feature:** Nach **jedem** abgeschlossenen Feature (Build/Test grün) sofort ein sauberer Commit mit **Conventional Commits**. Details siehe `## Commits`.
+7. **Leere Phasen entfernen:** Hat eine Phase in `plan.md` keine offenen Tasks mehr, den kompletten Phasen-Abschnitt löschen (Historie steht in `implemented.md`, Wissen in den Skills).
 
 ## Commits (Conventional Commits – Pflicht)
 

@@ -1,0 +1,60 @@
+# GitVersion 6.x configuration - https://gitversion.net/docs/reference/configuration
+#
+# Branch model: one long-lived branch (main) plus short-lived feature / pull-request
+# branches -> the GitHubFlow workflow is the closest built-in match.
+#
+# GitVersion 6 removed the "mode" concept in favour of per-branch version strategies.
+# The former ContinuousDeployment mode is expressed by keeping main's pre-release label
+# empty while the commit count still flows into the pre-release weight, so every build
+# on main produces a strictly increasing, fully qualified SemVer.
+
+workflow: GitHubFlow/v1
+
+# No release tag exists yet, so the base version is GitVersion's built-in 0.1.0 and every
+# commit on main yields 0.1.0-<commitsSinceVersionSource>. The first tag (created by the
+# release workflow, task 7.4) becomes the new version source.
+#
+# Deliberately no "next-version": GitVersion 6.8.2 rejects every value with
+# "Failed to parse <value> into a Semantic Version" (see SKILL.md gotchas).
+
+# Accepts "1.2.3" and "v1.2.3" style tags.
+tag-prefix: '[vV]'
+
+# Conventional Commits drive the SemVer increment.
+commit-message-incrementing: Enabled
+major-version-bump-message: '^\w+(\([^)]+\))?!:|^BREAKING[ -]CHANGE:'
+minor-version-bump-message: '^feat(\([^)]+\))?:'
+patch-version-bump-message: '^(fix|perf|refactor)(\([^)]+\))?:'
+
+branches:
+  # Releases are cut from main, so main never carries a pre-release label.
+  main:
+    label: ''
+    increment: Patch
+    prevent-increment:
+      when-current-commit-tagged: true
+
+  # Feature branches carry their branch name as the pre-release label and inherit the
+  # increment from main, so "feature/xyz" yields e.g. 0.1.0-xyz.1.
+  feature:
+    regex: '^features?[/-](?<BranchName>.+)'
+    label: '{BranchName}'
+    increment: Inherit
+    prevent-increment:
+      of-merged-branch: true
+
+  # Pull requests are versioned (and buildable) but never released.
+  pull-request:
+    regex: '^(pull|pull\-requests|pr)[/-]'
+    label: 'PullRequest{Number}'
+    increment: Inherit
+    prevent-increment:
+      of-merged-branch: true
+    track-merge-target: false
+
+  # Anything else still builds, but must not produce a release-ready version.
+  unknown:
+    label: '{BranchName}'
+    increment: Inherit
+    prevent-increment:
+      of-merged-branch: true

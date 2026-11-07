@@ -33,6 +33,15 @@ dotnet run   --project src/App/AvaloniaAgentWorkspace.App.csproj
 
 **Commit-Regel:** pro Feature ein Conventional Commit (`feat(core): …`) – Details in `.github/copilot-instructions.md`.
 
+## Versionierung (GitVersion)
+
+Alle Projekte bekommen ihre Version aus `GitVersion.yml` (Repo-Root) über `Directory.Build.props` → `GitVersion.MsBuild` **6.8.2** (`PrivateAssets="all"`). Kein `<Version>` in den `.csproj`!
+
+- **Workflow:** `GitHubFlow/v1` (ein `main` + kurzlebige Feature-/PR-Branches). `mode` gibt es in GitVersion 6 **nicht** mehr; ehemaliges `ContinuousDeployment` = leeres Label auf `main` + Commit-Anzahl in der Pre-Release-Nummer → z. B. `0.1.0-54`.
+- **Inkremente** kommen aus Conventional Commits: `!`/`BREAKING CHANGE` → Major, `feat:` → Minor, `fix:`/`perf:`/`refactor:` → Patch. Sie greifen erst **ab dem ersten Tag** (Version-Source); ohne Tag bleibt die Basis `0.1.0`.
+- **Kontrolle:** `src/*/obj/gitversion.json` enthält alle Variablen (`SemVer`, `FullSemVer`, `AssemblySemVer`, `InformationalVersion`, …); die generierten Attribute stehen in `obj/Release/net9.0/*.AssemblyInfo.cs`.
+- **Test:** `AssemblyVersionTests` (4 Tests) prüft gültiges SemVer, dass **nicht** der SDK-Default `1.0.0` gestempelt ist, die Übereinstimmung von `AssemblyVersion` und Informationsversion und dass Core- und Test-Assembly dieselbe Version tragen.
+
 ## Architektur-Kurzüberblick
 
 ```text
@@ -292,6 +301,10 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[Markdown]** ColorCodes `ScopeName`-Member sind `static readonly`-Felder, keine `const` → taugen nicht als `case`-Muster; Mapping über ein `Dictionary<string, SyntaxTokenKind>` mit Indexer-Initialisierung.
 - **[Markdown]** `TextBlock.Inlines`/`Span.Inlines` sind nullable (`InlineCollection?`) → Helfer mit nullable Parameter + Null-Guard, sonst CS8604/CS8602. Und: ein `Control`-Rückgabetyp verhindert `TextAlignment`/`FontWeight` am Ergebnis, deshalb liefert der Textblock-Builder `SelectableTextBlock`.
 - **[Markdown]** Rendering liegt in `src/App/Controls/MarkdownView.cs` (Code-only `ContentControl`, kein XAML): Token-Farben sind Mid-Tone-Hex-Literale, weil im Projekt **keine** Theme-Brush-Keys verifiziert sind; Codeblöcke bleiben ohne Hintergrund (nur 1px-Rahmen), damit sie in Hell und Dunkel lesbar sind.
+- **[GitVersion]** `next-version` ist in **6.8.2 defekt**: jeder Wert (`0.1.0`, `'1.2.3'`) bricht den Build mit `Failed to parse <wert> into a Semantic Version` (Strict-Format) → `MSB3073` beim Aufruf von `gitversion.dll`. Schlüssel weglassen und die Basisversion über **Tags** steuern.
+- **[GitVersion]** Fehlerbild: GitVersion schreibt `INFO`/`WARN`-Zeilen mitten in die Build-Ausgabe, ein Konfigurationsfehler erscheint als `MSB3073` („Der Befehl … wurde mit dem Code 1 beendet"), nicht als Compilerfehler. Die Variablen stehen danach in `obj/gitversion.json`.
+- **[GitVersion]** Ohne Tag ist `VersionSourceSemVer` = `0.0.0` und `VersionSourceIncrement` = `None` → Conventional-Commit-Inkremente bleiben folgenlos, bis der erste Tag existiert. In CI `actions/checkout` mit `fetch-depth: 0` (flacher Klon = keine Commits/Tags = falsche Version).
+- **[Build]** Verwaister `testhost`-Prozess hält `…Tests.dll` → `MSB3026/MSB3027` (Retry-Warnungen, Build „erfolgreich" mit 1 Warnung). Vor dem Prüfen eines warnungsfreien Builds `Get-Process testhost | Stop-Process -Force`.
 
 ## Offene Fragen / zu verifizieren
 

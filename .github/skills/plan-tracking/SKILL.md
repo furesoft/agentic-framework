@@ -22,7 +22,8 @@ Sorgt dafür, dass `plan.md` nur offene Arbeit enthält und Wissen dauerhaft (to
 
 2. **Task aus `plan.md` entfernen**
    - Ganze Tabellenzeile löschen (nicht auskommentieren, nicht auf ✅ setzen)
-   - Abhängigkeiten anderer Tasks prüfen: Wenn die erledigte ID als Dependency referenziert wird, Referenz entfernen
+   - Abhängigkeiten anderer Tasks prüfen: Wenn die erledigte ID als Dependency referenziert wird, Referenz entfernen (bei mehreren Dependencies nur die ID streichen, sonst `-`)
+   - **Leere Phase löschen (Regel W8):** Hat die Phase danach **keine** offenen Task-Zeilen mehr, den kompletten Abschnitt (Überschrift + Prosa) entfernen. Vorher prüfen, ob die Prosa noch nicht gesichertes Wissen enthält → dann zuerst in `.github/skills/avalonia-agent-workspace/SKILL.md` übertragen. `implemented.md` bleibt die Historie. Nicht-Phasen-Abschnitte (`Workflow-Regeln`, `Project Structure`, `Querschnittsanforderungen`, `LLM Implementation Prompts`, `Clarifying Questions`, `Progress Tracking`) werden **nie** gelöscht.
 
 3. **Eintrag in `implemented.md` anlegen**
    - In die Übersichtstabelle einfügen (chronologisch, neueste oben)

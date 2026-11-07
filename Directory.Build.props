@@ -1,0 +1,20 @@
+<Project>
+
+  <!--
+    GitVersion derives the SemVer from git history for every project in the repository.
+    Keeping the package reference here (instead of in each .csproj) guarantees that all
+    assemblies - including the test project - share the same version.
+  -->
+  <ItemGroup>
+    <PackageReference Include="GitVersion.MsBuild" Version="6.8.2" PrivateAssets="all" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <!-- GitVersion already puts the commit hash into InformationalVersion; stop the SDK
+         from appending "-<sha>" a second time. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- Deterministic builds: same sources must yield byte-identical assemblies. -->
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+</Project>

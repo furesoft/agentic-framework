@@ -21,6 +21,7 @@
 | **W5** | **Token sparen:** Vor Code-Exploration `implemented.md` + `.github/skills/**` + `.github/instructions/**` lesen. Antworten kurz halten. |
 | **W6** | **i18n ist Pflicht:** Kein sichtbarer Text als Literal in `.axaml`/`.cs`. Immer Resource-Key verwenden. |
 | **W7** | **Commit pro Feature:** Nach jedem abgeschlossenen Feature (Build/Test grün) ein sauberer Commit im **Conventional-Commit-Format** (`feat(core): …`). Code- und Doku-Änderungen desselben Features gehören in denselben Commit. Keine `wip`-Commits. |
+| **W8** | **Leere Phasen entfernen:** Hat eine Phase in dieser Datei keine offenen Task-Zeilen mehr, wird der komplette Phasen-Abschnitt gelöscht. Die Historie steht in `implemented.md`, Architekturwissen in den Skills. |
 
 ### KI-Support-Dateien (wachsen mit dem Projekt)
 
@@ -92,29 +93,10 @@ AvaloniaAgentWorkspace/
 | MP.3 | `SemanticKernelService` provider-agnostisch aufbauen (Endpoint, Key, Modell, Provider-Header) | ☐ | P0 | MP.1, MP.2 | Kernel entsteht aus dem aktiven Profil · OpenRouter-Header nachweislich gesetzt · Profilwechsel wirkt ohne App-Neustart |
 | MP.4 | API-Keys verschlüsselt ablegen (DPAPI/`ProtectedData`) statt im Klartext | ☐ | P0 | MP.2 | Kein Klartext-Key in `appsettings.user.json` · Roundtrip-/Fallback-Test grün · Nicht-Windows-Verhalten dokumentiert |
 | MP.5 | Modell-Katalog: verfügbare Modelle des aktiven Providers abrufen | ☐ | P1 | MP.3 | `GET {endpoint}/models` liefert Liste für LM Studio, Ollama und OpenRouter · leere Antwort/Fehler blockiert die App nicht |
-| MP.6 | Settings-UI für Provider (Auswahl, Endpoint, Modell, API-Key, Verbindungstest) | ☐ | P0 | MP.3, MP.4, UI.2 | Alle Labels/Meldungen als Keys in `de.json` **und** `en.json` · kein Literal in `.axaml` · Auswahl und Key persistiert · Verbindungstest zeigt Ergebnis inline |
+| MP.6 | Settings-UI für Provider (Auswahl, Endpoint, Modell, API-Key, Verbindungstest) | ☐ | P0 | MP.3, MP.4 | Alle Labels/Meldungen als Keys in `de.json` **und** `en.json` · kein Literal in `.axaml` · Auswahl und Key persistiert · Verbindungstest zeigt Ergebnis inline |
 | MP.7 | Differenzierte Verbindungsdiagnose (`ConnectionTestResult` + lokalisierte Fehlermeldungen) | ☐ | P1 | MP.3, MP.6 | 401/403/404/Timeout/Nicht-erreichbar unterscheidbar · Meldungen lokalisiert · Tests grün |
 | MP.8 | Provider pro Agent (Agent-Config referenziert Profil, optionaler Fallback) | ☐ | P2 | MP.3, 4.2 | Agent nutzt sein Profil statt des globalen · Fallback greift bei Provider-Fehler · Tests grün |
 | MP.9 | Lokale Provider automatisch erkennen (LM Studio `:1234`, Ollama `:11434`) | ☐ | P2 | MP.5 | Erreichbare lokale Endpunkte werden im UI vorgeschlagen · App blockiert nicht, wenn keiner läuft |
-
----
-
-## ✅ Phase UI: PleasantUI-Theme & Design-Grundlagen
-
-> **Abgeschlossen** (UI.1–UI.5) – Details in [`implemented.md`](./implemented.md).
-> **Version:** **5.2.2** – letzte Version mit `net9.0`-Target und `Avalonia 12.0.0`-Abhängigkeit (kompatibel mit Avalonia 12.1.5). **5.3.1** zielt auf `net10.0`/Avalonia 12.1.1 → erst nach Phase 9 heben.
-> **Verbindlich für alle UI-Tasks (Phase 4–8):** PleasantUI-Controls verwenden, **keine** eigenen Farb-/Style-Literale, **kein** Text-Literal (Regel W6).
-
----
-
-## ✅ Phase 3: Plugin-System (NuGet + MEF)
-
-> **Abgeschlossen** (3.1–3.9) – Details in [`implemented.md`](./implemented.md).
-> **Architekturentscheidung (2026-11-07): MEF ist das Plugin-Modell** – nicht nur für Agent-Funktionen.
-> - Ein Plugin kommt **aus NuGet**, aus einer **lokalen DLL** oder ist **eingebaut**.
-> - Ein Plugin liefert **Agent-Fähigkeiten** (`[KernelFunction]`), **UI-Beiträge** (eigene Seiten) **oder beides**.
-> - MEF-Paket: `System.ComponentModel.Composition` (`[Export]`/`[Import]`, `DirectoryCatalog`, `AggregateCatalog`).
-> - Die Kontrakte liegen **UI-frei in `Core/Plugins/Contracts`**; Komposition läuft **pro Plugin** in einem collectible `AssemblyLoadContext` → Entladen ist möglich.
 
 ---
 
@@ -141,7 +123,7 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 6.5 | Plugin Settings UI (permissions; API-Keys folgen mit MP.4) | ☐ | P1 | 3.9 | Per-plugin config |
+| 6.5 | Plugin Settings UI (permissions; API-Keys folgen mit MP.4) | ☐ | P1 | - | Per-plugin config |
 
 ---
 
@@ -149,8 +131,7 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 7.1 | `GitVersion.yml` + `GitVersion.MsBuild` (ContinuousDeployment, Branch-Config) | ☐ | P0 | - | SemVer in AssemblyInfo & Build-Artefakten |
-| 7.2 | `.github/workflows/ci.yml`: restore → build → test → Localization-Check → Artefakte | ☐ | P0 | 7.1 | Workflow grün auf PR & main |
+| 7.2 | `.github/workflows/ci.yml`: restore → build → test → Localization-Check → Artefakte | ☐ | P0 | - | Workflow grün auf PR & main |
 | 7.3 | Velopack-Setup: `vpk`-Tool, `vpk pack`, Update-Feed-Konfiguration | ☐ | P0 | 7.2 | Setup-Installer + Update-Pakete erzeugt |
 | 7.4 | `.github/workflows/release.yml`: Tag → Velopack-Paket → GitHub Release + Feed | ☐ | P0 | 7.3 | Neues Release installierbar, Update erkannt |
 | 7.5 | Auto-Update-Check in App (`UpdateManager`) + lokalisierter UI-Hinweis | ☐ | P1 | 7.3 | Update-Dialog erscheint, Strings lokalisiert |
