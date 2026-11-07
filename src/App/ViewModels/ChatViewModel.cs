@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
@@ -19,10 +21,15 @@ namespace AvaloniaAgentWorkspace.App.ViewModels;
 /// </summary>
 public sealed partial class ChatViewModel : ViewModelBase
 {
+    /// <summary>Maximum number of characters of the first user message kept as automatic title.</summary>
+    private const int AutoTitleLength = 60;
+
     private readonly ILocalizationService _localization;
     private readonly ISemanticKernelService _kernel;
     private readonly IAgentConfigStore _agentStore;
     private readonly ILlmAvailabilityService _availability;
+    private readonly IChatSessionStore _sessionStore;
+    private readonly IClipboardWriter _clipboardWriter;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private readonly EventHandler _agentsChangedHandler;
     private readonly EventHandler<LlmAvailabilityChangedEventArgs> _availabilityHandler;
@@ -38,21 +45,29 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// Tracks whether the configured service answers. An unreachable service disables the chat
     /// instead of letting the first message fail.
     /// </param>
+    /// <param name="sessionStore">Store that persists the conversations.</param>
+    /// <param name="clipboardWriter">Clipboard used by the copy commands of a bubble.</param>
     public ChatViewModel(
         ILocalizationService localization,
         ISemanticKernelService kernel,
         IAgentConfigStore agentStore,
-        ILlmAvailabilityService availability)
+        ILlmAvailabilityService availability,
+        IChatSessionStore sessionStore,
+        IClipboardWriter clipboardWriter)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(kernel);
         ArgumentNullException.ThrowIfNull(agentStore);
         ArgumentNullException.ThrowIfNull(availability);
+        ArgumentNullException.ThrowIfNull(sessionStore);
+        ArgumentNullException.ThrowIfNull(clipboardWriter);
 
         _localization = localization;
         _kernel = kernel;
         _agentStore = agentStore;
         _availability = availability;
+        _sessionStore = sessionStore;
+        _clipboardWriter = clipboardWriter;
 
         // The localization service keeps culture handlers in a weak-reference list,
         // so a plain lambda/method group would be collected. Holding the delegate here
@@ -70,6 +85,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         Agents.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasAgents));
 
         ReloadAgents();
+        ReloadSessions();
     }
 
     /// <summary>Gets the rendered message history.</summary>
@@ -77,6 +93,9 @@ public sealed partial class ChatViewModel : ViewModelBase
 
     /// <summary>Gets the agents offered by the switcher.</summary>
     public ObservableCollection<AgentConfig> Agents { get; } = [];
+
+    /// <summary>Gets the known conversations, most recently used last.</summary>
+    public ObservableCollection<ChatSession> Sessions { get; } = [];
 
     /// <summary>Gets a value indicating whether at least one agent exists.</summary>
     public bool HasAgents => Agents.Count > 0;
@@ -165,6 +184,72 @@ public sealed partial class ChatViewModel : ViewModelBase
     [ObservableProperty]
     private AgentConfig? _selectedAgent;
 
+    [ObservableProperty]
+    private ChatSession? _activeSession;
+
+    /// <summary>
+    /// Starts a new, empty conversation and makes it the active one. The previous conversation is
+    /// kept in <see cref="Sessions"/>.
+    /// </summary>
+    [RelayCommand]
+    private void NewSession()
+    {
+        var session = ChatSession.CreateEmpty(SelectedAgent?.Id);
+        Sessions.Add(session);
+        ActiveSession = session;
+        PersistSessions();
+    }
+
+    /// <summary>
+    /// Removes a conversation. Deleting the active one activates its neighbour; when the list runs
+    /// empty a fresh conversation takes its place, so the page is never without a session.
+    /// </summary>
+    /// <param name="session">Conversation to remove; ignored when <see langword="null"/>.</param>
+    [RelayCommand]
+    private void DeleteSession(ChatSession? session)
+    {
+        if (session is null)
+        {
+            return;
+        }
+
+        var wasActive = ReferenceEquals(session, ActiveSession);
+        Sessions.Remove(session);
+
+        if (Sessions.Count == 0)
+        {
+            Sessions.Add(ChatSession.CreateEmpty(SelectedAgent?.Id));
+        }
+
+        if (wasActive)
+        {
+            ActiveSession = Sessions[^1];
+        }
+
+        PersistSessions();
+    }
+
+    /// <summary>
+    /// Renames a conversation. A manual title stops the automatic title derived from the first user
+    /// message. Used by the session list; a blank title is ignored.
+    /// </summary>
+    /// <param name="session">Conversation to rename.</param>
+    /// <param name="title">New title.</param>
+    public void RenameSession(ChatSession session, string title)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return;
+        }
+
+        session.Title = title.Trim();
+        session.HasCustomTitle = true;
+        session.Touch();
+        PersistSessions();
+    }
+
     /// <summary>Sends the current input and streams the answer into the history.</summary>
     /// <returns>A task representing the asynchronous operation.</returns>
     [RelayCommand(CanExecute = nameof(CanSend))]
@@ -181,6 +266,10 @@ public sealed partial class ChatViewModel : ViewModelBase
         StatusMessage = null;
         IsBusy = true;
 
+        // Held for the whole exchange: switching the session while streaming must not write the
+        // running answer into the conversation the user just opened.
+        var session = ActiveSession;
+
         var cancellation = new CancellationTokenSource();
         _cancellation = cancellation;
 
@@ -191,11 +280,16 @@ public sealed partial class ChatViewModel : ViewModelBase
             history.Add(message.ToModel());
         }
 
-        var userMessage = new ChatMessageItemViewModel(_localization, ChatRole.User, text);
+        var userMessage = new ChatMessageItemViewModel(_localization, _clipboardWriter, ChatRole.User, text);
         Messages.Add(userMessage);
         history.Add(userMessage.ToModel());
 
-        var answer = new ChatMessageItemViewModel(_localization, ChatRole.Assistant);
+        if (session is not null)
+        {
+            UpdateAutoTitle(session, text);
+        }
+
+        var answer = new ChatMessageItemViewModel(_localization, _clipboardWriter, ChatRole.Assistant);
         Messages.Add(answer);
 
         var builder = new StringBuilder(256);
@@ -231,6 +325,15 @@ public sealed partial class ChatViewModel : ViewModelBase
             _cancellation = null;
             cancellation.Dispose();
             IsBusy = false;
+
+            // Only the conversation the message was sent in records the result; a session switch
+            // during the stream leaves the newly opened conversation untouched.
+            if (session is not null && ReferenceEquals(session, ActiveSession))
+            {
+                SyncSessionMessages(session);
+            }
+
+            PersistSessions();
         }
     }
 
@@ -261,12 +364,19 @@ public sealed partial class ChatViewModel : ViewModelBase
 
     private bool CanStop() => IsBusy;
 
-    /// <summary>Removes the whole history.</summary>
+    /// <summary>Removes the messages of the active conversation.</summary>
     [RelayCommand]
     private void Clear()
     {
         Messages.Clear();
         StatusMessage = null;
+
+        if (ActiveSession is not null)
+        {
+            ActiveSession.Messages.Clear();
+        }
+
+        PersistSessions();
     }
 
     /// <summary>
@@ -343,5 +453,148 @@ public sealed partial class ChatViewModel : ViewModelBase
         // The switch is intentionally announced: it applies to the next message only,
         // the messages already in the history keep the configuration they were sent with.
         StatusMessage = _localization.Get("Chat.AgentSwitched", value.Name);
+
+        if (ActiveSession is not null && !string.Equals(ActiveSession.AgentId, value.Id, StringComparison.Ordinal))
+        {
+            ActiveSession.AgentId = value.Id;
+            PersistSessions();
+        }
+    }
+
+    /// <summary>
+    /// Loads the persisted conversations and restores the last active one. A missing or unreadable
+    /// document simply yields a single empty conversation.
+    /// </summary>
+    private void ReloadSessions()
+    {
+        var document = _sessionStore.Load();
+
+        Sessions.Clear();
+
+        foreach (var session in document.Sessions)
+        {
+            Sessions.Add(session);
+        }
+
+        var active = Sessions.FirstOrDefault(session => string.Equals(session.Id, document.ActiveSessionId, StringComparison.Ordinal))
+            ?? Sessions.FirstOrDefault();
+
+        if (active is null)
+        {
+            active = ChatSession.CreateEmpty(SelectedAgent?.Id);
+            Sessions.Add(active);
+            ActiveSession = active;
+
+            // The document did not exist (first start) or held no session.
+            PersistSessions();
+            return;
+        }
+
+        ActiveSession = active;
+    }
+
+    /// <summary>
+    /// Applies a newly activated conversation: the running stream is aborted, the bubbles are
+    /// rebuilt from its messages and the agent it was last used with is selected again.
+    /// </summary>
+    partial void OnActiveSessionChanged(ChatSession? oldValue, ChatSession? newValue)
+    {
+        // Stop first, then store what the previous conversation already received.
+        _cancellation?.Cancel();
+
+        if (oldValue is not null && !ReferenceEquals(oldValue, newValue))
+        {
+            SyncSessionMessages(oldValue);
+        }
+
+        Messages.Clear();
+
+        foreach (var message in newValue?.Messages ?? [])
+        {
+            Messages.Add(new ChatMessageItemViewModel(_localization, _clipboardWriter, message.Role, message.Content));
+        }
+
+        StatusMessage = null;
+        RestoreSessionAgent(newValue);
+        PersistSessions();
+    }
+
+    /// <summary>Selects the agent a conversation was last used with, without announcing a switch.</summary>
+    private void RestoreSessionAgent(ChatSession? session)
+    {
+        var agentId = session?.AgentId;
+
+        if (string.IsNullOrEmpty(agentId))
+        {
+            return;
+        }
+
+        var agent = Agents.FirstOrDefault(candidate => string.Equals(candidate.Id, agentId, StringComparison.Ordinal));
+
+        if (agent is null)
+        {
+            return;
+        }
+
+        _isReloadingAgents = true;
+
+        try
+        {
+            SelectedAgent = agent;
+        }
+        finally
+        {
+            _isReloadingAgents = false;
+        }
+    }
+
+    /// <summary>Replaces the stored messages of a conversation with the current bubbles.</summary>
+    private void SyncSessionMessages(ChatSession session)
+    {
+        session.Messages.Clear();
+
+        foreach (var message in Messages)
+        {
+            session.Messages.Add(message.ToModel());
+        }
+
+        session.Touch();
+    }
+
+    /// <summary>
+    /// Derives the conversation title from its first user message. A title the user set manually
+    /// is never overwritten.
+    /// </summary>
+    private static void UpdateAutoTitle(ChatSession session, string text)
+    {
+        if (session.HasCustomTitle || session.Messages.Count > 0)
+        {
+            return;
+        }
+
+        var collapsed = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        session.Title = collapsed.Length <= AutoTitleLength
+            ? collapsed
+            : string.Concat(collapsed.AsSpan(0, AutoTitleLength).TrimEnd(), "…");
+    }
+
+    /// <summary>Writes all conversations and the active one to disk; a failure is reported, not thrown.</summary>
+    private void PersistSessions()
+    {
+        var document = new ChatSessionDocument
+        {
+            ActiveSessionId = ActiveSession?.Id,
+            Sessions = [.. Sessions],
+        };
+
+        try
+        {
+            _sessionStore.Save(document);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            StatusMessage = _localization.Get("Chat.SessionSaveFailed", exception.Message);
+        }
     }
 }

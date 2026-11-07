@@ -135,22 +135,37 @@ AvaloniaAgentWorkspace/
 
 ---
 
-## ⏸️ Zurückgestellt: .NET 10 Migration (Phase 9)
-
-> **Status:** geplant für später – noch nicht begonnen.
-> **Ausgangslage (Stand 2026-11-07):** 3 Projekte (`src/Core`, `src/App`, `tests/…Tests`) auf `net9.0` · SDK 10.0.403 installiert · Avalonia 12.1.5 / Semantic Kernel 1.82.0 / CommunityToolkit.Mvvm 8.4.2 sind `net10.0`-kompatibel · 1 veraltetes Paket (`xunit` 2.9.2, nur Tests) · 0 Vulnerabilities · 3 verhaltensrelevante API-Hinweise (`Api.0003`, advisory) in `src/Core`.
-> **Blocker:** Der Plan-Parser der VS-Code-Upgrade-Extension (Upgrade-MCP) konnte `.github/upgrades/scenarios/dotnet-version-upgrade/plan.md` nicht in Tasks zerlegen – `start_task` schlug reproduzierbar fehl, weil der interne LLM-Client der Extension nicht verfügbar ist. Das Szenario bleibt unter `.github/upgrades/scenarios/dotnet-version-upgrade/` (Assessment + Plan) erhalten; die Tasks unten werden **manuell** umgesetzt, sobald der Blocker behoben ist oder bewusst ohne das Szenario-Tooling gearbeitet wird.
+## 🆕 Phase PB: Beispiel-Plugins (`src/Plugins/`)
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 9.1 | .NET-10-Toolchain prüfen und `net9.0`-Baseline erfassen | ☐ | P1 | - | `dotnet --list-sdks` zeigt ein 10.0-SDK · `global.json`-Entscheidung dokumentiert · Baseline-Build + -Test grün mit festgehaltener Testanzahl |
-| 9.2 | Alle drei Projekte auf `net10.0` umstellen und veraltete Pakete heben | ☐ | P1 | 9.1 | Alle drei `.csproj` deklarieren **`net10.0`** ohne Plattform-Suffix und ohne `UseWindowsForms`/`UseWPF`/`SupportedOSPlatformVersion` · `xunit` auf aktuelle Version · Build 0 Fehler **0 Warnungen** · Testsuite grün · Commit `build(repo)!` |
-| 9.3 | Doku und Skills auf .NET 10 nachziehen | ☐ | P2 | 9.2 | Kein veraltetes `net9.0` mehr in Doku, Skills und CI · `implemented.md`-Eintrag inkl. Entscheidung gegen `net10.0-windows` · Central-Package-Management-Empfehlung dokumentiert |
-| 9.4 | PleasantUI auf 5.3.1 heben | ☐ | P2 | 9.2 | `PleasantUI` 5.3.1 (net10.0, Avalonia 12.1.1) gebunden · Build 0 Warnungen · UI unverändert funktionsfähig |
+| PB.1 | Grundgerüst `src/Plugins/`: gemeinsame Build-Einstellungen, Deploy-Target in den Plugin-Ordner, Solution-Einträge | ☐ | P1 | - | `src/Plugins/` enthält alle nötigen Projektdateien · drei Beispielprojekte sind in `AvaloniaAgentWorkspace.slnx` eingetragen · ein Build legt das jeweilige Plugin unter `%APPDATA%\AvaloniaAgentWorkspace\plugins\{id}\{version}` ab (Ordner-ID kleingeschrieben, Version als gültige NuGet-Version) · im Plugin-Ordner liegt **keine** vom Host geteilte Assembly |
+| PB.2 | Beispiel-Plugin „Uhrzeit" (nur Agent-Funktionen) | ☐ | P1 | PB.1 | Nach Aktivierung im Plugin-Manager sind die Uhrzeit-Funktionen als Kernel-Plugin registriert und werden im Chat aufgerufen · benötigt keine Rechte-Freigabe |
+| PB.3 | Beispiel-Plugin „Rechner" (Agent-Funktionen + eigene UI-Seite) | ☐ | P1 | PB.1 | Rechenfunktionen im Chat nutzbar · eigene Navigationsseite erscheint nach Aktivierung mit lokalisiertem Titel, Icon und Sortierung und rechnet korrekt · Deaktivieren entfernt Seite und Funktionen |
+| PB.4 | Beispiel-Plugin „Notizen" (UI-Seite + `FileSystem`-Freigabe) | ☐ | P1 | PB.1 | Plugin fordert `FileSystem` an · Aktivieren ohne Freigabe wird mit Rechte-Fehler abgelehnt · nach Freigabe speichert die Seite Notizen dauerhaft unter `%APPDATA%` und die Agent-Funktionen lesen sie |
+| PB.5 | Doku und manuelle Verifikation nachziehen | ☐ | P2 | PB.2, PB.3, PB.4 | `implemented.md`-Eintrag mit Datum, Dateien, Verifikation, Entscheidungen und Gotchas · `SKILL.md` um Plugin-Autoren-Wissen erweitert · manueller Prüfablauf dokumentiert und durchgeführt (Build, Tests, Aktivieren/Deaktivieren) |
 
-> **Festgelegte Entscheidungen:** Ziel ist **`net10.0` (LTS)** für alle Projekte · **kein** `net10.0-windows` und **kein** Multi-Targeting (die App ist Avalonia, nicht WPF/WinForms – die Assessment-Empfehlung dazu ist ein False Positive) · `.slnx` bleibt · Avalonia/SemanticKernel/Mvvm dürfen **nicht** zurückgestuft werden · Central Package Management wird bewusst **nach** der Migration erwogen (dann ohne `VersionOverride`-Friktion).
+> **Festgelegte Entscheidungen:** Beispiel-Plugins liegen in `src/Plugins/` (eigene Projekte, **kein** Teil des App-/Core-Builds) · Auslieferung über ein Build-Target direkt in den Plugin-Ordner, geladen wird ausschließlich über den bestehenden Plugin-Manager (kein Auto-Load im Host) · Beispiele: Uhrzeit (Agent), Rechner (Agent + UI), Notizen (UI + Rechte-Demo) · **keine** automatisierten Tests, nur manuelle Verifikation.
 
 ---
+
+## 🆕 Phase PC: Chat-Bubbles, Chat-Sessions & Modellauswahl
+
+| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
+|---|------|--------|----------|--------------|---------------------|
+| PC.1 | Chat-Bubbles links/rechts (User rechts, Assistent links) inkl. eigener Bubbles-Styles | ☐ | P0 | - | Jede Nachricht erscheint in einer Blase; Benutzer-Blasen sind rechtsbündig, Assistenten-Blasen linksbündig · Blasen haben eine maximale Breite (ca. 75 %), damit lange Texte nicht über die ganze Seite laufen · Adaptive Cards, Markdown und Tool-Logs bleiben in der jeweiligen Blase funktionsfähig · Farben/Radius/Schatten ausschließlich aus PleasantUI-Theme-Ressourcen (keine Literale) |
+| PC.2 | Zwei Kopier-Aktionen pro Blase bei Hover: Nachrichtentext und Markdown | ☐ | P1 | PC.1 | Beim Überfahren einer Blase erscheinen zwei Kopier-Buttons (MaterialIcons): „Text kopieren“ und „Markdown kopieren“ · Text-Aktion kopiert den sichtbaren Nachrichtentext ohne Markdown-Zeichen, ohne Adaptive-Card-JSON und ohne Tool-Logs · Markdown-Aktion kopiert den rohen Markdown-Quelltext inkl. Codeblöcken, aber ohne Adaptive-Card-JSON · Kopieren läuft über den bestehenden Clipboard-Service · Buttons verschwinden beim Verlassen der Blase · beide Tooltips und die Fehlermeldung lokalisiert |
+| PC.3 | Chat-Session-Modell + Persistenz (`IChatSessionStore`, JSON im Datenverzeichnis) | ☐ | P0 | - | Sessions werden als JSON im Datenverzeichnis gespeichert (analog `agents.json`) · eine Session enthält Id, Titel, Agent-Id, optionalen Modell-Override, Zeitstempel und die Nachrichtenliste · Laden/Speichern ist fehlertolerant (defekte Datei ⇒ leere Liste, kein Crash) · `ChatMessageModel` bleibt als Nachrichten-Format wiederverwendet · Schreibt nur, wenn sich der Inhalt tatsächlich geändert hat |
+| PC.4 | Session-Verwaltung im ViewModel (neu, umbenennen, löschen, wechseln) | ☐ | P0 | PC.3 | Beim Start wird die letzte aktive Session geladen, sonst eine leere angelegt · „Neue Session" erzeugt eine leere Session und aktiviert sie · Umbenennen und Löschen sind verfügbar (Löschen der letzten Session legt eine leere neue an) · Session-Titel wird automatisch aus der ersten Benutzernachricht abgeleitet, solange er nicht manuell gesetzt wurde · Wechseln einer Session lädt deren Nachrichten und bricht einen laufenden Stream ab |
+| PC.5 | Session-Liste in der Chat-UI (Seitenleiste, sortiert nach letzter Aktivität) | ☐ | P1 | PC.4 | Die Chat-Seite zeigt eine links eingeblendete Session-Liste mit Titel und Zeitpunkt · aktive Session ist hervorgehoben · pro Eintrag sind Umbenennen und Löschen erreichbar · Liste ist ein-/ausblendbar und bleibt auf schmalen Fenstern bedienbar · alle Texte lokalisiert (DE/EN), Datums-/Zeitformat über die aktuelle Kultur |
+| PC.6 | Modellauswahl-Combobox über der Eingabe | ☐ | P1 | PC.3 | Über dem Eingabefeld steht eine Combobox mit den Modellen aus `IModelCatalogService` (Caption = `DisplayName` bzw. `Id`) · Vorbelegung ist der Session-Override, sonst das Modell des gewählten Agents · die Auswahl gilt nur für die aktuelle Session und wird mit ihr gespeichert, `AgentConfig.Model` bleibt unverändert · ein nicht mehr verfügbares Modell bleibt als Eintrag sichtbar und wird als „nicht verfügbar" markiert statt still zu verschwinden · Combobox ist während eines laufenden Streams deaktiviert · Zurücksetzen auf das Agent-Modell ist möglich |
+| PC.7 | Doku und manuelle Verifikation nachziehen | ☐ | P2 | PC.2, PC.5, PC.6 | `implemented.md`-Eintrag mit Datum, Dateien, Verifikation, Entscheidungen und Gotchas · `SKILL.md` um Session-/Bubble-Wissen ergänzt · manueller Prüfablauf dokumentiert und durchgeführt (Build, Tests, Sprache DE/EN, Session-Neustart-Persistenz, Kopieren, Modellwechsel) |
+
+> **Festgelegte Entscheidungen:** Chat-Bubbles bleiben in `ChatView.axaml` (keine neue View) · pro Blase **zwei** Kopier-Aktionen (Nachrichtentext **und** Markdown), nur bei Hover sichtbar, über den vorhandenen Clipboard-Service · Sessions werden lokal unter `%APPDATA%\AvaloniaAgentWorkspace` als JSON persistiert (kein Server, keine DB) · Session-Liste als ein-/ausblendbare Sidebar in der Chat-Seite · die Modellauswahl ist ein **Session-Override** und verändert `AgentConfig.Model` nicht · `ChatMessageModel` wird als Nachrichten-Format wiederverwendet, damit der Kernel-Aufruf unverändert bleibt.
+> **Offene Punkte (vor PC.1 zu klären):** Umgang mit Tool-/System-Nachrichten in der Bubble-Darstellung · maximale Anzahl persistierter Sessions bzw. Autotitel-Regel · Verhalten der Kopier-Aktionen bei noch laufendem Stream.
+
+---
+
 
 ## 🔁 Querschnittsanforderungen (gelten für JEDEN UI-Task)
 

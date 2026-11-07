@@ -1,0 +1,66 @@
+using System;
+using System.Collections.Generic;
+
+namespace AvaloniaAgentWorkspace.Core.Models;
+
+/// <summary>
+/// A persisted chat conversation. A session keeps the messages plus the context they were held
+/// in, so switching back and forth between conversations restores the agent and the optional
+/// per-session model override.
+/// </summary>
+public sealed class ChatSession
+{
+    /// <summary>Gets or sets the stable identifier of the session.</summary>
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>
+    /// Gets or sets the display title. The title is derived from the first user message until the
+    /// user renames the session; see <see cref="HasCustomTitle"/>.
+    /// </summary>
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the identifier of the agent the conversation was started with.</summary>
+    public string? AgentId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the model that overrides the agent's model for this conversation only. The
+    /// agent configuration itself is never modified.
+    /// </summary>
+    public string? ModelOverride { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the title was set by the user. While this is
+    /// <see langword="false"/> the title follows the first user message.
+    /// </summary>
+    public bool HasCustomTitle { get; set; }
+
+    /// <summary>Gets or sets the time the session was created.</summary>
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Gets or sets the time of the last change to the session.</summary>
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Gets the messages of the conversation in chronological order.</summary>
+    public List<ChatMessageModel> Messages { get; set; } = [];
+
+    /// <summary>Stamps the session as changed.</summary>
+    public void Touch() => UpdatedAt = DateTimeOffset.UtcNow;
+
+    /// <summary>Creates an empty session with the given agent context.</summary>
+    /// <param name="agentId">Identifier of the agent the session belongs to; may be <see langword="null"/>.</param>
+    /// <param name="modelOverride">Per-session model override; may be <see langword="null"/>.</param>
+    /// <returns>A new, empty session.</returns>
+    public static ChatSession CreateEmpty(string? agentId = null, string? modelOverride = null)
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        return new ChatSession
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            AgentId = agentId,
+            ModelOverride = modelOverride,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+    }
+}

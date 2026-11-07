@@ -51,6 +51,11 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<IAppSettingsService>(),
                 sp.GetService<ILogger<JsonAgentConfigStore>>()));
 
+        services.AddSingleton<IChatSessionStore>(sp =>
+            new JsonChatSessionStore(
+                sp.GetRequiredService<IAppSettingsService>(),
+                sp.GetService<ILogger<JsonChatSessionStore>>()));
+
         services.AddSingleton<IAgentCardService>(sp =>
             new AgentCardService(sp.GetService<ILogger<AgentCardService>>()));
 
@@ -109,9 +114,10 @@ public static class CoreServiceCollectionExtensions
         services.AddTransient<IMCPServerAdapter>(sp =>
             new LocalMcpAdapter(sp.GetService<ILoggerFactory>()));
 
-        // The app layer replaces this with a reader that reaches the real clipboard. TryAdd
+        // The app layer replaces these with implementations that reach the real clipboard. TryAdd
         // keeps that override regardless of the registration order.
         services.TryAddSingleton<IClipboardReader, NullClipboardReader>();
+        services.TryAddSingleton<IClipboardWriter, NullClipboardWriter>();
 
         // Same override contract: the app layer swaps in a picker backed by the window's storage
         // provider, while headless hosts keep the no-op implementation.
