@@ -1,6 +1,10 @@
+using System;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform;
+using Avalonia.Threading;
 using AvaloniaAgentWorkspace.App.Services;
 using AvaloniaAgentWorkspace.App.Theming;
 using AvaloniaAgentWorkspace.App.ViewModels;
@@ -16,6 +20,15 @@ namespace AvaloniaAgentWorkspace.App;
 public partial class App : Application
 {
     private ServiceProvider? _services;
+
+    private ILocalizationService? _localization;
+    private TrayIcon? _trayIcon;
+    private ChatOverlayWindow? _overlayWindow;
+
+    // The tray menu entries are kept so a runtime culture change can retitle them.
+    private NativeMenuItem? _overlayMenuItem;
+    private NativeMenuItem? _mainWindowMenuItem;
+    private NativeMenuItem? _exitMenuItem;
 
     public override void Initialize()
     {
@@ -39,7 +52,9 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.MainWindow = _services.GetRequiredService<MainWindow>();
-            desktop.ShutdownRequested += (_, _) => _services?.Dispose();
+            desktop.ShutdownRequested += (_, _) => OnShutdown();
+
+            CreateTrayIcon(desktop, localization);
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -67,7 +82,153 @@ public partial class App : Application
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
 
+        // Transient: closing the overlay disposes it, so the next tray click builds a fresh one
+        // on the same (singleton) chat view model.
+        services.AddTransient<ChatOverlayWindow>();
+
         return services.BuildServiceProvider();
+    }
+
+    /// <summary>
+    /// Creates the notification-area icon. A click toggles the chat overlay, the menu offers the
+    /// same action plus the shell window and shutdown.
+    /// </summary>
+    private void CreateTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, ILocalizationService localization)
+    {
+        var overlayItem = new NativeMenuItem();
+        overlayItem.Click += (_, _) => ToggleOverlay();
+
+        var mainWindowItem = new NativeMenuItem();
+        mainWindowItem.Click += (_, _) => ShowMainWindow(desktop);
+
+        var exitItem = new NativeMenuItem();
+        exitItem.Click += (_, _) => desktop.Shutdown();
+
+        var menu = new NativeMenu();
+        menu.Items.Add(overlayItem);
+        menu.Items.Add(mainWindowItem);
+        menu.Items.Add(new NativeMenuItemSeparator());
+        menu.Items.Add(exitItem);
+
+        _overlayMenuItem = overlayItem;
+        _mainWindowMenuItem = mainWindowItem;
+        _exitMenuItem = exitItem;
+
+        _trayIcon = new TrayIcon
+        {
+            Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://AvaloniaAgentWorkspace.App/Assets/app.ico"))),
+            Menu = menu,
+            IsVisible = true,
+        };
+
+        _trayIcon.Clicked += (_, _) => ToggleOverlay();
+
+        _localization = localization;
+        localization.CultureChanged += OnCultureChanged;
+        ApplyTrayTexts();
+
+        TrayIcon.SetIcons(this, new TrayIcons { _trayIcon });
+    }
+
+    private void ToggleOverlay()
+    {
+        if (_services is null)
+        {
+            return;
+        }
+
+        if (_overlayWindow is null)
+        {
+            _overlayWindow = _services.GetRequiredService<ChatOverlayWindow>();
+            _overlayWindow.Closed += OnOverlayClosed;
+        }
+
+        if (_overlayWindow.IsVisible)
+        {
+            _overlayWindow.Hide();
+            return;
+        }
+
+        _overlayWindow.Show();
+        _overlayWindow.Activate();
+    }
+
+    private void OnOverlayClosed(object? sender, EventArgs e)
+    {
+        if (_overlayWindow is not null)
+        {
+            _overlayWindow.Closed -= OnOverlayClosed;
+            _overlayWindow = null;
+        }
+    }
+
+    private static void ShowMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        if (desktop.MainWindow is not { } mainWindow)
+        {
+            return;
+        }
+
+        mainWindow.Show();
+
+        if (mainWindow.WindowState == WindowState.Minimized)
+        {
+            mainWindow.WindowState = WindowState.Normal;
+        }
+
+        mainWindow.Activate();
+    }
+
+    private void OnCultureChanged(object? sender, CultureChangedEventArgs e)
+    {
+        // The tray icon and its native menu live on the UI thread.
+        Dispatcher.UIThread.Post(ApplyTrayTexts);
+    }
+
+    private void ApplyTrayTexts()
+    {
+        if (_localization is null)
+        {
+            return;
+        }
+
+        if (_trayIcon is not null)
+        {
+            _trayIcon.ToolTipText = _localization["Tray.ToolTip"];
+        }
+
+        if (_overlayMenuItem is not null)
+        {
+            _overlayMenuItem.Header = _localization["Tray.OpenOverlay"];
+        }
+
+        if (_mainWindowMenuItem is not null)
+        {
+            _mainWindowMenuItem.Header = _localization["Tray.ShowMainWindow"];
+        }
+
+        if (_exitMenuItem is not null)
+        {
+            _exitMenuItem.Header = _localization["Tray.Exit"];
+        }
+    }
+
+    private void OnShutdown()
+    {
+        // The notification-area icon owns a native handle, so it is released explicitly.
+        if (_localization is not null)
+        {
+            _localization.CultureChanged -= OnCultureChanged;
+            _localization = null;
+        }
+
+        if (_trayIcon is not null)
+        {
+            _trayIcon.Dispose();
+            _trayIcon = null;
+        }
+
+        _services?.Dispose();
     }
 
     private static void ApplyAppearance(IAppSettingsService settings)

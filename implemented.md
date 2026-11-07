@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 5.7 | Tray-Icon + Chat-Overlay: `TrayIcon` in `App.axaml.cs` (Klick öffnet/schließt das Overlay, Menü mit Overlay/Hauptfenster/Beenden), `ChatOverlayWindow` unten rechts, Tray-Texte lokalisiert und live umgeschaltet | ✅ |
 | 2026-11-07 | 7.4 | Release-Pipeline: `.github/workflows/release.yml` (Tag `v*` → `vpk download` → `tools/Pack-Release.ps1` → `vpk upload github --merge --publish` inkl. Feed), läuft auf `ubuntu-latest` | ✅ |
 | 2026-11-07 | 7.3 | Velopack-Packaging: `Velopack` 1.2.161 in `src/App` inkl. `VelopackApp.Build().Run()`, `tools/Pack-Release.ps1` (Publish → `vpk pack`, Version aus GitVersion), `UpdateFeedSettings` als Update-Feed-Konfiguration | ✅ |
 | 2026-11-07 | 7.2 | CI-Pipeline: `.github/workflows/ci.yml` (restore → build → test → Localization-Check → Publish + Artefakte) und `tools/Test-Localization.ps1` als Gate für referenzierte Schlüssel | ✅ |
@@ -74,6 +75,37 @@
 ---
 
 ## Details
+
+### [2026-11-07] 5.7 – Tray-Icon + Chat-Overlay
+
+**Status:** ✅
+
+**Dateien:**
+- `src/App/Views/ChatOverlayWindow.axaml` (neu: kompaktes, schwebendes Fenster `620x680`, `ShowInTaskbar="False"`, `Topmost="True"`, Inhalt = `<views:ChatView />`)
+- `src/App/Views/ChatOverlayWindow.axaml.cs` (neu: DI-Konstruktor setzt `DataContext` vor `InitializeComponent()`, Positionierung unten rechts, `Esc` blendet aus, Titel folgt der Kultur)
+- `src/App/App.axaml.cs` (TrayIcon-Aufbau, Klick-Handler, Overlay-Lifecycle, Aufräumen in `ShutdownRequested`)
+- `src/Core/Localization/Lang/de.json` / `en.json` (`Tray.ToolTip`, `Tray.OpenOverlay`, `Tray.ShowMainWindow`, `Tray.Exit`, `ChatOverlay.Title`)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Warnungen, 0 Fehler
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release --no-build` → 392/392 grün
+- `tools/Test-Localization.ps1` → 183 referenzierte Schlüssel, Parität de/en, keine Lücken
+- Start-Smoke-Test: `src/App/bin/Release/net9.0/AvaloniaAgentWorkspace.App.exe` läuft 8 s ohne Ausnahme an (TrayIcon-Aufbau und `AssetLoader.Open` des Icons sind damit zur Laufzeit belegt), danach beendet
+- **Nicht automatisiert geprüft:** Klick auf das Tray-Icon und Bedienung des Overlays – nur manuell am Desktop nachvollziehbar
+
+**Entscheidungen:**
+- **Tray-Icon in Code statt XAML:** `TrayIcon` ist kein Control der visuellen Baumstruktur; die Registrierung über das attached Property `TrayIcon.SetIcons(this, new TrayIcons { … })` braucht ohnehin Code-Behind.
+- **Overlay als eigenes Fenster mit zweiter `ChatView`-Instanz:** Beide Views binden an dasselbe Singleton-`ChatViewModel`, es gibt also nur einen Gesprächsverlauf und eine Streaming-Anzeige – ohne Umbau des ViewModels.
+- **`ChatOverlayWindow` transient registriert:** Schließt der Nutzer das Overlay mit dem ✕, wird beim nächsten Tray-Klick eine frische Instanz erzeugt; `Esc` blendet dagegen nur aus (`Hide`), damit der Zustand erhalten bleibt.
+- **Schließen des Hauptfensters beendet weiterhin die App:** Ein „Minimieren in den Tray“ wäre eine Verhaltensänderung der bestehenden Fensterlogik und ist bewusst nicht Teil dieses Tasks.
+- **Positionierung nur beim ersten Öffnen (`_positioned`):** Danach behält das Fenster die vom Nutzer gewählte Position.
+
+**Gotchas:**
+- **`TrayIcon`-API in Avalonia 12:** Typen liegen in `Avalonia.Controls` (`TrayIcon`, `TrayIcons`, `NativeMenuItem`, `NativeMenuItemSeparator`, `WindowIcon`); die Referenz-Assemblies unter `ref/net8.0` geben sie über Reflection nicht preis – die XML-Doku unter `lib/net8.0` und ein String-Heap-Scan der DLL sind die verlässliche Quelle.
+- **Icon-Uri braucht den Assembly-Namen:** `avares://AvaloniaAgentWorkspace.App/Assets/app.ico` (Projektname `AvaloniaAgentWorkspace.App`, kein `AssemblyName`-Override).
+- **Natives Menü kennt keine Bindings:** `ToolTipText` und die `Header` der `NativeMenuItem`s müssen bei `CultureChanged` aktiv neu gesetzt werden (`Dispatcher.UIThread.Post`), sonst bleibt der Tray-Text in der alten Sprache.
+- **`TrayIcon.Dispose()` in `ShutdownRequested`:** Das Icon gehört nicht zum Fenster-Lebenszyklus und bleibt sonst als Geister-Symbol in der Taskleiste zurück.
+- **Pixel-Rechnung für die Ecke:** `Bounds` sind DIPs, `Screens.*` liefert Pixel – Multiplikation mit `screen.Scaling` ist Pflicht, sonst sitzt das Overlay bei Skalierung 125 %/150 % außerhalb.
 
 ### [2026-11-07] 7.4 – Release-Pipeline (Tag → Velopack-Paket → GitHub Release + Feed)
 

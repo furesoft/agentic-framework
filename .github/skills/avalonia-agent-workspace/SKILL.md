@@ -184,6 +184,11 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 
 <!-- Format: - **[Bereich]** Problem -> Lösung -->
 
+- **[Tray]** `TrayIcon` gehört **nicht** in den visuellen Baum: anlegen im Code und über das attached Property registrieren – `TrayIcon.SetIcons(this, new TrayIcons { trayIcon })` in `OnFrameworkInitializationCompleted`, sonst erscheint kein Symbol. Typen (`TrayIcon`, `TrayIcons`, `NativeMenuItem`, `NativeMenuItemSeparator`, `WindowIcon`) liegen in `Avalonia.Controls`; die `ref/net8.0`-Assemblies geben sie über Reflection nicht preis – `lib/net8.0`-XML-Doku bzw. String-Scan der DLL sind die verlässliche Quelle.
+- **[Tray]** Natives Menü kennt keine Bindings: `ToolTipText` und die `Header` der `NativeMenuItem`s müssen bei `CultureChanged` neu gesetzt werden (`Dispatcher.UIThread.Post`), und `TrayIcon.Dispose()` gehört in `ShutdownRequested` (sonst bleibt ein Geister-Symbol zurück).
+- **[Tray]** Icon-Uri braucht den **Assembly-Namen**: `avares://AvaloniaAgentWorkspace.App/Assets/app.ico` (Projektname `AvaloniaAgentWorkspace.App`, kein `AssemblyName`-Override).
+- **[Overlay]** Schwebendes Overlay: zweite View-Instanz auf demselben Singleton-ViewModel (gemeinsamer Verlauf) + `ShowInTaskbar="False"`, `Topmost="True"`. Fenster **transient** registrieren und beim `Closed`-Event die Referenz im Host löschen – sonst wirft `Show()` auf einem geschlossenen Fenster. `Esc` → `Hide()` (Zustand bleibt), ✕ → wirklich schließen.
+- **[Overlay]** Ecke unten rechts: `Screens.ScreenFromWindow(this) ?? Screens.Primary`, `Bounds` sind **DIPs**, `WorkingArea` ist in **Pixel** – `Position` nur mit `* screen.Scaling` berechnen, sonst sitzt das Fenster bei 125 %/150 % außerhalb.
 - **[Release]** `vpk upload github` ohne `--merge` überschreibt die Assets des Releases, statt sie zu ergänzen – der Feed verliert dann alle älteren Einträge. `vpk pack` ohne vorheriges `vpk download` erzeugt weder Delta-Pakete noch einen vollständigen Feed.
 - **[Release]** Feed-URL und Upload-Ziel sind **eine** Entscheidung: `UpdateFeedSettings.DefaultFeedUrl` (aktuell `git.furesoft.de`) muss zum publizierenden Host passen, sonst prüft die App (Task 7.5) gegen einen toten Feed.
 - **[Velopack]** Paketversion muss beim Upload **höher** sein als die zuletzt veröffentlichte – GitVersion (`0.1.0-56`) erledigt das lokal, im Release-Workflow kommt sie aus dem Tag.

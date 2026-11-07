@@ -115,7 +115,7 @@ AvaloniaAgentWorkspace/
 |---|------|--------|----------|--------------|---------------------|
 | 5.4 | Tool Execution Logs (expandable accordions per call) | ☐ | P0 | - | Shows function, params, result |
 | 5.6 | Tool Execution Inspector (DevTools panel) | ☐ | P1 | 5.4 | Shows raw JSON payloads |
-| 5.7 | System Tray + Global Hotkey (Alt+Space overlay) | ☐ | P2 | - | App hides to tray, opens overlay |
+| 5.7 | Tray-Ausbau: Global Hotkey (Alt+Space) + Minimieren in den Tray | ☐ | P2 | - | Overlay per Hotkey erreichbar, Fenster-✕ legt die App in den Tray |
 
 ---
 

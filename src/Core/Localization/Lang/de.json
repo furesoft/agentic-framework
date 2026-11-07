@@ -222,5 +222,10 @@
   "Errors.LocalizationMissing": "Fehlende Übersetzung für '{0}'.",
   "Errors.ViewNotFound": "Keine Ansicht gefunden für '{0}'.",
   "Language.de": "Deutsch",
-  "Language.en": "Englisch"
+  "Language.en": "Englisch",
+  "Tray.ToolTip": "Agentic Framework – Chat-Overlay mit einem Klick öffnen",
+  "Tray.OpenOverlay": "Chat-Overlay öffnen",
+  "Tray.ShowMainWindow": "Hauptfenster anzeigen",
+  "Tray.Exit": "Beenden",
+  "ChatOverlay.Title": "Chat-Overlay"
 }

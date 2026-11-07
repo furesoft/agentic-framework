@@ -1,0 +1,15 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:AvaloniaAgentWorkspace.App.Views"
+        x:Class="AvaloniaAgentWorkspace.App.Views.ChatOverlayWindow"
+        Width="620" Height="680"
+        MinWidth="440" MinHeight="480"
+        Icon="/Assets/app.ico"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="Manual">
+
+    <!-- A second instance of the chat page on the single chat view model, so the overlay and the
+         shell page share one conversation. -->
+    <views:ChatView />
+</Window>
