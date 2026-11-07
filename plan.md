@@ -119,7 +119,6 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 3.9 | Plugin-Sandbox: Berechtigungen (FS, Network, System) | ☐ | P1 | 3.6 | Nutzer sieht Rechte vor dem Aktivieren |
 | 3.10 | API-Keys pro Plugin verschlüsselt (DPAPI/`ProtectedData`) | ☐ | P1 | 3.9 | Keys verschlüsselt at rest |
 
 ---

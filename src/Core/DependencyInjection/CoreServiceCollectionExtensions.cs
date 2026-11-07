@@ -84,6 +84,11 @@ public static class CoreServiceCollectionExtensions
         // adds or removes entries while the application runs.
         services.AddSingleton<IPluginUiRegistry, PluginUiRegistry>();
 
+        // Owns the capabilities the user approved per plugin package. Persisted in the settings
+        // file, so the consent decision survives a restart.
+        services.AddSingleton<IPluginPermissionService>(sp =>
+            new PluginPermissionService(sp.GetRequiredService<IAppSettingsService>()));
+
         // The default loader searches the public NuGet feed. Hosts without network access can
         // still swap in NullNuGetPluginLoader; TryAdd keeps that override regardless of order.
         services.TryAddSingleton<INuGetPluginLoader>(sp =>
@@ -91,6 +96,7 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<IAppSettingsService>(),
                 sp.GetRequiredService<IPluginPackageManager>(),
                 sp.GetRequiredService<IPluginCompositionService>(),
+                sp.GetRequiredService<IPluginPermissionService>(),
                 sp.GetRequiredService<ISemanticKernelService>(),
                 sp.GetRequiredService<IPluginUiRegistry>(),
                 sp.GetRequiredService<ILogger<DynamicPluginLoader>>()));

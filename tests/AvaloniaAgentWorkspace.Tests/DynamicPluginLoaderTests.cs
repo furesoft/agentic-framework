@@ -11,6 +11,7 @@ using AvaloniaAgentWorkspace.Core.Models;
 using AvaloniaAgentWorkspace.Core.Plugins.Composition;
 using AvaloniaAgentWorkspace.Core.Plugins.Contracts;
 using AvaloniaAgentWorkspace.Core.Plugins.Marketplace;
+using AvaloniaAgentWorkspace.Core.Plugins.Security;
 using AvaloniaAgentWorkspace.Core.Plugins.Ui;
 using AvaloniaAgentWorkspace.Core.Services;
 using AvaloniaAgentWorkspace.Core.Settings;
@@ -460,16 +461,159 @@ public sealed class DynamicPluginLoaderTests
         await loader.DisposeAsync();
     }
 
+    [Fact]
+    public async Task LoadAsync_UnapprovedPermissions_ThrowsAndReleasesComposition()
+    {
+        var composition = new FakeCompositionService(new NetworkPlugin("tests.network"));
+        var kernel = new SemanticKernelService(new FakeSettingsService(dataDirectory: null));
+
+        await using var loader = CreateLoader(
+            dataDirectory: null,
+            composition: composition,
+            kernel: kernel);
+
+        var exception = await Assert.ThrowsAsync<PluginPermissionDeniedException>(
+            () => loader.LoadAsync("Tests.Network", "1.0.0"));
+
+        Assert.Equal("Tests.Network", exception.PackageId);
+        Assert.Equal(PluginPermission.Network, exception.Required);
+        Assert.Equal(PluginPermission.None, exception.Granted);
+        Assert.Equal(PluginPermission.Network, exception.Missing);
+        Assert.True(composition.LastComposition!.IsUnloaded);
+        Assert.Empty(kernel.RegisteredPlugins);
+        Assert.Empty(loader.LoadedPlugins);
+    }
+
+    [Fact]
+    public async Task LoadAsync_ApprovedPermissions_RegistersPluginAndReportsThem()
+    {
+        var permissions = new PluginPermissionService(new FakeSettingsService(dataDirectory: null));
+
+        // Approved under a different casing: NuGet ids are case-insensitive, so this must count.
+        permissions.Grant("tests.network", PluginPermission.Network);
+
+        var kernel = new SemanticKernelService(new FakeSettingsService(dataDirectory: null));
+
+        await using var loader = CreateLoader(
+            dataDirectory: null,
+            composition: new FakeCompositionService(new NetworkPlugin("tests.network")),
+            kernel: kernel,
+            permissions: permissions);
+
+        var state = await loader.LoadAsync("Tests.Network", "1.0.0");
+
+        Assert.Equal(PluginPermission.Network, state.Permissions);
+        Assert.Equal(["tests_network"], kernel.RegisteredPlugins);
+    }
+
+    [Fact]
+    public async Task LoadAsync_PartiallyApprovedPermissions_ReportsMissingCapabilities()
+    {
+        var permissions = new PluginPermissionService(new FakeSettingsService(dataDirectory: null));
+        permissions.Grant("tests.network", PluginPermission.FileSystem);
+
+        await using var loader = CreateLoader(
+            dataDirectory: null,
+            composition: new FakeCompositionService(new NetworkPlugin("tests.network")),
+            permissions: permissions);
+
+        var exception = await Assert.ThrowsAsync<PluginPermissionDeniedException>(
+            () => loader.LoadAsync("Tests.Network", "1.0.0"));
+
+        Assert.Equal(PluginPermission.FileSystem, exception.Granted);
+        Assert.Equal(PluginPermission.Network, exception.Missing);
+    }
+
+    [Fact]
+    public async Task LoadAsync_PluginDeclaringNothing_NeedsNoApproval()
+    {
+        await using var loader = CreateLoader(
+            dataDirectory: null,
+            composition: new FakeCompositionService(new KernelFunctionPlugin("tests.weather")));
+
+        var state = await loader.LoadAsync("Tests.Weather", "1.0.0");
+
+        Assert.Equal(PluginPermission.None, state.Permissions);
+    }
+
+    [Fact]
+    public async Task LoadAsync_DeclarationThatThrows_RequiresEveryCapability()
+    {
+        await using var loader = CreateLoader(
+            dataDirectory: null,
+            composition: new FakeCompositionService(new ThrowingPermissionPlugin("tests.broken")));
+
+        var exception = await Assert.ThrowsAsync<PluginPermissionDeniedException>(
+            () => loader.LoadAsync("Tests.Broken", "1.0.0"));
+
+        // Failing safe: an unreadable declaration must not slip through with fewer rights.
+        Assert.Equal(PluginPermission.All, exception.Required);
+    }
+
+    [Fact]
+    public async Task GetRequiredPermissionsAsync_ComposesReadsAndReleases()
+    {
+        var composition = new FakeCompositionService(new NetworkPlugin("tests.network"));
+        var packageManager = new FakePackageManager([typeof(DynamicPluginLoaderTests).Assembly.Location]);
+
+        await using var loader = CreateLoader(
+            dataDirectory: null,
+            composition: composition,
+            packageManager: packageManager);
+
+        var required = await loader.GetRequiredPermissionsAsync("Tests.Network", "1.0.0");
+
+        Assert.Equal(PluginPermission.Network, required);
+        Assert.Equal(1, packageManager.InstallCount);
+        Assert.True(composition.LastComposition!.IsUnloaded);
+        Assert.Empty(loader.LoadedPlugins);
+    }
+
+    [Fact]
+    public async Task GetRequiredPermissionsAsync_LoadedPackage_ReportsActiveComposition()
+    {
+        var composition = new FakeCompositionService(new KernelFunctionPlugin("tests.weather"));
+        var packageManager = new FakePackageManager([typeof(DynamicPluginLoaderTests).Assembly.Location]);
+
+        await using var loader = CreateLoader(
+            dataDirectory: null,
+            composition: composition,
+            packageManager: packageManager);
+
+        await loader.LoadAsync("Tests.Weather", "1.0.0");
+
+        var required = await loader.GetRequiredPermissionsAsync("Tests.Weather", "1.0.0");
+
+        Assert.Equal(PluginPermission.None, required);
+        Assert.Equal(1, packageManager.InstallCount);
+        Assert.False(composition.LastComposition!.IsUnloaded);
+    }
+
+    [Theory]
+    [InlineData("", "1.0.0")]
+    [InlineData("   ", "1.0.0")]
+    [InlineData("Some.Plugin", "")]
+    [InlineData("Some.Plugin", "   ")]
+    public async Task GetRequiredPermissionsAsync_BlankArguments_Throw(string packageId, string version)
+    {
+        await using var loader = CreateLoader(dataDirectory: null);
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => loader.GetRequiredPermissionsAsync(packageId, version));
+    }
+
     private static DynamicPluginLoader CreateLoader(
         string? dataDirectory,
         IPluginCompositionService? composition = null,
         IPluginPackageManager? packageManager = null,
         ISemanticKernelService? kernel = null,
-        IPluginUiRegistry? uiRegistry = null) =>
+        IPluginUiRegistry? uiRegistry = null,
+        IPluginPermissionService? permissions = null) =>
         new(
             new FakeSettingsService(dataDirectory),
             packageManager ?? new FakePackageManager([typeof(DynamicPluginLoaderTests).Assembly.Location]),
             composition ?? new FakeCompositionService(new KernelFunctionPlugin("tests.sample")),
+            permissions ?? new PluginPermissionService(new FakeSettingsService(dataDirectory)),
             kernel ?? new SemanticKernelService(new FakeSettingsService(dataDirectory)),
             uiRegistry ?? new PluginUiRegistry(),
             NullLogger<DynamicPluginLoader>.Instance);
@@ -638,4 +782,49 @@ public sealed class NullFunctionsPlugin(string id) : IAgentPlugin
     public string? Description => null;
 
     public object AgentFunctions => null!;
+}
+
+/// <summary>Agent contributor that declares network access.</summary>
+public sealed class NetworkPlugin(string id) : IAgentPlugin, IPluginPermissions
+{
+    public string Id => id;
+
+    public string Name => id;
+
+    public string? Version => "1.0.0";
+
+    public string? Author => "Tests";
+
+    public string? Description => null;
+
+    public PluginPermission Permissions => PluginPermission.Network;
+
+    public object AgentFunctions => this;
+
+    [KernelFunction]
+    [Description("Downloads the resource at the given address.")]
+    public string Download(string address) => address;
+}
+
+/// <summary>Agent contributor whose permission declaration cannot be read.</summary>
+public sealed class ThrowingPermissionPlugin(string id) : IAgentPlugin, IPluginPermissions
+{
+    public string Id => id;
+
+    public string Name => id;
+
+    public string? Version => "1.0.0";
+
+    public string? Author => "Tests";
+
+    public string? Description => null;
+
+    public PluginPermission Permissions =>
+        throw new InvalidOperationException("The declaration is unreadable.");
+
+    public object AgentFunctions => this;
+
+    [KernelFunction]
+    [Description("Returns the given value.")]
+    public string Echo(string value) => value;
 }

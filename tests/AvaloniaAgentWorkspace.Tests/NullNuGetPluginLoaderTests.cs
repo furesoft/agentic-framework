@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using AvaloniaAgentWorkspace.Core.Plugins.Contracts;
 using AvaloniaAgentWorkspace.Core.Services;
 using Xunit;
 
@@ -93,6 +94,27 @@ public sealed class NullNuGetPluginLoaderTests
         var loader = new NullNuGetPluginLoader();
 
         Assert.False(await loader.UnloadAsync("Some.Package"));
+    }
+
+    [Fact]
+    public async Task GetRequiredPermissionsAsync_ReportsNone()
+    {
+        var loader = new NullNuGetPluginLoader();
+
+        Assert.Equal(PluginPermission.None, await loader.GetRequiredPermissionsAsync("Some.Package", "1.0.0"));
+    }
+
+    [Theory]
+    [InlineData("", "1.0.0")]
+    [InlineData("   ", "1.0.0")]
+    [InlineData("Some.Package", "")]
+    [InlineData("Some.Package", "   ")]
+    public async Task GetRequiredPermissionsAsync_BlankArguments_Throw(string packageId, string version)
+    {
+        var loader = new NullNuGetPluginLoader();
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => loader.GetRequiredPermissionsAsync(packageId, version));
     }
 
     [Theory]

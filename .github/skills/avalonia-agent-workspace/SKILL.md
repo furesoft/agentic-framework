@@ -259,6 +259,14 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[SK/Core]** Agent-System-Prompt nur **voranstellen**, wenn der Verlauf noch keine `AuthorRole.System`-Nachricht enthält – ein explizit mitgegebener System-Prompt hat Vorrang vor dem Agenten-Default.
 - **[Store]** Änderungs-Ereignis statt Polling: `IAgentConfigStore.AgentsChanged` (Typ `EventHandler`) wird **nach** erfolgreichem Schreiben ausgelöst; Listen-Konsumenten abonnieren es im Konstruktor und halten den Handler in einem `readonly`-Feld (sonst GC). Beim Neuladen die Auswahl über die `Id` beibehalten und das Nachziehen mit einem `_isReloading`-Flag von der Statusmeldung ausnehmen.
 - **[Test]** `GC.GetTotalMemory(false)` kann **0** zurückgeben, solange der Heap leer ist → Tests, die `ManagedHeapBytes > 0` prüfen, müssen vorher allokieren und das Objekt mit `GC.KeepAlive` am Leben halten (sonst sporadisch rot im vollen Testlauf).
+- **[Plugins]** `PluginPermission` ist ein **Einwilligungsmodell, keine Sandbox**: Plugins laufen im App-Prozess. Wer echte Isolation braucht, braucht einen eigenen Prozess – nicht in die XML-Doku „Sandbox“ schreiben.
+- **[Plugins]** Consent-Gate **zwischen** `Compose` und der Registrierung (Kernel/UI) platzieren. Bei Ablehnung `composition.Dispose()` **vor** dem `throw` – sonst bleibt ein `AssemblyLoadContext` samt Writern im Speicher und `Unload` findet ihn nie wieder.
+- **[Plugins]** Rechte-Aggregation fail-safe: wirft ein `IPluginPermissions`-Beitrag, gilt `PluginPermission.All` (mehr anzeigen ist besser als zu wenig).
+- **[Flags/JSON]** `Enum.IsDefined` akzeptiert **keine** kombinierten Flags-Werte (`"FileSystem, Network"`) → Bits prüfen: `(parsed & ~PluginPermission.All) == PluginPermission.None`. Ungültiges parst zu `None`, nie zu einer Freigabe.
+- **[Settings]** `Dictionary<string,X>` in `AppSettings`: `OrdinalIgnoreCase` geht bei System.Text.Json verloren → IDs selbst normalisieren (klein, getrimmt) und Strings als Flag-Namen (`permissions.ToString()`) speichern.
+- **[Plugins]** Rechte eines **nicht** geladenen Pakets ermitteln: installieren → komponieren → lesen → `finally { composition.Dispose(); }`. Ist das Paket schon aktiv, die aktive Komposition melden statt neu zu laden.
+- **[AXAML/i18n]** `{loc:Localize Key}` funktioniert **auch in `DataTemplate`**: die Extension liefert ein `Binding` auf `LocalizedText.Value`, das bei `CultureChanged` neu feuert – kein Code-Behind nötig. Beim Sprachwechsel trotzdem die berechneten Strings (`RequiredText`, `StatusText`, `CountText`) im ViewModel benachrichtigen, sonst bleiben formatierte Texte stehen.
+- **[MVVM]** `[RelayCommand]` mit `CanExecute` und `IsVisible`-Bindings doppelt absichern: `NotifyCanExecuteChanged` **und** `PropertyChanged` für das `CanXxx`-Flag, sonst verschwindet ein Button nicht, wenn er unzulässig wird.
 
 ## Offene Fragen / zu verifizieren
 

@@ -1,0 +1,46 @@
+using System;
+using AvaloniaAgentWorkspace.Core.Plugins.Contracts;
+
+namespace AvaloniaAgentWorkspace.Core.Interfaces;
+
+/// <summary>
+/// Keeps the host capabilities the user approved per plugin package and answers whether a package
+/// may be activated.
+/// </summary>
+/// <remarks>
+/// Approvals are stored in the settings file, so a decision survives a restart. Package ids are
+/// compared case-insensitively — NuGet ids are case-insensitive, and a difference in casing must
+/// not grant a second, unreviewed approval.
+/// </remarks>
+public interface IPluginPermissionService
+{
+    /// <summary>Raised after an approval was granted or revoked.</summary>
+    event EventHandler? PermissionsChanged;
+
+    /// <summary>Gets the capabilities approved for a package.</summary>
+    /// <param name="packageId">NuGet package id.</param>
+    /// <returns>The approved capabilities, or <see cref="PluginPermission.None"/>.</returns>
+    PluginPermission GetGranted(string packageId);
+
+    /// <summary>Determines whether the approved capabilities cover what a package requires.</summary>
+    /// <param name="packageId">NuGet package id.</param>
+    /// <param name="required">Capabilities the package declared.</param>
+    /// <returns>
+    /// <see langword="true"/> when the package may be activated; a package requiring
+    /// <see cref="PluginPermission.None"/> is always allowed.
+    /// </returns>
+    bool IsGranted(string packageId, PluginPermission required);
+
+    /// <summary>
+    /// Approves capabilities for a package and persists the decision. Approving again only adds to
+    /// what was approved before, so an incremental approval never withdraws an existing one.
+    /// </summary>
+    /// <param name="packageId">NuGet package id.</param>
+    /// <param name="permissions">Capabilities to approve.</param>
+    void Grant(string packageId, PluginPermission permissions);
+
+    /// <summary>Withdraws every approval of a package and persists the decision.</summary>
+    /// <param name="packageId">NuGet package id.</param>
+    /// <returns><see langword="true"/> when an approval was removed, otherwise <see langword="false"/>.</returns>
+    bool Revoke(string packageId);
+}

@@ -40,6 +40,7 @@ public sealed class ComposedPlugin : IDisposable
 
         AgentPlugins = [.. plugins.OfType<IAgentPlugin>()];
         UiPlugins = [.. plugins.OfType<IUiPlugin>()];
+        Permissions = AggregatePermissions(plugins);
     }
 
     /// <summary>Gets the NuGet package id the plugin was installed from.</summary>
@@ -63,6 +64,17 @@ public sealed class ComposedPlugin : IDisposable
     /// <summary>Gets the contributors that provide UI contributions.</summary>
     public IReadOnlyList<IUiPlugin> UiPlugins { get; }
 
+    /// <summary>
+    /// Gets the host capabilities the contributors of this package declare, which is the union of
+    /// every <see cref="IPluginPermissions"/> they implement.
+    /// </summary>
+    /// <remarks>
+    /// A contributor that does not implement <see cref="IPluginPermissions"/> declares nothing. A
+    /// declaration that throws while being read is treated as <see cref="PluginPermission.All"/>:
+    /// a broken plugin must not slip through the consent screen with fewer rights than it needs.
+    /// </remarks>
+    public PluginPermission Permissions { get; }
+
     /// <summary>Gets the collectible load context that owns the plugin's assemblies.</summary>
     public AssemblyLoadContext LoadContext => _loadContext;
 
@@ -80,5 +92,25 @@ public sealed class ComposedPlugin : IDisposable
         _container.Dispose();
         _loadContext.Unload();
         IsUnloaded = true;
+    }
+
+    /// <summary>Unions the declarations of all contributors, failing safe towards more rights.</summary>
+    private static PluginPermission AggregatePermissions(IReadOnlyList<IAgentWorkspacePlugin> plugins)
+    {
+        var permissions = PluginPermission.None;
+
+        foreach (var contributor in plugins.OfType<IPluginPermissions>())
+        {
+            try
+            {
+                permissions |= contributor.Permissions;
+            }
+            catch (Exception)
+            {
+                return PluginPermission.All;
+            }
+        }
+
+        return permissions;
     }
 }

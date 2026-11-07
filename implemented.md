@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 3.9 | Plugin-Berechtigungen (FS/Network/System): Deklaration, Einwilligung vor Aktivierung, Freigabe/Widerruf in der Plugin-Verwaltung | ✅ |
 | 2026-11-07 | 3.8 | Plugin entladen (`UnloadAsync`/`UninstallAsync`): Kernel-Funktionen abgemeldet, Navigationsseiten entfernt, ALC entsorgt | ✅ |
 | 2026-11-07 | 3.7 | UI-Beiträge in der Navigation (`IUiPlugin` → `IPluginUiRegistry` → `NavigationView`): Plugin-Seite erscheint ohne Neustart | ✅ |
 | 2026-11-07 | 3.6 | Agent-Fähigkeiten registrieren (`IAgentPlugin` → SK-Kernel): Paket installieren, MEF-komponieren, `[KernelFunction]`s registrieren, `FunctionNames` füllen | ✅ |
@@ -63,6 +64,33 @@
 ---
 
 ## Details
+
+### [2026-11-07] 3.9 – Plugin-Berechtigungen & Einwilligung vor der Aktivierung
+
+**Status:** ✅
+
+- **Dateien:**
+  - Core-Verträge: `src/Core/Plugins/Contracts/PluginPermission.cs`, `IPluginPermissions.cs`
+  - Core-Sicherheit: `src/Core/Plugins/Security/{PluginPermissions,PluginPermissionDeniedException}.cs`, `src/Core/Interfaces/IPluginPermissionService.cs`, `src/Core/Services/PluginPermissionService.cs`
+  - Ladepfad: `src/Core/Plugins/Marketplace/DynamicPluginLoader.cs`, `src/Core/Plugins/Composition/ComposedPlugin.cs`, `src/Core/Interfaces/INuGetPluginLoader.cs`, `src/Core/Services/NullNuGetPluginLoader.cs`, `src/Core/Models/LoadedNuGetPlugin.cs`
+  - Settings/DI: `src/Core/Settings/AppSettings.cs`, `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`
+  - App: `src/App/ViewModels/InstalledPluginItemViewModel.cs` (neu), `PluginManagerViewModel.cs`, `Views/PluginManagerView.axaml`
+  - Katalog: `src/Core/Localization/Lang/{de,en}.json`
+  - Tests: `tests/AvaloniaAgentWorkspace.Tests/{DynamicPluginLoaderTests,PluginPermissionServiceTests,NullNuGetPluginLoaderTests}.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` → 0 Warnungen / 0 Fehler · `dotnet test AvaloniaAgentWorkspace.slnx` → **319/319 grün** · manuell: Sichtprüfung der Seite Plugin-Verwaltung offen
+- **Entscheidungen:**
+  - **Einwilligungsmodell, keine OS-Sandbox.** `PluginPermission` (`[Flags]`: `None`/`FileSystem`/`Network`/`System`/`All`) dokumentiert das ausdrücklich: Plugins laufen im App-Prozess, die Freigabe ist Zustimmung, keine Abschottung. Eine echte Sandbox wäre ein eigener Prozess je Plugin – bewusst nicht Teil dieses Tasks.
+  - **Opt-in statt Opt-out, aber nicht blockierend für harmlose Pakete:** Ein Paket, das nichts deklariert (oder `IPluginPermissions` nicht implementiert), braucht keine Freigabe.
+  - **Sperre zwischen Komponieren und Registrieren:** `DynamicPluginLoader.LoadAsync` prüft die Freigabe direkt nach `Compose` und **vor** Kernel-/UI-Registrierung; bei Ablehnung `composition.Dispose()` und `PluginPermissionDeniedException` (mit `Required`/`Granted`/`Missing`) – ein nicht freigegebenes Plugin hinterlässt so weder Kernel-Funktionen noch Navigationsseiten.
+  - **Rechte-Aggregation fail-safe:** `ComposedPlugin` bildet die Union aller Beiträge; wirft ein Beitrag beim Lesen, gilt `PluginPermission.All` – im Zweifel mehr Rechte anzeigen als zu wenig.
+  - **Persistenz nur für Freigaben:** `AppSettings.PluginPermissions` hält ausschließlich erteilte Rechte (Schlüssel kleingeschrieben). `Grant(id, None)` schreibt nichts und feuert kein Ereignis.
+  - **UI-Ersatz für einen Dialog:** Es gibt (noch) keinen Dialog-Service in der App-Schicht, deshalb listet die Plugin-Verwaltung installierte Pakete mit „Rechte prüfen/Freigeben/Widerrufen“. Die Anforderung „Nutzer sieht Rechte vor dem Aktivieren“ ist damit erfüllt; ein modaler Dialog beim Aktivieren bleibt Marketplace (6.1/6.2).
+- **Gotchas:**
+  - `Enum.IsDefined` kennt nur **benannte** Member → `"FileSystem, Network"` (kombinierter Flags-Wert) wird abgelehnt. Validierung stattdessen über die Bits: `(parsed & ~PluginPermission.All) == PluginPermission.None`.
+  - Die statische Hilfe `PluginPermissions` heißt fast wie das Enum `PluginPermission` → in Bereichen, in denen beide vorkommen, das Enum voll qualifizieren.
+  - `AppSettings` serialisiert `Dictionary<string,string>`; `OrdinalIgnoreCase` überlebt System.Text.Json nicht → Paket-IDs vor dem Speichern/Lesen selbst normalisieren (`Trim().ToLowerInvariant()`).
+  - Ein korrupter gespeicherter Wert darf nicht als Freigabe gelten: `Parse` fällt auf `None` zurück.
+  - Rechte **vor** der Aktivierung anzeigen heißt: `GetRequiredPermissionsAsync` komponiert, liest und entsorgt (`finally { composition.Dispose(); }`) – und liefert bei bereits geladenem Paket die aktive Komposition, statt neu zu laden.
 
 ### [2026-11-07] 3.8 – Plugin entladen (`Unload()` inkl. Kernel-Abmeldung)
 

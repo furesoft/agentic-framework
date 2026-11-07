@@ -2,13 +2,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
              xmlns:pui="using:PleasantUI.Controls"
+             xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
              x:Class="AvaloniaAgentWorkspace.App.Views.PluginManagerView"
              x:DataType="vm:PluginManagerViewModel">
 
-    <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="16">
+    <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,*" RowSpacing="16">
         <StackPanel Grid.Row="0" Spacing="4">
             <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
             <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
@@ -49,6 +50,84 @@
                                                FontSize="12"
                                                Opacity="0.7" />
                                 </StackPanel>
+                            </pui:PleasantBorder>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+
+        <StackPanel Grid.Row="4" Spacing="4">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0"
+                           Text="{loc:Localize PluginManager.Installed}"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding InstalledCountText}"
+                           Opacity="0.7"
+                           VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Text="{Binding PermissionsHint}"
+                       Opacity="0.6"
+                       FontSize="12"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid Grid.Row="6">
+            <TextBlock Text="{Binding NoInstalledState}"
+                       Opacity="0.5"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Top"
+                       IsVisible="{Binding !HasInstalledPlugins}" />
+
+            <ScrollViewer IsVisible="{Binding HasInstalledPlugins}">
+                <ItemsControl ItemsSource="{Binding InstalledPlugins}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:InstalledPluginItemViewModel">
+                            <pui:PleasantBorder Margin="0,0,0,8">
+                                <Grid Margin="12"
+                                      ColumnDefinitions="*,Auto"
+                                      RowDefinitions="Auto,Auto,Auto"
+                                      RowSpacing="4"
+                                      ColumnSpacing="12">
+                                    <TextBlock Grid.Row="0" Grid.Column="0"
+                                               Text="{Binding DisplayName}"
+                                               FontWeight="SemiBold" />
+
+                                    <StackPanel Grid.Row="1" Grid.Column="0"
+                                                Orientation="Horizontal"
+                                                Spacing="6">
+                                        <TextBlock Text="{loc:Localize PluginManager.Permissions}"
+                                                   FontSize="12"
+                                                   Opacity="0.6" />
+                                        <TextBlock Text="{Binding RequiredText}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0"
+                                               Text="{Binding StatusText}"
+                                               FontSize="12"
+                                               Opacity="0.7"
+                                               TextWrapping="Wrap" />
+
+                                    <StackPanel Grid.Row="0" Grid.RowSpan="3" Grid.Column="1"
+                                                Orientation="Horizontal"
+                                                Spacing="6"
+                                                VerticalAlignment="Center">
+                                        <Button Content="{loc:Localize PluginManager.InspectPermissions}"
+                                                Command="{Binding InspectCommand}" />
+                                        <Button Content="{loc:Localize PluginManager.Grant}"
+                                                Command="{Binding GrantCommand}"
+                                                IsVisible="{Binding CanGrant}" />
+                                        <Button Content="{loc:Localize PluginManager.Revoke}"
+                                                Command="{Binding RevokeCommand}"
+                                                IsVisible="{Binding CanRevoke}" />
+                                    </StackPanel>
+                                </Grid>
                             </pui:PleasantBorder>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

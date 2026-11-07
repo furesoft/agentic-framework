@@ -8,6 +8,8 @@ using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 using AvaloniaAgentWorkspace.Core.Plugins.Composition;
+using AvaloniaAgentWorkspace.Core.Plugins.Contracts;
+using AvaloniaAgentWorkspace.Core.Plugins.Security;
 using AvaloniaAgentWorkspace.Core.Plugins.Ui;
 using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.Extensions.Logging;
@@ -37,6 +39,7 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
     private readonly IAppSettingsService _settingsService;
     private readonly IPluginPackageManager _packageManager;
     private readonly IPluginCompositionService _compositionService;
+    private readonly IPluginPermissionService _permissionService;
     private readonly ISemanticKernelService _kernelService;
     private readonly IPluginUiRegistry _uiRegistry;
     private readonly ILogger<DynamicPluginLoader> _logger;
@@ -53,6 +56,7 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
     /// <param name="settingsService">Provides the data directory used for installed plugins.</param>
     /// <param name="packageManager">Downloads and extracts the packages.</param>
     /// <param name="compositionService">Composes the package assemblies through MEF.</param>
+    /// <param name="permissionService">Answers whether the user approved a package's capabilities.</param>
     /// <param name="kernelService">Receives the <c>[KernelFunction]</c> methods of the plugins.</param>
     /// <param name="uiRegistry">Receives the navigation pages of the UI plugins.</param>
     /// <param name="logger">Receives diagnostics for failed feed requests and skipped plugins.</param>
@@ -60,6 +64,7 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
         IAppSettingsService settingsService,
         IPluginPackageManager packageManager,
         IPluginCompositionService compositionService,
+        IPluginPermissionService permissionService,
         ISemanticKernelService kernelService,
         IPluginUiRegistry uiRegistry,
         ILogger<DynamicPluginLoader> logger)
@@ -67,6 +72,7 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
         ArgumentNullException.ThrowIfNull(settingsService);
         ArgumentNullException.ThrowIfNull(packageManager);
         ArgumentNullException.ThrowIfNull(compositionService);
+        ArgumentNullException.ThrowIfNull(permissionService);
         ArgumentNullException.ThrowIfNull(kernelService);
         ArgumentNullException.ThrowIfNull(uiRegistry);
         ArgumentNullException.ThrowIfNull(logger);
@@ -74,6 +80,7 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
         _settingsService = settingsService;
         _packageManager = packageManager;
         _compositionService = compositionService;
+        _permissionService = permissionService;
         _kernelService = kernelService;
         _uiRegistry = uiRegistry;
         _logger = logger;
@@ -231,6 +238,24 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
             .ConfigureAwait(false);
 
         var composition = _compositionService.Compose(package);
+
+        // The consent gate sits between composing and registering: nothing of an unapproved
+        // package may reach the kernel or the UI, and the context has to be released right away
+        // so the assemblies stay collectible.
+        if (!_permissionService.IsGranted(package.PackageId, composition.Permissions))
+        {
+            var granted = _permissionService.GetGranted(package.PackageId);
+            composition.Dispose();
+
+            _logger.LogWarning(
+                "Plugin package '{PackageId}' requires {Required} but only {Granted} is approved; not loading it.",
+                package.PackageId,
+                composition.Permissions,
+                granted);
+
+            throw new PluginPermissionDeniedException(package.PackageId, composition.Permissions, granted);
+        }
+
         var assemblyPath = composition.AssemblyPaths.Count > 0 ? composition.AssemblyPaths[0] : string.Empty;
 
         var pluginNames = new List<string>();
@@ -309,6 +334,7 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
             // Captured before the contributions are registered: unloading needs the ids to remove
             // their navigation pages again.
             UiPluginIds = [.. composition.UiPlugins.Select(uiPlugin => uiPlugin.Id)],
+            Permissions = composition.Permissions,
         };
 
         lock (_sync)
@@ -346,8 +372,42 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
     }
 
     /// <inheritdoc />
-    public Task<bool> UnloadAsync(string packageId, CancellationToken cancellationToken = default)
+    public async Task<PluginPermission> GetRequiredPermissionsAsync(
+        string packageId,
+        string version,
+        CancellationToken cancellationToken = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(packageId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(version);
+
+        // An already loaded package reports the declaration of its active composition; composing
+        // it a second time would only cost another load context.
+        lock (_sync)
+        {
+            if (_compositions.TryGetValue(packageId, out var existing))
+            {
+                return existing.Permissions;
+            }
+        }
+
+        var package = await _packageManager
+            .InstallAsync(packageId, version, cancellationToken)
+            .ConfigureAwait(false);
+
+        var composition = _compositionService.Compose(package);
+
+        try
+        {
+            return composition.Permissions;
+        }
+        finally
+        {
+            composition.Dispose();
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<bool> UnloadAsync(string packageId, CancellationToken cancellationToken = default)    {
         ArgumentException.ThrowIfNullOrWhiteSpace(packageId);
         cancellationToken.ThrowIfCancellationRequested();
 

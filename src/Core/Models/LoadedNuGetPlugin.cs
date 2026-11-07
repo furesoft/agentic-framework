@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using AvaloniaAgentWorkspace.Core.Plugins.Contracts;
 
 namespace AvaloniaAgentWorkspace.Core.Models;
 
@@ -41,4 +42,7 @@ public sealed class LoadedNuGetPlugin
     /// remove their navigation pages again when the package is unloaded.
     /// </summary>
     public List<string> UiPluginIds { get; set; } = [];
+
+    /// <summary>Host capabilities the package declared and the user approved for this load.</summary>
+    public PluginPermission Permissions { get; set; } = PluginPermission.None;
 }

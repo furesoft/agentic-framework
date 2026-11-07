@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Plugins.Contracts;
 
 namespace AvaloniaAgentWorkspace.Core.Services;
 
@@ -70,6 +71,22 @@ public sealed class NullNuGetPluginLoader : INuGetPluginLoader
 
         throw new InvalidOperationException(
             "No NuGet plugin loader is available, so plugins cannot be loaded.");
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Reports <see cref="PluginPermission.None"/>, because no package can be inspected without a
+    /// loader.
+    /// </remarks>
+    public Task<PluginPermission> GetRequiredPermissionsAsync(
+        string packageId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(packageId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(version);
+
+        return Task.FromResult(PluginPermission.None);
     }
 
     /// <inheritdoc />

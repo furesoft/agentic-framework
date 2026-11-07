@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Plugins.Contracts;
 
 namespace AvaloniaAgentWorkspace.Core.Interfaces;
 
@@ -72,7 +73,33 @@ public interface INuGetPluginLoader : IAsyncDisposable
     /// <exception cref="InvalidOperationException">
     /// The package is already loaded, or it contains no <c>[KernelFunction]</c> method.
     /// </exception>
+    /// <exception cref="Plugins.Security.PluginPermissionDeniedException">
+    /// The package declares host capabilities the user has not approved. The composition has been
+    /// disposed and nothing was registered with the kernel or the UI.
+    /// </exception>
     Task<LoadedNuGetPlugin> LoadAsync(
+        string packageId,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Determines the host capabilities a plugin package needs without activating it: the package
+    /// is downloaded and composed, its declaration is read, and the composition is disposed again.
+    /// This is what the user is shown before deciding whether to approve the package.
+    /// </summary>
+    /// <remarks>
+    /// A package that is already loaded reports the declaration of its active composition, so no
+    /// second load context is created. A package that declares nothing reports
+    /// <see cref="PluginPermission.None"/>.
+    /// </remarks>
+    /// <param name="packageId">Package id to inspect.</param>
+    /// <param name="version">Exact version to inspect.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The capabilities the package declares — the union of its contributors' declarations.</returns>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="packageId"/> or <paramref name="version"/> is empty.
+    /// </exception>
+    Task<PluginPermission> GetRequiredPermissionsAsync(
         string packageId,
         string version,
         CancellationToken cancellationToken = default);
@@ -86,9 +113,7 @@ public interface INuGetPluginLoader : IAsyncDisposable
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns><c>true</c> when a loaded plugin was unloaded; <c>false</c> when it was not loaded.</returns>
     /// <exception cref="ArgumentException"><paramref name="packageId"/> is empty.</exception>
-    Task<bool> UnloadAsync(string packageId, CancellationToken cancellationToken = default);
-
-    /// <summary>
+    Task<bool> UnloadAsync(string packageId, CancellationToken cancellationToken = default);    /// <summary>
     /// Unloads the plugin like <see cref="UnloadAsync"/> and then deletes its extracted files.
     /// Every installed version of the package is removed.
     /// </summary>
