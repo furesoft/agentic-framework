@@ -44,6 +44,7 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - `Plugins/BuiltIn/BuiltInPlugins` liefert die Standard-Plugins `Time`, `FileIO`, `Http`, `SystemInfo` (Registrierung im DI-Factory-Lambda von `AddCoreServices`)
 - `INuGetPluginLoader`/`DynamicPluginLoader` laden Plugins in collectible `AssemblyLoadContext`
 - `IMCPServerAdapter`/`LocalMcpAdapter` übersetzen MCP-Tools in SK-Funktionen
+- `Models/McpServerConfiguration` beschreibt Stdio- (Command/Arguments) und SSE-Server (Url/Headers) in einem JSON-serialisierbaren Objekt
 
 ## Gotchas (gesammelt)
 

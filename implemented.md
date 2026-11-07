@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 2.5 | `IMCPServerAdapter` + MCP-Modelle | ✅ |
 | 2026-11-07 | 2.2 | `SystemInfoPlugin` (OS, CPU, RAM) | ✅ |
 | 2026-11-07 | 2.1 | Built-in SK-Plugins: Time, FileIO, Http | ✅ |
 | 2026-11-07 | 1.12 | App-Icon + finale Startgröße | ✅ |
@@ -29,6 +30,21 @@
 ---
 
 ## Details
+
+### [2026-11-07] 2.5 – `IMCPServerAdapter` und MCP-Modelle
+- **Status:** ✅
+- **Dateien:**
+  - `src/Core/Models/McpServerConfiguration.cs` (neu – `McpTransportKind`, `McpConnectionState`, `McpServerConfiguration`, `McpToolDescriptor`)
+  - `src/Core/Interfaces/IMCPServerAdapter.cs` (neu – `ConnectAsync`, `InvokeToolAsync`, `DisconnectAsync`, `Tools`, `State`, `ServerName`)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen, 0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (34/34 grün, unverändert – reine Kontrakts-Änderung)
+- **Entscheidungen:**
+  - **Transport als Enum statt Klassenhierarchie:** `McpTransportKind` (`Stdio`, `Sse`) plus ein flaches `McpServerConfiguration` mit `Command`/`Arguments` bzw. `Url`/`Headers` – die Konfiguration bleibt ein einziges JSON-serialisierbares Objekt, das UI und Persistenz direkt nutzen können.
+  - **Ergebnisse als Text:** `InvokeToolAsync` liefert `string` (JSON oder Klartext), weil MCP-Antworten `content`-Blöcke beliebigen Typs enthalten können; die Aufbereitung für das Modell passiert in 2.6.
+  - **`IAsyncDisposable`:** Stdio-Prozesse und SSE-Streams müssen deterministisch beendet werden.
+  - **`Tools` als `McpToolDescriptor`-Record:** Name, Beschreibung und rohes `inputSchema` (JSON-String) genügen, um daraus SK-Funktionen zu bauen.
+- **Gotchas:**
+  - `Name` ist gleichzeitig Anzeigename **und** geplanter SK-Pluginname-Präfix (2.6) – bei Sonderzeichen im Namen muss 2.6 normalisieren.
+  - Die MCP-Werkzeugnamen sind innerhalb eines Servers eindeutig, **über** Server hinweg aber nicht → Kollisionen erst durch das Präfix im Plugin-Namen gelöst.
 
 ### [2026-11-07] 2.2 – `SystemInfoPlugin` (Betriebssystem, CPU, Arbeitsspeicher)
 - **Status:** ✅
