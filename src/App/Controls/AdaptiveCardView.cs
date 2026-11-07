@@ -142,9 +142,16 @@ public sealed class AdaptiveCardView : ContentControl
             TextTrimming = textBlock.Wrap ? TextTrimming.None : TextTrimming.CharacterEllipsis,
             FontSize = MapFontSize(textBlock.Size),
             FontWeight = MapFontWeight(textBlock.Weight),
-            Foreground = MapTextColor(textBlock.Color),
             HorizontalAlignment = MapAlignment(textBlock.HorizontalAlignment),
         };
+
+        // Never assign a null brush: that clears the inherited foreground and the text is
+        // measured but not painted. Only override when the card actually asks for a colour.
+        var foreground = MapTextColor(textBlock.Color);
+        if (foreground is not null)
+        {
+            control.Foreground = foreground;
+        }
 
         if (textBlock.IsSubtle)
         {

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 8.5c-fix | Kartentexte waren unsichtbar: `Foreground = null` im `TextBlock`-Initializer hebelte die Vererbung aus (Text wurde vermessen, aber nicht gezeichnet) – Farb-Override jetzt nur noch bedingt | ✅ |
 | 2026-11-07 | 8.5c | Adaptive Cards nativ gerendert: `Iciclecreek`-Renderer (Avalonia 11) entfernt, eigener `Controls.AdaptiveCardView` für Avalonia 12, dazu eine Drei-Punkte-Tipp-Animation während der LLM-Antwort | ✅ |
 | 2026-11-07 | 8.5b | Eingebaute Agenten-Vorlagen: `BuiltInAgentCatalog` in Core (Schlüssel statt Texte), Auswahl im Agent-Editor legt eine editierbare Kopie an, Vorlagen „Lokaler Assistent“, „Karten-Assistent“ und neu „Markdown-Assistent“ | ✅ |
 | 2026-11-07 | 8.5 | Adaptive Cards: `AdaptiveCardParser` erkennt `AdaptiveCard`-JSON in Assistenten-Antworten (Fence oder nacktes Objekt), `AdaptiveCardView` rendert sie im Chat, Beispiel-Agent `Karten-Assistent` liefert strukturierte Antworten | ✅ |
@@ -117,6 +118,25 @@
 - OpenRouter sendet Preise als **String** (`"0.000003"`), deshalb `decimal.TryParse` mit `CultureInfo.InvariantCulture`; einige kompatible Server senden Zahlen – beides wird akzeptiert.
 - Kein `InternalsVisibleTo` in Core: der Parser ist `private` und wird ausschließlich über HTTP-Stubs getestet.
 - Der Katalog nutzt denselben Platzhalter-Key wie die Probe; ein fehlender echter Key äußert sich daher als `Unauthorized` (401) und nicht als Client-Fehler.
+
+### [2026-11-07] 8.5c-fix – Unsichtbare Kartentexte
+
+**Status:** ✅
+
+**Dateien:**
+- `src/App/Controls/AdaptiveCardView.cs` (`BuildTextBlock` setzt `Foreground` nur noch, wenn `MapTextColor` einen Brush liefert)
+- `.github/skills/avalonia-agent-workspace/SKILL.md` (Gotcha dokumentiert)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Fehler, 0 Warnungen
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release` → 490/490 grün
+
+**Ursache:**
+- `Foreground = MapTextColor(textBlock.Color)` im Objekt-Initializer schreibt bei `AdaptiveTextColor.Default` (= Normalfall) einen **lokalen** Wert `null`. Ein lokaler `null`-Wert verhindert die Vererbung von `TextElement.Foreground`, der Text wird dadurch zwar korrekt vermessen (Rahmen, Spalten und Buttons hatten die richtige Größe), aber nicht gezeichnet.
+- Gegenprobe: `Controls.MarkdownView` erzeugt `TextBlock`s **ohne** gesetzten `Foreground` und rendert im selben Fenster korrekt – die Vererbung ist also intakt, nur der Karten-Renderer hat sie ausgehebelt.
+
+**Gotcha:**
+- Nie einen `null`-Brush an `Foreground`/`Background` zuweisen, wenn „Standard verwenden“ gemeint ist – Overrides immer an `if (brush is not null)` knüpfen.
 
 ### [2026-11-07] 8.5c – Adaptive Cards nativ rendern + Tipp-Animation
 
