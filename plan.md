@@ -1,6 +1,6 @@
 # Master-Implementierungsplan: Avalonia AI-Agent Workspace
 
-**Target:** C# .NET 8/9, Avalonia UI, Semantic Kernel, LM Studio (local LLM)
+**Target:** C# .NET 8/9, Avalonia UI, Semantic Kernel, mehrere Modell-Provider (LM Studio, OpenRouter, Ollama, OpenAI-kompatibel) → siehe *Phase MP*
 **Geplantes Upgrade:** .NET 10 LTS → siehe *Zurückgestellt: .NET 10 Migration* (Phase 9)
 **UI-Framework:** **PleasantUI** 5.2.2 (Avalonia 12, Theme + Controls) – verbindlich für alle Views
 **UI-Sprachen:** Deutsch + Englisch (erweiterbar) · **Versionierung:** GitVersion · **Distribution:** Velopack
@@ -73,6 +73,26 @@ AvaloniaAgentWorkspace/
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
 | 2.7 | MCP Auto-Discovery UI (config path/URL input) | ☐ | P1 | 2.6 | User can add MCP servers, tools auto-discovered |
+
+---
+
+## ✅ Phase MP: Modell-Provider (LM Studio, OpenRouter, weitere)
+
+> **Ausgangslage:** `AppSettings` kennt nur ein flaches Tripel (`LlmEndpoint`/`LlmModel`/`LlmApiKey`) mit LM-Studio-Defaults; `SemanticKernelService` baut den Kernel fest über den OpenAI-kompatiblen Connector und setzt den Platzhalter-Key `lm-studio`.
+> **Entscheidung:** Provider werden als **Profile** modelliert (Anzeigename, Kind, Endpoint, Modell, Key-Referenz, optionale HTTP-Header). Da LM Studio, Ollama und OpenRouter OpenAI-kompatibel sind, bleibt **ein** Connector ausreichend – kein zusätzliches Paket. **Azure OpenAI ist bewusst nicht Teil dieser Phase** (eigener Connector + Deployment-/`ApiVersion`-Semantik → separater Task bei Bedarf).
+> **OpenRouter-Besonderheit:** benötigt echten API-Key; `HTTP-Referer`/`X-Title`-Header sind für die Attribution empfohlen.
+
+| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
+|---|------|--------|----------|--------------|---------------------|
+| MP.1 | Provider-Abstraktion in Core (`ModelProviderKind`, `ModelProviderProfile`, `IModelProviderCatalog`) | ☐ | P0 | - | Provider wird ausschließlich aus Profil-Daten abgeleitet · keine hartcodierten LM-Studio-Werte mehr im Service · Unit-Tests grün |
+| MP.2 | Settings auf Provider-Profile umstellen + Migration alter `appsettings.user.json` | ☐ | P0 | MP.1 | Bestehende Datei lädt verlustfrei als LM-Studio-Profil · Roundtrip-Test grün · unbekanntes/fehlendes Kind fällt auf LM Studio zurück |
+| MP.3 | `SemanticKernelService` provider-agnostisch aufbauen (Endpoint, Key, Modell, Provider-Header) | ☐ | P0 | MP.1, MP.2 | Kernel entsteht aus dem aktiven Profil · OpenRouter-Header nachweislich gesetzt · Profilwechsel wirkt ohne App-Neustart |
+| MP.4 | API-Keys verschlüsselt ablegen (DPAPI/`ProtectedData`) statt im Klartext | ☐ | P0 | MP.2 | Kein Klartext-Key in `appsettings.user.json` · Roundtrip-/Fallback-Test grün · Nicht-Windows-Verhalten dokumentiert |
+| MP.5 | Modell-Katalog: verfügbare Modelle des aktiven Providers abrufen | ☐ | P1 | MP.3 | `GET {endpoint}/models` liefert Liste für LM Studio, Ollama und OpenRouter · leere Antwort/Fehler blockiert die App nicht |
+| MP.6 | Settings-UI für Provider (Auswahl, Endpoint, Modell, API-Key, Verbindungstest) | ☐ | P0 | MP.3, MP.4, UI.2 | Alle Labels/Meldungen als Keys in `de.json` **und** `en.json` · kein Literal in `.axaml` · Auswahl und Key persistiert · Verbindungstest zeigt Ergebnis inline |
+| MP.7 | Differenzierte Verbindungsdiagnose (`ConnectionTestResult` + lokalisierte Fehlermeldungen) | ☐ | P1 | MP.3, MP.6 | 401/403/404/Timeout/Nicht-erreichbar unterscheidbar · Meldungen lokalisiert · Tests grün |
+| MP.8 | Provider pro Agent (Agent-Config referenziert Profil, optionaler Fallback) | ☐ | P2 | MP.3, 4.2 | Agent nutzt sein Profil statt des globalen · Fallback greift bei Provider-Fehler · Tests grün |
+| MP.9 | Lokale Provider automatisch erkennen (LM Studio `:1234`, Ollama `:11434`) | ☐ | P2 | MP.5 | Erreichbare lokale Endpunkte werden im UI vorgeschlagen · App blockiert nicht, wenn keiner läuft |
 
 ---
 
@@ -255,7 +275,7 @@ Before implementing advanced features, please confirm:
 
 ### Core Scope
 1. **Target Framework:** .NET 8 LTS or .NET 9 (current)? → **entschieden:** `net9.0` bleibt vorerst, Migration auf **.NET 10 LTS** ist als Phase 9 eingeplant.
-2. **LM Studio Only?** Or also support Ollama, OpenAI, Azure OpenAI?
+2. **LM Studio Only?** → **entschieden:** nein, mehrere Provider als Profile (LM Studio, OpenRouter, Ollama, generisch OpenAI-kompatibel); Azure OpenAI bleibt vorerst außen vor (Phase MP).
 3. **Plugin Isolation:** Is `AssemblyLoadContext` (collectible) sufficient, or need process isolation?
 
 ### Advanced Features Priority
