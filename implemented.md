@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 2.1 | Built-in SK-Plugins: Time, FileIO, Http | ✅ |
 | 2026-11-07 | 1.12 | App-Icon + finale Startgröße | ✅ |
 | 2026-11-07 | 1.9 | `LocalizeExtension` + Live-Sprachwechsel | ✅ |
 | 2026-11-07 | 1.11 | `LocalizationTests` (Vollständigkeit & Fallback) | ✅ |
@@ -27,6 +28,29 @@
 ---
 
 ## Details
+
+### [2026-11-07] 2.1 – Built-in Semantic-Kernel-Plugins: Time, FileIO, Http
+- **Status:** ✅
+- **Dateien:**
+  - `src/Core/Plugins/BuiltIn/TimePlugin.cs` (neu – `get_current_time`, `get_current_date`, `get_current_weekday`)
+  - `src/Core/Plugins/BuiltIn/FileIOPlugin.cs` (neu – `read_text`, `write_text`, `list_files`, `path_exists`, `delete_file`, sandboxed)
+  - `src/Core/Plugins/BuiltIn/HttpPlugin.cs` (neu – `http_get`, nur GET/http/https, Ergebnis gekürzt)
+  - `src/Core/Plugins/BuiltIn/BuiltInPlugins.cs` (neu – Factory + Namenskonstanten + Workspace-Auflösung)
+  - `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (registriert die Plugins beim Erzeugen von `ISemanticKernelService`)
+  - `tests/AvaloniaAgentWorkspace.Tests/BuiltInPluginTests.cs` (neu – 19 Tests)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen, 0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (30/30 grün) · ein Test ruft `get_current_time` über `Kernel.InvokeAsync` auf (also echte SK-Funktionsbindung, ohne LLM)
+- **Entscheidungen:**
+  - **Eigene Implementierung statt NuGet `Microsoft.SemanticKernel.Plugins.Core`:** Das Paket ist experimentell/archiviert, und sein `FileIOPlugin` hat **keine** Sandbox-Wurzel – das Modell könnte beliebig im Dateisystem lesen/schreiben. Eigene Plugins kosten keine zusätzliche Abhängigkeit und erlauben eine harte Grenze.
+  - **Sandbox:** `FileIOPlugin` ist auf `{Datenverzeichnis}/workspace` (Default `%APPDATA%\AvaloniaAgentWorkspace\workspace`) begrenzt. `..`-Ausbrüche und absolute Pfade außerhalb → `UnauthorizedAccessException`. Verzeichnisse werden nie gelöscht (`delete_file` lehnt sie ab).
+  - **Zeitzonen:** IANA- (`Europe/Berlin`) und Windows-IDs (`W. Europe Standard Time`) werden über `TryConvertIanaIdToWindowsId` / `TryConvertWindowsIdToIanaId` gegenseitig aufgelöst. Unbekannte Zone oder Kultur → `ArgumentException`, **kein** stiller Fallback auf Lokalzeit.
+  - **HTTP:** nur GET, nur `http`/`https`, 30 s Timeout, Antwort auf `MaxCharacters = 200_000` gekürzt (Kontextschutz). `HttpClient` ist injizierbar (Testbarkeit), sonst eigener Client mit `IDisposable`.
+  - **Registrierung im DI-Factory-Lambda:** Die Plugins entstehen zusammen mit dem `SemanticKernelService`, damit `RegisteredPlugins` ab Start gefüllt ist – der Kernel selbst (und damit das LLM) bleibt weiterhin lazy.
+  - **Keine neuen NuGet-Pakete.**
+- **Gotchas:**
+  - `TimeZoneInfo.FindSystemTimeZoneById` kennt auf Linux/macOS keine Windows-IDs und umgekehrt → `.NET 8+` nutzt `TimeZoneInfo.TryFindSystemTimeZoneById` plus ID-Konvertierung statt Exception-Pfad.
+  - `Path.Combine(root, @"C:\Windows\x")` liefert **den absoluten Pfad** statt zu werfen → die Sandbox-Prüfung muss auf dem `Path.GetFullPath`-Ergebnis laufen, mit `OrdinalIgnoreCase` auf Windows und `Ordinal` sonst.
+  - `list_files` ist bewusst **nicht** rekursiv (Kontextschutz) – für Unterordner muss der Pfad explizit übergeben werden.
+  - SK-Plugin-Tests brauchen kein laufendes LLM: `Kernel.CreateBuilder().Build()` + `kernel.Plugins.AddFromObject(...)` + `InvokeAsync` funktionieren offline.
 
 ### [2026-11-07] 1.12 – App-Icon + finale Startgröße
 - **Status:** ✅

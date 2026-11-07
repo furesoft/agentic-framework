@@ -1,6 +1,7 @@
 using System;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Localization;
+using AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
 using AvaloniaAgentWorkspace.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -41,9 +42,20 @@ public static class CoreServiceCollectionExtensions
             return service;
         });
 
-        services.AddSingleton<ISemanticKernelService>(sp => new SemanticKernelService(
-            sp.GetRequiredService<IAppSettingsService>(),
-            sp.GetService<ILogger<SemanticKernelService>>()));
+        services.AddSingleton<ISemanticKernelService>(sp =>
+        {
+            var settingsService = sp.GetRequiredService<IAppSettingsService>();
+            var kernelService = new SemanticKernelService(
+                settingsService,
+                sp.GetService<ILogger<SemanticKernelService>>());
+
+            foreach (var (name, plugin) in BuiltInPlugins.Create(settingsService))
+            {
+                kernelService.RegisterPlugin(plugin, name);
+            }
+
+            return kernelService;
+        });
 
         return services;
     }

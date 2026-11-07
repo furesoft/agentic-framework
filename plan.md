@@ -71,7 +71,6 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 2.1 | Integrate SK Core Plugins: FileIO, Time, Http | ☐ | P0 | - | Functions callable from SK |
 | 2.2 | Implement `SystemInfoPlugin` (RAM, CPU, OS) | ☐ | P0 | - | Returns system info via `[KernelFunction]` |
 | 2.3 | Implement `UtcpBridgePlugin` (JSON-RPC bridge) | ☐ | P1 | - | Handles JSON-RPC requests |
 | 2.4 | Implement `WebScraperPlugin` | ☐ | P1 | - | Extracts web content |
