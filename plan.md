@@ -111,7 +111,7 @@ AvaloniaAgentWorkspace/
 |---|------|--------|----------|--------------|---------------------|
 | 5.4 | Tool Execution Logs (expandable accordions per call) | ☐ | P0 | - | Shows function, params, result |
 | 5.6 | Tool Execution Inspector (DevTools panel) | ☐ | P1 | 5.4 | Shows raw JSON payloads |
-| 5.7 | Tray-Ausbau: Global Hotkey (Alt+Space) + Minimieren in den Tray | ☐ | P2 | - | Overlay per Hotkey erreichbar, Fenster-✕ legt die App in den Tray |
+| 5.7 | Global Hotkey (Alt+Space) für das Chat-Overlay | ☐ | P2 | - | Overlay per Hotkey ein- und ausblendbar |
 | 5.10 | Adaptive Cards: tolerante Erkennung statt JSON-Codeblock | ☐ | P0 | 5.8 | Karte mit `"type": "card"`/`"type": "adaptivecard"` (case-insensitive), falschem oder fehlendem `$schema` und/oder fehlender `version` wird gerendert und der Block aus dem Markdown entfernt · `type` wird vor dem Deserialisieren auf `AdaptiveCard` normalisiert, unbekannte Top-Level-Felder (z. B. `title`) werden ignoriert, fehlende `version` erhält einen Default · Karte wird auch ohne Fence im Fließtext erkannt · mehrere Karten plus Text bleiben in Dokumentreihenfolge · ungültiges JSON bleibt als Codeblock sichtbar (kein stiller Verlust) · der echte Modellfall ist als Regressionstest in `AdaptiveCardParserTests` verankert |
 
 ---

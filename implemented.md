@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | Tray-Autonomie | Chat-Overlay und Tray-Icon überleben das Schließen des Hauptfensters: `ShutdownMode.OnExplicitShutdown`, Fenster-✕ legt die App in den Tray | ✅ |
 | 2026-11-07 | 4.6 | Prompt-Optimierer als eingebaute Agent-Vorlage: Meta-Agent überarbeitet Prompts nach Best Practices (Rolle, Aufgabe, Format, Grenzen, Beispiele) mit Leitplanken gegen erfundene Anforderungen, `Temperature` 0.3 | ✅ |
 | 2026-11-07 | 5.9 | Reasoning-Anzeige live und ausklappbar: SSE-Mitschnitt von `reasoning_content` am HTTP-Handler, getrennte Stream-Fragmente, Denk-Block mit Dauer in der Überschrift, eigenes Session-Feld | ✅ |
 | 2026-11-07 | Tray-Agenten-2 | Tray-Agent öffnet eine **neue** Session und klappt die Session-Liste ein; Liste startet generell eingeklappt | ✅ |
@@ -93,6 +94,20 @@
 ---
 
 ## Details
+
+### [2026-11-07] Tray-Autonomie – Overlay lebt unabhängig vom Hauptfenster
+
+**Status:** ✅ (Build grün ohne neue Warnungen, 538 Tests grün)
+
+- **Dateien:** `src/App/App.axaml.cs`, `plan.md` (Task 5.7 auf den Hotkey reduziert)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (538/538)
+- **Entscheidungen:**
+  - `desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown` → der Prozess endet nur noch über Tray → „Beenden“ oder einen System-Shutdown, nicht mehr, wenn das letzte Fenster geschlossen wird.
+  - `MainWindow.Closing` wird abgefangen und in „verstecken“ umgedeutet (`e.Cancel = true` + `Hide()`), solange kein echter Beenden-Wunsch vorliegt. Ein zerstörtes Avalonia-Fenster lässt sich nicht wieder anzeigen; nur so bleibt „Hauptfenster anzeigen“ aus dem Tray dauerhaft funktionsfähig.
+  - Neues Feld `_isExiting` als Unterscheidung zwischen Nutzer-Schließen und echtem Beenden; gesetzt in `OnShutdownRequested`, das weiterhin `OnShutdown()` (Tray-Icon und Container freigeben) aufruft.
+- **Gotchas:**
+  - `ShutdownMode` gehört zu `Avalonia.Controls` – kein zusätzliches `using` nötig, da `App.axaml.cs` den Namespace bereits importiert.
+  - Das Chat-Overlay bleibt bewusst auf derselben `ChatViewModel`-Instanz (ein gemeinsames Gespräch) – „unabhängig“ betrifft hier ausschließlich die Fenster-/Prozess-Lebensdauer, nicht den Chat-Zustand.
 
 ### [2026-11-07] 4.6 – Prompt-Optimierer als eingebaute Agent-Vorlage
 

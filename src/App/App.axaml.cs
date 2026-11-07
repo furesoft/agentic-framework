@@ -35,6 +35,10 @@ public partial class App : Application
     // The agent submenu mirrors the agent store; it is rebuilt whenever the store reports a change.
     private IAgentConfigStore? _agentStore;
 
+    // Set when the user really ends the application (tray menu or system shutdown), so the close
+    // handler of the main window can tell that request apart from a plain window close.
+    private bool _isExiting;
+
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
@@ -60,8 +64,15 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = _services.GetRequiredService<MainWindow>();
-            desktop.ShutdownRequested += (_, _) => OnShutdown();
+            var mainWindow = _services.GetRequiredService<MainWindow>();
+            desktop.MainWindow = mainWindow;
+
+            // The tray icon and the chat overlay outlive the shell window, so the process ends
+            // only when the user asks for it (tray entry or system shutdown).
+            desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            desktop.ShutdownRequested += OnShutdownRequested;
+
+            mainWindow.Closing += OnMainWindowClosing;
 
             CreateTrayIcon(desktop, localization);
         }
@@ -310,6 +321,34 @@ public partial class App : Application
             _overlayWindow.Closed -= OnOverlayClosed;
             _overlayWindow = null;
         }
+    }
+
+    /// <summary>
+    /// Closing the shell window parks the application in the notification area instead of ending
+    /// the process, so the tray icon and an open chat overlay stay usable. Only an explicit exit
+    /// request lets the window close for real.
+    /// </summary>
+    private void OnMainWindowClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (_isExiting)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+
+        if (sender is Window window)
+        {
+            window.Hide();
+        }
+    }
+
+    private void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
+    {
+        // Signals the closing handler that the window may go away for good, then releases the
+        // tray icon and the container.
+        _isExiting = true;
+        OnShutdown();
     }
 
     private static void ShowMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
