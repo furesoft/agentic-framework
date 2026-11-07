@@ -11,9 +11,49 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
-| – | – | _Noch keine Tasks abgeschlossen_ | – |
+| 2026-11-07 | 1.8 | Lokalisierungs-Grundgerüst (JSON-Resources, Culture-Erkennung) | ✅ |
+| 2026-11-07 | 1.5 | Core-Modelle | ✅ |
+| 2026-11-07 | 1.4 | `ISemanticKernelService` + LM-Studio-Anbindung | 🧪 |
+| 2026-11-07 | 1.2 | NuGet-Pakete (SK, DI, Logging) | ✅ |
+| 2026-11-07 | 1.1 | Solution + Projekte | ✅ |
 
 ---
+
+## Details
+
+### [2026-11-07] 1.1 – Solution + Projekte
+- **Status:** ✅
+- **Dateien:** `AvaloniaAgentWorkspace.slnx`, `src/Core/AvaloniaAgentWorkspace.Core.csproj`, `src/App/**`, `tests/AvaloniaAgentWorkspace.Tests/**`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen, 0 Fehler)
+- **Entscheidungen:** Lösung als **`.slnx`** (SDK 10 erzeugt standardmäßig das neue XML-Format) · Avalonia 12.1.5 statt 11.x (aktuell installierbar) · `net9.0` als Target · MVVM-Template mit CommunityToolkit
+- **Gotchas:** Build-Kommandos müssen `AvaloniaAgentWorkspace.slnx` verwenden – `AvaloniaAgentWorkspace.sln` existiert nicht · Templates waren nicht installiert (`dotnet new install Avalonia.Templates`), Template-Default ist `net10.0`, daher `-f net9.0` explizit nötig
+
+### [2026-11-07] 1.2 – NuGet-Pakete
+- **Status:** ✅
+- **Dateien:** `src/Core/…Core.csproj`, `src/App/…App.csproj`
+- **Verifikation:** Restore + Build ✅
+- **Neue Pakete:** `Microsoft.SemanticKernel` 1.82.0 · `Microsoft.SemanticKernel.Connectors.OpenAI` 1.82.0 (LM Studio ist OpenAI-kompatibel) · `Microsoft.Extensions.DependencyInjection(.Abstractions)` 10.0.14 · `Microsoft.Extensions.Logging.Abstractions` 10.0.14 · `Microsoft.Extensions.Logging.Debug` 10.0.14
+- **Entscheidungen:** Paketversionen 10.0.14 stammen aus der installierten Shared-Framework-Linie; bewusst kein `Microsoft.Extensions.Hosting` (schlanker Start)
+
+### [2026-11-07] 1.4 – Semantic-Kernel-Service
+- **Status:** 🧪 (Build grün, Live-Verbindung zu LM Studio noch nicht verifiziert)
+- **Dateien:** `src/Core/Interfaces/ISemanticKernelService.cs`, `src/Core/Services/SemanticKernelService.cs`, `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`
+- **Verifikation:** `dotnet build` ✅ · manuell: offen (LM Studio muss laufen)
+- **Entscheidungen:** `Kernel` wird **lazy** gebaut und über `ResetKernel()` verworfen, damit Einstellungsänderungen ohne Neustart greifen · `FunctionChoiceBehavior.Auto(autoInvoke: true)` für Tool-Calling · Endpoint/Modell/Key kommen aus `AppSettings`
+- **Gotchas:** `Lock` (System.Threading.Lock, .NET 9) statt `object` für Kernel-Aufbau · Streaming nutzt `IAsyncEnumerable<string>` mit `[EnumeratorCancellation]`
+
+### [2026-11-07] 1.5 – Core-Modelle
+- **Status:** ✅
+- **Dateien:** `src/Core/Models/AgentConfig.cs`, `PluginMetadata.cs`, `ChatMessageModel.cs`, `PromptTemplate.cs`
+- **Verifikation:** `dotnet build` ✅
+- **Entscheidungen:** Alle Modelle `sealed`, mutable Properties (JSON-Roundtrip, Bindings) · `ChatRole`/`PluginSource` als Enums statt Strings · `ToolCallRecord` als `record` (immutable Wertobjekt)
+
+### [2026-11-07] 1.8 – Lokalisierungs-Grundgerüst
+- **Status:** ✅
+- **Dateien:** `src/Core/Interfaces/ILocalizationService.cs`, `src/Core/Localization/{LocalizationService,LocalizationOptions,LocalizationLocator}.cs`, `src/Core/Localization/Lang/{de,en}.json`, `src/Core/Settings/AppSettings.cs`, `src/Core/Services/AppSettingsService.cs`
+- **Verifikation:** `dotnet build` ✅; Sprachtests folgen mit 1.11
+- **Entscheidungen:** **JSON** statt `.resx` (diff-freundlich, kein Designer, Override-Verzeichnis für Nutzer-Übersetzungen) · Ressourcen als `EmbeddedResource` mit Prefix `AvaloniaAgentWorkspace.Core.Localization.Lang.` · Key-Schema `Area.SubArea.Key` · Fallback-Kette gespeicherte Sprache → System → `en` · `SetCulture` feuert `PropertyChanged("Item[]")`, damit Avalonia-Indexer-Bindings neu auswerten
+- **Gotchas:** Statische Anonyme Funktionen dürfen keine lokalen Variablen capturen (CS8820) – bei `FirstOrDefault(...)` auf `static` achten · `LocalizationLocator` ist die Brücke für die spätere `LocalizeExtension` (kein DI im MarkupExtension-Konstruktor)
 
 <!--
 TEMPLATE – pro abgeschlossenem Task ein Block:

@@ -68,17 +68,12 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 1.1 | Create solution + projects: `src/Core` (Library), `src/App` (Avalonia), `tests/AvaloniaAgentWorkspace.Tests` | ☐ | P0 | - | `dotnet build` succeeds |
-| 1.2 | Add NuGet packages: Avalonia, CommunityToolkit.Mvvm, Microsoft.SemanticKernel, Microsoft.Extensions.DependencyInjection | ☐ | P0 | 1.1 | Packages restore successfully |
-| 1.3 | Configure DI Container in `App.axaml.cs` | ☐ | P0 | 1.2 | Services resolvable |
-| 1.4 | Implement `ISemanticKernelService` + `SemanticKernelService` (LM Studio: http://localhost:1234/v1) | ☐ | P0 | 1.3 | Connects to LM Studio, streams responses |
-| 1.5 | Define Core Models: `AgentConfig`, `PluginMetadata`, `ChatMessageModel`, `PromptTemplate` | ☐ | P0 | 1.1 | Models compile, JSON serializable |
-| 1.6 | Create `MainWindow.axaml` with SplitView navigation shell | ☐ | P0 | 1.2 | Shell renders, navigation placeholders exist |
+| 1.3 | Configure DI Container in `App.axaml.cs` | ☐ | P0 | - | Services resolvable |
+| 1.6 | Create `MainWindow.axaml` with SplitView navigation shell | ☐ | P0 | - | Shell renders, navigation placeholders exist |
 | 1.7 | Implement base ViewModels: `MainViewModel`, `ViewModelBase` | ☐ | P0 | 1.3 | Navigation works between placeholder views |
-| 1.8 | Localization-Grundgerüst: `ILocalizationService` + JSON-Resources `Lang/de.json`/`en.json`, Culture-Erkennung (System → Fallback `en`) | ☐ | P0 | 1.2 | Sprache lädt korrekt beim Start |
-| 1.9 | `LocalizeExtension` (MarkupExtension) für AXAML + Sprachwechsel zur Laufzeit ohne Neustart | ☐ | P0 | 1.8 | `{loc:Localize Nav.Chat}` rendert; Culture-Switch aktualisiert UI live |
-| 1.10 | Basis-Resource-Keys für Shell/Navigation + Settings-Persistenz (`appsettings.user.json`) | ☐ | P0 | 1.8 | Keine hardcodierten Strings in der Shell |
-| 1.11 | `LocalizationCompletenessTests`: alle Keys existieren in allen Sprachen, keine Waisen | ☐ | P1 | 1.8 | Test schlägt bei fehlendem/überzähligem Key fehl |
+| 1.9 | `LocalizeExtension` (MarkupExtension) für AXAML + Sprachwechsel zur Laufzeit ohne Neustart | ☐ | P0 | - | `{loc:Localize Nav.Chat}` rendert; Culture-Switch aktualisiert UI live |
+| 1.10 | Shell/Navigation an Resource-Keys binden + Settings-Persistenz (`appsettings.user.json`) im UI verankern | ☐ | P0 | 1.9 | Keine hardcodierten Strings in der Shell |
+| 1.11 | `LocalizationCompletenessTests`: alle Keys existieren in allen Sprachen, keine Waisen | ☐ | P1 | - | Test schlägt bei fehlendem/überzähligem Key fehl |
 
 ---
 
