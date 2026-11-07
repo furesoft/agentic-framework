@@ -86,7 +86,6 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| UI.4 | PleasantUI-Controls für künftige Views dokumentieren | ☐ | P2 | UI.2 | Kurzreferenz in `.github/skills/avalonia-agent-workspace/SKILL.md` (welches Control wofür, welche Fallstricke) |
 | UI.5 | Neue UI-Strings vollständig lokalisieren | ☐ | P0 | UI.2 | Alle Keys in `de.json` **und** `en.json` · `LocalizationTests` grün |
 
 ---

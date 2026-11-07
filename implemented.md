@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | UI.4 | PleasantUI-Control-Referenz für künftige Views dokumentiert | ✅ |
 | 2026-11-07 | UI.3 | Theme-Umschaltung (Hell/Dunkel/Akzent) an Settings gebunden | ✅ |
 | 2026-11-07 | UI.2 | Shell auf `PleasantWindow` + `NavigationView` umgebaut | ✅ |
 | 2026-11-07 | UI.1 | PleasantUI-Theme, `MaterialIcons` und `ToolKit` aktiviert | ✅ |
@@ -34,6 +35,23 @@
 ---
 
 ## Details
+
+### [2026-11-07] UI.4 – PleasantUI-Control-Referenz für künftige Views dokumentiert
+- **Status:** ✅
+- **Dateien:**
+  - `.github/skills/avalonia-agent-workspace/SKILL.md` (neuer Abschnitt `## PleasantUI-Controls – Kurzreferenz` mit 6 Kategorietabellen + Merkregeln; ein neuer Gotcha-Eintrag für `ContentDialog`/`PleasantSnackbar`)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen, 0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (51/51 grün) – reine Doku-Änderung, Build/Test nur zur Absicherung
+- **Entscheidungen:**
+  - **Katalog nach Einsatzgebiet gruppiert** (Fenster/Shell · Navigation · Dialoge · Eingabe · Datenanzeige · Docking/Wizard) statt alphabetisch: beim View-Bau ist die Frage „was gibt es für Liste-mit-Suche?“ und nicht „was macht `P`…“. Genau das spart Tokens.
+  - **Fakten aus dem Paket, nicht aus dem Gedächtnis:** Property-Namen wurden aus `PleasantUI.xml` (XML-Doku) und per Reflection über `PleasantUI.dll` 5.2.2 verifiziert. Ein aus dem Kopf geschriebener Katalog hätte erfundene Properties enthalten.
+  - **Gotchas nicht dupliziert:** Der Abschnitt verweist auf die bestehende `## Gotchas`-Liste, statt Navigations-/Theming-Fallen ein zweites Mal zu führen – eine Wahrheit, ein Ort.
+  - **Merkregeln als Abschluss:** „Vor jedem Eigenbau hier nachsehen“ ist der eigentliche Nutzen des Katalogs – verhindert, dass Standard-Controls nachgebaut werden.
+- **Gotchas:**
+  - **`ContentDialog` hat kein `Title` und keine Button-Properties:** Überschrift gehört in `Content`, Buttons in `BottomPanelContent`; Ergebnis über `ShowAsync<T>()` + `CloseAsync(object)`.
+  - **`PleasantSnackbar.Show(...)` ist `static`:** Alle vier Overloads (`options`, `TopLevel`, `Window`, `IPleasantWindow`) sind statisch – das Control wird nie selbst instanziiert. Die Queue hängt am `TopLevel` (`WindowHelper.GetSnackbarQueueManager`).
+  - **`NotificationType` liegt außerhalb von PleasantUI:** Es ist `Avalonia.Controls.Notifications.NotificationType` (`Information`/`Success`/`Warning`/`Error`) – der `using` muss auf Avalonia zeigen.
+  - **`PleasantDatePicker` ist template-gebunden:** Braucht `PART_ClickArea` und `PART_FlyoutButton` im eigenen Template, sonst keine Interaktion.
+  - **`PleasantSplashScreen` nicht instanziieren:** Wird aus `PleasantWindow.SplashScreen` befüllt.
 
 ### [2026-11-07] UI.3 – Theme-Umschaltung (Hell/Dunkel/Akzent) an Settings gebunden
 - **Status:** ✅

@@ -46,6 +46,91 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - `IMCPServerAdapter`/`LocalMcpAdapter` übersetzen MCP-Tools in SK-Funktionen (`CreateKernelPlugin`); Transport/Protokoll kommt aus dem `ModelContextProtocol`-SDK 2.4.0
 - `Models/McpServerConfiguration` beschreibt Stdio- (Command/Arguments) und SSE-Server (Url/Headers) in einem JSON-serialisierbaren Objekt
 
+## PleasantUI-Controls – Kurzreferenz
+
+> Quelle: `PleasantUI.xml` (XML-Doku) + Reflection über `PleasantUI.dll` **5.2.2**. Property-Namen sind verifiziert – bei einem Bump gegenprüfen.
+> Namespace für XAML: `xmlns:pui="using:PleasantUI.Controls"` (+ Unter-Namespaces `PleasantUI.Controls.Flyout`, `.Docking`, `.Chrome`).
+
+### Fenster, Shell & Layout
+
+| Control | Wofür | Wichtige Properties |
+|---------|-------|---------------------|
+| `PleasantWindow` | Fenster-Root mit Titelleiste/Caption-Buttons | `TitleContent`, `LeftTitleBarContent`, `Subtitle`, `DisplayIcon`, `CaptionButtons`, `EnableBlur`, `EnableCustomTitleBar`, `ExtendsContentIntoTitleBar`, `TitleBarHeight`, `SplashScreen`, `IsCloseButtonVisible`/`IsMinimizeButtonVisible`/`IsRestoreButtonVisible`/`IsFullScreenButtonVisible` |
+| `PleasantWindowBase` | Basis von `PleasantWindow` | `ModalWindows`, `SnackbarQueueManager` – **hier** holt man Dialog-/Toast-Ziele ab |
+| `PleasantView` | Shell-Inhalt **innerhalb** des Fensters | `ModalWindows`, `SnackbarQueueManager` (dasselbe Paar, aber ohne Fenster) |
+| `PleasantMiniWindow` | Kleines Hilfsfenster (Tool/Palette) | `EnableBlur`, `ShowPinButton`, `ShowHiddenButton` |
+| `PleasantBorder` | Karten-/Flächen-Container | `BackgroundLevel` (Abstufung der Flächenfarbe), `StyleKeyOverride` |
+| `PleasantPopupElement` | Basis von `ContentDialog`/`PleasantSnackbar` | nur `Content` – keine eigenen Properties |
+| `ModalWindowHost` | Host für modale Overlays | wird von der Shell gesetzt, nicht selbst instanziieren |
+
+### Navigation
+
+| Control | Wofür | Wichtige Properties |
+|---------|-------|---------------------|
+| `NavigationView` | Hauptnavigation (`: TreeView`) | `TopItems`, `BottomItems`, `SelectedContent`, `ShowBackButton`, `BackButtonCommand`, `IsOpen`, `AlwaysOpen`, `CompactPaneLength`, `OpenPaneLength`, `Position`, `DynamicDisplayMode`, `BindWindowSettings`, `ItemsAsStrings`, `TransitionAnimation` |
+| `NavigationViewItem` | Ein Navigationspunkt | `Title` (**nicht** `Header`), `Icon` (Geometry), `Content`, `IsOpen` (**nicht** `IsExpanded`), `IsSubMenuOpen`, `ClickMode`, `SelectOnClose` |
+| `NavigationViewSubMenuControl` | Untermenü-Container | – |
+| `BreadcrumbBar` / `BreadcrumbBarItem` | Pfad-/Hierarchie-Navigation | `IsLastItemClickEnabled`; Item: `BreadcrumbBarItemClickedEventArgs` |
+| `PleasantTabView` / `PleasantTabItem` | Tab-Leiste (ersetzt `TabControl`) | TabView: `AdderButtonIsVisible`, `MarginType`, `ItemsMargin`, `MaxWidthOfItemsPresenter`, `SecondaryBackground`; Item: `IsClosable`, `IsEditedIndicator`, `IsClosing` |
+
+### Dialoge, Popups & Benachrichtigungen
+
+| Control | Wofür | API / Wichtige Properties |
+|---------|-------|---------------------------|
+| `ContentDialog` | Modaler Dialog | `Content` + `BottomPanelContent` (Button-Leiste). **Kein `Title`** → Überschrift in `Content` legen. `ShowAsync()` / `ShowAsync<T>()` (Rückgabewert via `CloseAsync(object)`), Overloads für `TopLevel`/`Window`/`IPleasantWindow`; `IsClosed`, `IsClosing` |
+| `PleasantSnackbar` | Toast-Benachrichtigung | **static** `PleasantSnackbar.Show(PleasantSnackbarOptions)` (+ Overloads mit `TopLevel`/`Window`/`IPleasantWindow`) → nicht selbst instanziieren |
+| `PleasantSnackbarOptions` | Toast-Konfiguration | `new PleasantSnackbarOptions(string message)`; `Title`, `Icon`, `NotificationType`, `TimeSpan`, `IsClosable`, `ButtonText`, `ButtonAction`, `ActionButton`, `Closed`/`Closing` |
+| `PleasantDrawer` | Seiten-/Randpanel | `Position` (`DrawerPosition.Left/Right/Top/Bottom`), `PanelWidth`, `PanelHeight`, `Title`, `FooterContent`, `IsModal`, `CanLightDismiss` |
+| `PopConfirm` | Bestätigung direkt am Button | `PopupHeader`, `PopupContent`, `ConfirmCommand`, `CancelCommand`, `Icon`, `TriggerMode`, `Placement`, `IsDropdownOpen` |
+| `PleasantFlyout` / `PleasantMenuFlyout` | Gestylte Flyouts | Presenter: `PleasantFlyoutPresenter`, `PleasantMenuFlyoutPresenter` |
+| `PleasantMenu` | Launcher-/Kachelmenü | `PleasantMenuItem` (großer Icon-Button im Grid), `PleasantMenuFooterItem` (kleiner Footer-Button) |
+| `PleasantTrayPopup` | Tray-/Statusfenster | Struktur: Header, Status-Zeile, Content, Footer – alle einzeln ausblendbar |
+
+### Eingabe & Auswahl
+
+| Control | Wofür | Wichtige Properties |
+|---------|-------|---------------------|
+| `MarkedTextBox` / `MarkedNumericUpDown` | Eingabefeld mit hervorgehobener „Mark"/Einheit | `Mark` |
+| `PathPicker` | Datei-/Ordnerauswahl über Platform-Picker | `Mode` (`PathPickerMode`), `SelectedPaths`, `SelectedPathsText`, `AllowMultiple`, `FileFilter`, `DefaultFileExtension`, `SuggestedFileName`, `SuggestedStartPath`, `Title`, `ButtonContent`, `UseCustomPicker`, `Command`, `IsClearSelectionOnCancel`, `IsOmitCommandOnCancel` |
+| `PleasantFileChooser` | Eigener Datei-Browser (statt Platform-Dialog) | `CurrentPath`, `Items`, `SelectedItems`, `Filters`, `FilterText`, `QuickLinks`, `FileName`, `CanGoBack/Forward/Up`, `IsLoading`; dazu `PleasantFileChooserOptions`, `PleasantFileChooserFilter`, `PleasantFileChooserItem` |
+| `PinCode` | Code-Eingabe in Zellen | `Digits`, `StyleKeyOverride`; `PinCodeCompleteEventArgs`, `PinCodeMode` (erlaubte Zeichen) |
+| `PleasantDatePicker` | Gestylter DatePicker | Template braucht **`PART_ClickArea`** (sichtbarer Container) + **`PART_FlyoutButton`** (versteckter 0-Größen-Button für Avalonia-Verdrahtung) |
+
+### Datenanzeige & Listen
+
+| Control | Wofür | Wichtige Properties |
+|---------|-------|---------------------|
+| `ItemListPanel` | Listen-/Such-Panel mit Leerzustand | `ItemsSource`, `ItemTemplate`, `SearchText`, `SearchWatermark`, `IsMultiSelectMode`, `SelectedItem`, `SelectedCount`, `IsLoading`, `LoadingTitle`/`LoadingSubtitle`, `EmptyStateTitle`/`EmptyStateSubtitle`, `BulkActionsContent`, `FooterContent` |
+| `SelectionList` / `SelectionListItem` | Auswahl-Liste (`: ListBox`) mit Titel/Untertitel/Bild | `TitleMemberBinding`, `SubtitleMemberBinding`, `TimestampMemberBinding`, `ImageMemberBinding`, `ImageTemplate`, `Orientation`, `EmptyMessage` |
+| `PropertyGrid` / `PropertyRow` | Label/Wert-Tabelle | Grid: `Rows`, `LabelColumnWidth`, `RowSpacing`; Row: `Label`, `Value`, `ValueKind` (`Text`/`Link`/`Status`/`Custom`), `ValueBrush`, `ValueTemplate`, `LinkCommand`, `LinkCommandParameter`, `ToolTipText` |
+| `Timeline` / `TimelineItem` | Ereignis-Zeitleiste | `TimeMemberBinding`, `HeaderMemberBinding`, `ContentMemberBinding`, `IconMemberBinding`, `IconTemplate`, `DescriptionTemplate`, `Mode`, `TimeFormat`; Item: `Type` (`Default`/`Ongoing`/`Success`/`Warning`/`Error`), `Position`, `Time`, `Icon`, `LeftWidth`/`RightWidth`, `IconWidth` |
+| `DashboardCard` | Karte mit Kopf/Inhalt/Footer | `HeaderContent`, `Subtitle`, `ToolbarItems`, `FooterContent`, `ContentPadding`, `ShowScrollViewer` (+ `Content`) |
+| `InformationBlock` | Hinweis-Box (`: ContentControl`) | nur `Icon` – Text kommt über `Content` |
+| `ProgressRing` | Lade-/Fortschrittsanzeige | `IsIndeterminate`, `ValueAngle`, `StartAngle`, `EndAngle`, `Thickness`, `PreserveAspect` |
+| `SmoothScrollViewer` | ScrollViewer mit weichem Scrollen | `SmoothScrollDuration`, `SmoothScrollEasing`, `AllowAutoHide`, `IsScrollChainingEnabled`, `IsExpanded` |
+| `CommandBar` / `CommandBarButton` | Aktionsleiste mit Overflow | `PrimaryCommands`, `SecondaryCommands`, `OverflowButtonVisibility`, `IsDynamicOverflowEnabled`, `ClosedDisplayMode`, `DefaultLabelPosition`, `ItemsAlignment`; Button: `Icon`, `Label`, `KeyboardAcceleratorText`, `DynamicOverflowOrder`, `IsCompact`; dazu `CommandBarSeparator`, `CommandBarToggleButton`, `ICommandBarElement` |
+| `TreeViewPanel` / `TreeViewSection` | Durchsuchbarer Baum | Panel: `Sections`, `FilterText`, `FilterWatermark`, `SelectedItem`, `SelectedSection`, `ShowCollapseButton`/`ShowExpandButton`; Section: `SectionIcon`, `IconBackground`, `IconForeground`, `IsExpanded`, `IsLoading`, `LoadingText`, `FilterText`, `MaxListHeight`, `SelectedItem` |
+| `StatusItem` | Statusanzeige (Icon + Text) | – |
+| `OptionsDisplayItem` | Einstellungs-Zeile | `Header`, `Description`, `Icon`, `Content`, `ActionButton`, `Navigates`, `NavigationCommand`, `Expands`, `IsExpanded` |
+| `VirtualizingWrapPanel` | Umbruch-Panel mit Virtualisierung | ersetzt `WrapPanel` in langen Listen |
+| `Ripple` / `RippleEffect` / `RippleHandler` | Klick-Welleneffekt | an Buttons/Items anhängen |
+
+### Docking, Wizard, Startup
+
+| Control | Wofür | Wichtige Properties |
+|---------|-------|---------------------|
+| `ReDock` | Drei-Spalten-Docking (links/Mitte/rechts) | Panels kollabieren sauber, wenn sie versteckt werden; dazu `ReDockHost`, `DockArea`, `SideBar`, `SideBarButton` |
+| `InstallWizard` / `WizardStep` | Installer-/Setup-Ablauf | `AppName`, `AppIcon`, `Steps`, `CurrentStepIndex`, `CurrentStep`, `Progress`, `StatusMessage`, `ShowProgressBar`, `ShowCancelButton`, `NextButtonText`, `BackButtonText`, `CancelButtonText`, `SystemInfo`, `FooterText`; Step: `Header`, `Description`, `Content`, `StepNumber`, `IsActive`, `IsCompleted`, `CompletionState` |
+| `PleasantSplashScreen` | Start-Overlay | **nicht** instanziieren – wird aus `PleasantWindow.SplashScreen` befüllt (`IPleasantSplashScreen`) |
+| `ThemePreviewVariantScope` | Theme-Vorschau | erzwingt die korrekte Darstellung der aktuellen Theme-Variante |
+
+### Merkregeln
+
+- **Vor jedem Eigenbau zuerst hier nachsehen** – für Liste+Suche (`ItemListPanel`), Label/Wert (`PropertyGrid`), Zeitleiste (`Timeline`), Pfadauswahl (`PathPicker`), Tabs (`PleasantTabView`), Bestätigung (`PopConfirm`/`ContentDialog`), Hinweis (`InformationBlock`), Toast (`PleasantSnackbar`) gibt es fertige Controls.
+- **`PleasantSnackbar` und `ContentDialog` werden gezeigt, nicht eingebettet**: `PleasantSnackbar.Show(...)` (static) bzw. `dialog.ShowAsync(...)`. Die Snackbar-Queue hängt am `TopLevel` (`WindowHelper.GetSnackbarQueueManager`).
+- Enums leben teils außerhalb von PleasantUI: `NotificationType` = `Avalonia.Controls.Notifications.NotificationType` (`Information`, `Success`, `Warning`, `Error`).
+- Konkrete Fallstricke (Navigation, Theming, Akzent, Icons) stehen im Abschnitt **Gotchas** – dort ist die Wahrheit gepflegt, hier nur der Katalog.
+
 ## Gotchas (gesammelt)
 
 <!-- Format: - **[Bereich]** Problem -> Lösung -->
@@ -98,6 +183,7 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[Avalonia]** Systemakzent: `Application.Current.PlatformSettings.GetColorValues().AccentColor1`; kann plattformabhängig fehlen (`A == 0`) → Fallback-Farbe nötig.
 - **[AXAML]** `ComboBox.ItemTemplate` braucht `x:DataType` (kompilierte Bindings), sonst Compile-Fehler im Template.
 - **[MVVM]** `ComboBox` setzt `SelectedItem` beim Leeren auf `null` → `partial void OnXxxChanged` muss `null` abfangen, bevor gespeichert wird.
+- **[PleasantUI]** `ContentDialog` hat **kein** `Title` und **keine** Button-Properties → Überschrift in `Content` legen, Buttons in `BottomPanelContent`; Ergebnis mit `ShowAsync<T>()` + `CloseAsync(object)` abholen. `PleasantSnackbar.Show(...)` ist **static** (kein Control instanziieren), `NotificationType` kommt aus `Avalonia.Controls.Notifications`.
 
 ## Offene Fragen / zu verifizieren
 
