@@ -149,8 +149,7 @@ AvaloniaAgentWorkspace/
 |---|------|--------|----------|--------------|---------------------|
 | 6.1 | Create `PluginMarketplaceView` + ViewModel | ☐ | P0 | 3.1 | Search NuGet packages |
 | 6.2 | Install button → triggers DynamicPluginLoader | ☐ | P0 | 3.2, 6.1 | One-click install |
-| 6.3 | Create `PluginManagerView` + ViewModel | ☐ | P0 | 3.5 | List loaded plugins |
-| 6.4 | Enable/Disable/Uninstall plugins | ☐ | P0 | 3.6, 6.3 | Runtime toggle |
+| 6.4 | Enable/Disable/Uninstall plugins | ☐ | P0 | 3.6 | Runtime toggle |
 | 6.5 | Plugin Settings UI (API keys, permissions) | ☐ | P1 | 3.7, 3.8 | Per-plugin config |
 | 6.6 | `SettingsView` + ViewModel: Sprache, Theme, LM-Studio-Endpoint, Datenverzeichnis | ☐ | P0 | - | Einstellungen werden persistiert & sofort angewendet |
 

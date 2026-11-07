@@ -14,19 +14,21 @@ public sealed class MainViewModel : ViewModelBase
         ChatViewModel chat,
         AgentEditorViewModel agentEditor,
         PromptBuilderViewModel promptBuilder,
+        PluginManagerViewModel pluginManager,
         SettingsViewModel settings)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(agentEditor);
         ArgumentNullException.ThrowIfNull(promptBuilder);
+        ArgumentNullException.ThrowIfNull(pluginManager);
         ArgumentNullException.ThrowIfNull(settings);
 
         ChatPage = chat;
         AgentEditorPage = agentEditor;
         PromptBuilderPage = promptBuilder;
         MarketplacePage = new PlaceholderViewModel(localization, "Marketplace.Title");
-        PluginManagerPage = new PlaceholderViewModel(localization, "PluginManager.Title");
+        PluginManagerPage = pluginManager;
         SettingsPage = settings;
     }
 
@@ -43,7 +45,7 @@ public sealed class MainViewModel : ViewModelBase
     public PlaceholderViewModel MarketplacePage { get; }
 
     /// <summary>Page of the plugin management.</summary>
-    public PlaceholderViewModel PluginManagerPage { get; }
+    public PluginManagerViewModel PluginManagerPage { get; }
 
     /// <summary>Page of the settings.</summary>
     public SettingsViewModel SettingsPage { get; }

@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:pui="using:PleasantUI.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
+             x:Class="AvaloniaAgentWorkspace.App.Views.PluginManagerView"
+             x:DataType="vm:PluginManagerViewModel">
+
+    <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="16">
+        <StackPanel Grid.Row="0" Spacing="4">
+            <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0"
+                       Text="{Binding CountText}"
+                       Opacity="0.7"
+                       VerticalAlignment="Center" />
+            <Button Grid.Column="1"
+                    Content="{Binding RefreshLabel}"
+                    Command="{Binding RefreshCommand}" />
+        </Grid>
+
+        <TextBlock Grid.Row="2"
+                   Text="{Binding ActivationHint}"
+                   Opacity="0.6"
+                   FontSize="12"
+                   TextWrapping="Wrap" />
+
+        <Grid Grid.Row="3">
+            <TextBlock Text="{Binding EmptyState}"
+                       Opacity="0.5"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Top"
+                       IsVisible="{Binding !HasPlugins}" />
+
+            <ScrollViewer IsVisible="{Binding HasPlugins}">
+                <ItemsControl ItemsSource="{Binding Plugins}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PluginItemViewModel">
+                            <pui:PleasantBorder Margin="0,0,0,8">
+                                <StackPanel Margin="12" Spacing="4">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Description}"
+                                               TextWrapping="Wrap"
+                                               FontSize="12"
+                                               Opacity="0.7" />
+                                </StackPanel>
+                            </pui:PleasantBorder>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

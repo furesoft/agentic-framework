@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 6.3 | `PluginManagerView` + `PluginManagerViewModel` (registrierte Plugins mit lokalisierten Beschreibungen) | ✅ |
 | 2026-11-07 | 4.3 | `PromptBuilderView` + `PromptBuilderViewModel` (CO-STAR-Formular mit Live-Vorschau) | ✅ |
 | 2026-11-07 | 4.4 | CO-STAR Prompt-Generator (Context, Objective, Style, Tone, Audience, Response) | ✅ |
 | 2026-11-07 | 4.1 | `AgentEditorView` + `AgentEditorViewModel` (Agenten-Liste mit Detailformular) | ✅ |
@@ -45,6 +46,21 @@
 ---
 
 ## Details
+
+### [2026-11-07] 6.3 – `PluginManagerView` + `PluginManagerViewModel`
+- **Status:** ✅
+- **Dateien:** `src/App/ViewModels/PluginItemViewModel.cs`, `src/App/ViewModels/PluginManagerViewModel.cs`, `src/App/Views/PluginManagerView.axaml`, `src/App/Views/PluginManagerView.axaml.cs`, `src/App/App.axaml.cs`, `src/App/ViewModels/MainViewModel.cs`, `src/Core/Localization/Lang/{de,en}.json`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` → 0 Warnungen / 0 Fehler; `dotnet test` → 95/95 grün.
+- **Entscheidungen:**
+  - Nur lesende Ansicht: `PluginManagerViewModel` projiziert `ISemanticKernelService.RegisteredPlugins` in eine sortierte `ObservableCollection<PluginItemViewModel>`. Aktivieren/Deaktivieren bleibt Task 6.4 vorbehalten.
+  - Beschreibungen kommen aus dem Katalog über den Konventions-Key `Plugins.{Name}.Description`; so braucht ein neues Plugin nur einen Katalog-Eintrag, keine Code-Änderung.
+  - `PluginManager.ActivationHint` sagt offen, dass ein Umschalten zur Laufzeit noch fehlt — statt einen Button anzubieten, der nichts tut (gleiche Haltung wie `PersistenceHint` in 4.1).
+  - `RefreshCommand` liest die Plugin-Liste neu ein, damit später dynamisch geladene Plugins ohne Neustart sichtbar werden.
+  - `CountText` ist berechnet und wird nach jedem `Reload()` sowie bei Sprachwechsel benachrichtigt.
+- **Gotchas:**
+  - **Fehlender Key ≠ Fehler:** `LocalizationService.Get` liefert den Key selbst zurück. `PluginItemViewModel.Description` prüft deshalb `text == key` und fällt auf `PluginManager.UnknownPlugin` zurück.
+  - `Plugins.CollectionChanged` muss `HasPlugins` benachrichtigen, sonst bleibt der Empty-State nach dem ersten Laden stehen.
+  - `CultureChanged` ist ein schwaches Event → Handler in `readonly`-Feld halten (siehe 4.3).
 
 ### [2026-11-07] 4.3 / 4.4 – `PromptBuilderView` + `PromptBuilderViewModel` (CO-STAR)
 - **Status:** ✅
