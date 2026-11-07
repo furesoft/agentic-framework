@@ -82,15 +82,12 @@ AvaloniaAgentWorkspace/
 
 ## ✅ Phase MP: Modell-Provider (LM Studio, OpenRouter, weitere)
 
-> **Ausgangslage:** `AppSettings` kennt nur ein flaches Tripel (`LlmEndpoint`/`LlmModel`/`LlmApiKey`) mit LM-Studio-Defaults; `SemanticKernelService` baut den Kernel fest über den OpenAI-kompatiblen Connector und setzt den Platzhalter-Key `lm-studio`.
-> **Entscheidung:** Provider werden als **Profile** modelliert (Anzeigename, Kind, Endpoint, Modell, Key-Referenz, optionale HTTP-Header). Da LM Studio, Ollama und OpenRouter OpenAI-kompatibel sind, bleibt **ein** Connector ausreichend – kein zusätzliches Paket. **Azure OpenAI ist bewusst nicht Teil dieser Phase** (eigener Connector + Deployment-/`ApiVersion`-Semantik → separater Task bei Bedarf).
-> **OpenRouter-Besonderheit:** benötigt echten API-Key; `HTTP-Referer`/`X-Title`-Header sind für die Attribution empfohlen.
+> **Ausgangslage:** Provider sind als **Profile** modelliert (`ModelProviderKind`, `ModelProviderProfile`, `IModelProviderCatalog`, siehe MP.1–MP.3 in `implemented.md`); der Kernel wird aus dem aktiven Profil gebaut. Offen sind Key-Verschlüsselung, Modell-Katalog, Settings-UI, Diagnose und die agent-spezifische Auswahl.
+> **Entscheidung:** Da LM Studio, Ollama und OpenRouter OpenAI-kompatibel sind, bleibt **ein** Connector ausreichend – kein zusätzliches Paket. **Azure OpenAI ist bewusst nicht Teil dieser Phase** (eigener Connector + Deployment-/`ApiVersion`-Semantik → separater Task bei Bedarf).
+> **OpenRouter-Besonderheit:** benötigt echten API-Key; `HTTP-Referer`/`X-Title`-Header sind für die Attribution empfohlen (seit MP.3 automatisch gesetzt).
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| MP.1 | Provider-Abstraktion in Core (`ModelProviderKind`, `ModelProviderProfile`, `IModelProviderCatalog`) | ☐ | P0 | - | Provider wird ausschließlich aus Profil-Daten abgeleitet · keine hartcodierten LM-Studio-Werte mehr im Service · Unit-Tests grün |
-| MP.2 | Settings auf Provider-Profile umstellen + Migration alter `appsettings.user.json` | ☐ | P0 | MP.1 | Bestehende Datei lädt verlustfrei als LM-Studio-Profil · Roundtrip-Test grün · unbekanntes/fehlendes Kind fällt auf LM Studio zurück |
-| MP.3 | `SemanticKernelService` provider-agnostisch aufbauen (Endpoint, Key, Modell, Provider-Header) | ☐ | P0 | MP.1, MP.2 | Kernel entsteht aus dem aktiven Profil · OpenRouter-Header nachweislich gesetzt · Profilwechsel wirkt ohne App-Neustart |
 | MP.4 | API-Keys verschlüsselt ablegen (DPAPI/`ProtectedData`) statt im Klartext | ☐ | P0 | MP.2 | Kein Klartext-Key in `appsettings.user.json` · Roundtrip-/Fallback-Test grün · Nicht-Windows-Verhalten dokumentiert |
 | MP.5 | Modell-Katalog: verfügbare Modelle des aktiven Providers abrufen | ☐ | P1 | MP.3 | `GET {endpoint}/models` liefert Liste für LM Studio, Ollama und OpenRouter · leere Antwort/Fehler blockiert die App nicht |
 | MP.6 | Settings-UI für Provider (Auswahl, Endpoint, Modell, API-Key, Verbindungstest) | ☐ | P0 | MP.3, MP.4 | Alle Labels/Meldungen als Keys in `de.json` **und** `en.json` · kein Literal in `.axaml` · Auswahl und Key persistiert · Verbindungstest zeigt Ergebnis inline |

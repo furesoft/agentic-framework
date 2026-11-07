@@ -11,9 +11,9 @@ using Microsoft.Extensions.Logging;
 namespace AvaloniaAgentWorkspace.Core.Services;
 
 /// <summary>
-/// Probes the configured OpenAI-compatible endpoint (LM Studio on <c>localhost:1234</c> or
-/// OpenRouter) with a single <c>GET {endpoint}/models</c> request. That route answers without
-/// generating tokens and without loading a model, so the check is safe to run at startup.
+/// Probes the provider of a profile with a single <c>GET {endpoint}/models</c> request. That route
+/// answers without generating tokens and without loading a model, so the check is safe to run at
+/// startup and on every settings change.
 /// </summary>
 public sealed class LlmConnectionProbe : ILlmConnectionProbe, IDisposable
 {
@@ -21,13 +21,14 @@ public sealed class LlmConnectionProbe : ILlmConnectionProbe, IDisposable
     public static readonly TimeSpan DefaultProbeTimeout = TimeSpan.FromSeconds(6);
 
     private readonly IAppSettingsService _settings;
+    private readonly IModelProviderCatalog? _providers;
     private readonly ILogger<LlmConnectionProbe>? _logger;
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
     private readonly TimeSpan _probeTimeout;
 
     /// <summary>Initializes a new instance of the <see cref="LlmConnectionProbe"/> class.</summary>
-    /// <param name="settings">Supplies the endpoint and the API key.</param>
+    /// <param name="settings">Settings used when no provider catalog was supplied.</param>
     /// <param name="httpClient">Client to use; a private instance is created when omitted.</param>
     /// <param name="logger">Optional logger.</param>
     /// <param name="probeTimeout">Optional deadline override.</param>
@@ -36,10 +37,30 @@ public sealed class LlmConnectionProbe : ILlmConnectionProbe, IDisposable
         HttpClient? httpClient = null,
         ILogger<LlmConnectionProbe>? logger = null,
         TimeSpan? probeTimeout = null)
+        : this(settings, providers: null, httpClient, logger, probeTimeout)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="LlmConnectionProbe"/> class.</summary>
+    /// <param name="settings">Settings that carry the provider profiles.</param>
+    /// <param name="providers">
+    /// Catalog that resolves the profile to probe; when omitted, the active profile is taken from
+    /// <paramref name="settings"/>.
+    /// </param>
+    /// <param name="httpClient">Client to use; a private instance is created when omitted.</param>
+    /// <param name="logger">Optional logger.</param>
+    /// <param name="probeTimeout">Optional deadline override.</param>
+    public LlmConnectionProbe(
+        IAppSettingsService settings,
+        IModelProviderCatalog? providers,
+        HttpClient? httpClient = null,
+        ILogger<LlmConnectionProbe>? logger = null,
+        TimeSpan? probeTimeout = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
         _settings = settings;
+        _providers = providers;
         _logger = logger;
         _probeTimeout = probeTimeout ?? DefaultProbeTimeout;
 
@@ -57,25 +78,51 @@ public sealed class LlmConnectionProbe : ILlmConnectionProbe, IDisposable
     }
 
     /// <inheritdoc />
-    public async Task<LlmConnectionResult> ProbeAsync(CancellationToken cancellationToken = default)
-    {
-        var settings = _settings.Current;
+    public Task<LlmConnectionResult> ProbeAsync(CancellationToken cancellationToken = default)
+        => ProbeAsync(_providers?.ActiveProfile, cancellationToken);
 
-        if (!TryBuildProbeUri(settings.LlmEndpoint, out var uri, out var reason))
+    /// <inheritdoc />
+    public async Task<LlmConnectionResult> ProbeAsync(
+        ModelProviderProfile? profile,
+        CancellationToken cancellationToken = default)
+    {
+        profile ??= _providers?.ActiveProfile ?? _settings.Current.ResolveActiveProvider();
+
+        if (!profile.TryGetEndpointUri(out var baseUri))
+        {
+            var invalidReason = string.IsNullOrWhiteSpace(profile.Endpoint)
+                ? "no endpoint configured"
+                : $"endpoint '{profile.Endpoint}' is not an absolute http(s) address";
+
+            _logger?.LogWarning("LLM endpoint is not usable: {Reason}", invalidReason);
+
+            return LlmConnectionResult.Failed(
+                LlmConnectionFailureKind.NotReachable,
+                detail: invalidReason,
+                endpoint: profile.Endpoint);
+        }
+
+        if (!TryBuildProbeUri(baseUri, out var uri, out var reason))
         {
             _logger?.LogWarning("LLM endpoint is not usable: {Reason}", reason);
 
             return LlmConnectionResult.Failed(
                 LlmConnectionFailureKind.NotReachable,
                 detail: reason,
-                endpoint: settings.LlmEndpoint);
+                endpoint: profile.Endpoint);
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(_probeTimeout);
 
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        var apiKey = settings.LlmApiKey?.Trim();
+
+        foreach (var (name, value) in profile.GetEffectiveHeaders())
+        {
+            request.Headers.TryAddWithoutValidation(name, value);
+        }
+
+        var apiKey = profile.EffectiveApiKey;
 
         if (!string.IsNullOrEmpty(apiKey))
         {
@@ -141,31 +188,13 @@ public sealed class LlmConnectionProbe : ILlmConnectionProbe, IDisposable
     }
 
     /// <summary>
-    /// Turns the configured base address into the probe target. Both supported providers expose an
+    /// Turns the configured base address into the probe target. All supported providers expose an
     /// OpenAI-compatible API below <c>/v1</c>, so <c>models</c> is appended to the configured path.
     /// </summary>
-    private static bool TryBuildProbeUri(string? endpoint, out Uri uri, out string? reason)
+    private static bool TryBuildProbeUri(Uri baseUri, out Uri uri, out string? reason)
     {
         uri = null!;
         reason = null;
-
-        if (string.IsNullOrWhiteSpace(endpoint))
-        {
-            reason = "No endpoint configured.";
-            return false;
-        }
-
-        if (!Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out var baseUri))
-        {
-            reason = $"'{endpoint}' is not an absolute URL.";
-            return false;
-        }
-
-        if (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps)
-        {
-            reason = $"Unsupported scheme '{baseUri.Scheme}'.";
-            return false;
-        }
 
         var path = baseUri.AbsolutePath.TrimEnd('/');
 

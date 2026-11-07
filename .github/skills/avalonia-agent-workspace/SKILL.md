@@ -378,6 +378,12 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[Velopack]** `--packId`/`--channel` im Skript und `UpdateFeedSettings.PackId`/`Channel` in Core sind **gekoppelt**; eine einseitige Änderung führt zu einem Update-Check gegen einen nicht existierenden Feed.
 - **[Velopack]** Laufzeit ~1 Minute pro Paket (270 Dateien im self-contained Publish) und ohne Signing-Parameter warnt jeder Lauf – erwartet, bis Task 7.6 Signing ergänzt.
 
+- **[Provider]** Endpoint/Modell/Key liegen **nicht** mehr in `AppSettings.LlmEndpoint` & Co., sondern in `ProviderProfiles`; die alten Felder sind nur noch Migrations-Eingang und werden von `EnsureProviderProfiles()` ausgelesen und auf `null` gesetzt. Code und Tests immer über `IModelProviderCatalog.ActiveProfile` bzw. `settings.ResolveActiveProvider()` anbinden.
+- **[Provider]** `SemanticKernelService` cached den Kernel per `ModelProviderProfile.Fingerprint` (Kind, Endpoint, Modell, Key, Header). Wer ein Profil ändert, muss nichts benachrichtigen – aber ein **Test**, der einen neuen Endpoint erwartet, braucht davor ein geändertes Profil, sonst greift der Cache.
+- **[Provider]** Der OpenAI-Connector hat keinen Header-Hook: Provider-Header (`HTTP-Referer`/`X-Title` für OpenRouter) laufen über einen eigens gebauten `HttpClient`. `DefaultRequestHeaders` ist nach dem ersten Request eingefroren → Client pro Fingerprint neu erzeugen, nicht wiederverwenden.
+- **[Provider]** `ModelProviderKind` deserialisiert über einen eigenen Converter, der bei unbekannten/fehlenden Werten auf `LmStudio` fällt; ohne diesen Fallback scheitert eine handgeschriebene `appsettings.user.json` an der ganzen Datei.
+- **[Provider]** `ModelProviderCatalog.Save` legt neue Profile als `Clone()` ab (UI-Entwurf bleibt unabhängig) und aktualisiert bestehende per `CopyFrom` – deshalb ist `Assert.Same` auf ein neu gespeichertes Profil falsch.
+
 ## Offene Fragen / zu verifizieren
 
 - Velopack-Support für Linux/macOS im Ziel-Setup (Windows-Setup + Update-Paket sind verifiziert)

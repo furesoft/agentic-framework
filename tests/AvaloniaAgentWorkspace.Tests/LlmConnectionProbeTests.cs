@@ -102,7 +102,9 @@ public sealed class LlmConnectionProbeTests
     [InlineData("ftp://localhost/models")]
     public async Task ProbeAsync_UnusableEndpoint_IsNotReachable(string endpoint)
     {
-        var probe = CreateProbe(HttpStatusCode.OK, configure: settings => settings.LlmEndpoint = endpoint);
+        var probe = CreateProbe(
+            HttpStatusCode.OK,
+            configure: settings => settings.ResolveActiveProvider().Endpoint = endpoint);
 
         var result = await probe.ProbeAsync();
 
@@ -137,7 +139,7 @@ public sealed class LlmConnectionProbeTests
                 requested = request.RequestUri;
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
             },
-            configure: settings => settings.LlmEndpoint = "http://localhost:1234/v1/models");
+            configure: settings => settings.ResolveActiveProvider().Endpoint = "http://localhost:1234/v1/models");
 
         await probe.ProbeAsync();
 
@@ -154,7 +156,7 @@ public sealed class LlmConnectionProbeTests
                 authorization = request.Headers.Authorization;
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
             },
-            configure: settings => settings.LlmApiKey = "secret-key");
+            configure: settings => settings.ResolveActiveProvider().ApiKey = "secret-key");
 
         await probe.ProbeAsync();
 
@@ -166,11 +168,43 @@ public sealed class LlmConnectionProbeTests
     [Fact]
     public async Task ProbeAsync_UnknownEndpoint_IsReportedInResult()
     {
-        var probe = CreateProbe(HttpStatusCode.OK, configure: settings => settings.LlmEndpoint = "http://localhost:4321/v1");
+        var probe = CreateProbe(
+            HttpStatusCode.OK,
+            configure: settings => settings.ResolveActiveProvider().Endpoint = "http://localhost:4321/v1");
 
         var result = await probe.ProbeAsync();
 
         Assert.Equal("http://localhost:4321/v1/models", result.Endpoint);
+    }
+
+    [Fact]
+    public async Task ProbeAsync_OpenRouterProfile_SendsAttributionHeaders()
+    {
+        HttpRequestMessage? captured = null;
+        var probe = CreateProbe(
+            (request, _) =>
+            {
+                captured = request;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            },
+            configure: settings =>
+            {
+                var profile = settings.ResolveActiveProvider();
+                profile.Kind = ModelProviderKind.OpenRouter;
+                profile.Endpoint = ModelProviderDefaults.OpenRouterEndpoint;
+                profile.Model = "openai/gpt-4o-mini";
+                profile.ApiKey = "or-key";
+            });
+
+        var result = await probe.ProbeAsync();
+
+        Assert.True(result.IsReachable);
+        Assert.NotNull(captured);
+        Assert.True(captured!.Headers.TryGetValues("X-Title", out var titleValues));
+        Assert.Contains("Avalonia Agent Workspace", titleValues!);
+        Assert.True(captured.Headers.TryGetValues("HTTP-Referer", out _));
+        Assert.Equal("Bearer", captured.Headers.Authorization?.Scheme);
+        Assert.Equal("or-key", captured.Headers.Authorization?.Parameter);
     }
 
     private static LlmConnectionProbe CreateProbe(
@@ -185,6 +219,7 @@ public sealed class LlmConnectionProbeTests
         TimeSpan? probeTimeout = null)
     {
         var settings = new AppSettings();
+        settings.EnsureProviderProfiles();
         configure?.Invoke(settings);
 
         return new LlmConnectionProbe(

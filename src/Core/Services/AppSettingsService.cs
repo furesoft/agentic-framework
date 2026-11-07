@@ -44,22 +44,30 @@ public sealed class AppSettingsService : IAppSettingsService
         {
             if (!File.Exists(SettingsPath))
             {
-                Current = new AppSettings();
+                Current = CreateDefaultSettings();
                 return;
             }
 
             var json = File.ReadAllText(SettingsPath);
-            Current = JsonSerializer.Deserialize<AppSettings>(json, SerializerOptions) ?? new AppSettings();
+            Current = JsonSerializer.Deserialize<AppSettings>(json, SerializerOptions) ?? CreateDefaultSettings();
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             // A corrupt or locked file must not prevent startup.
-            Current = new AppSettings();
+            Current = CreateDefaultSettings();
         }
+
+        // A file written before provider profiles existed carries the endpoint in the old flat
+        // properties; the migration turns it into a profile so no value is lost.
+        Current.EnsureProviderProfiles();
     }
 
     public void Save()
     {
+        // Keeps the invariant on the write path as well: a caller that replaced Current wholesale
+        // cannot persist a settings object without profiles.
+        Current.EnsureProviderProfiles();
+
         var directory = Path.GetDirectoryName(SettingsPath);
         if (!string.IsNullOrEmpty(directory))
         {
@@ -67,5 +75,17 @@ public sealed class AppSettingsService : IAppSettingsService
         }
 
         File.WriteAllText(SettingsPath, JsonSerializer.Serialize(Current, SerializerOptions));
+    }
+
+    /// <summary>
+    /// Creates the settings a fresh installation starts with: one usable LM Studio profile, so the
+    /// chat page works without any configuration.
+    /// </summary>
+    private static AppSettings CreateDefaultSettings()
+    {
+        var settings = new AppSettings();
+        settings.EnsureProviderProfiles();
+
+        return settings;
     }
 }

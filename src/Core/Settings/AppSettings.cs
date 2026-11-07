@@ -1,10 +1,16 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using AvaloniaAgentWorkspace.Core.Models;
+
 namespace AvaloniaAgentWorkspace.Core.Settings;
 
 /// <summary>
 /// User-specific settings (persisted in <c>appsettings.user.json</c>).
 /// </summary>
 public sealed class AppSettings
-{    /// <summary>Language code (<c>de</c>/<c>en</c>); empty means use the system language.</summary>
+{
+    /// <summary>Language code (<c>de</c>/<c>en</c>); empty means use the system language.</summary>
     public string Language { get; set; } = string.Empty;
 
     /// <summary><c>System</c>, <c>Light</c> or <c>Dark</c>.</summary>
@@ -15,12 +21,24 @@ public sealed class AppSettings
     /// </summary>
     public string? AccentColor { get; set; }
 
-    public string LlmEndpoint { get; set; } = "http://localhost:1234/v1";
+    /// <summary>Configured model providers. Never empty once <see cref="EnsureProviderProfiles"/> ran.</summary>
+    public List<ModelProviderProfile> ProviderProfiles { get; set; } = [];
 
-    /// <summary>LM Studio mostly ignores the model name, but Semantic Kernel requires one.</summary>
-    public string LlmModel { get; set; } = "local-model";
+    /// <summary>Id of the profile every request uses unless an agent pins its own.</summary>
+    public string? ActiveProviderId { get; set; }
 
-    public string LlmApiKey { get; set; } = "lm-studio";
+    /// <summary>
+    /// Legacy endpoint of the days before provider profiles. Only read while a settings file from
+    /// that time is migrated; <see cref="EnsureProviderProfiles"/> moves the value into a profile
+    /// and clears it, so it is never written back.
+    /// </summary>
+    public string? LlmEndpoint { get; set; }
+
+    /// <summary>Legacy model name, migrated into the profile like <see cref="LlmEndpoint"/>.</summary>
+    public string? LlmModel { get; set; }
+
+    /// <summary>Legacy API key (stored in plain text back then), migrated into the profile.</summary>
+    public string? LlmApiKey { get; set; }
 
     public double Temperature { get; set; } = 0.7;
 
@@ -38,4 +56,107 @@ public sealed class AppSettings
     /// never asked for.
     /// </remarks>
     public Dictionary<string, string> PluginPermissions { get; set; } = [];
+
+    /// <summary>
+    /// Gets the profile requests use by default: the one <see cref="ActiveProviderId"/> points at,
+    /// or the first configured profile when that id is unknown.
+    /// </summary>
+    /// <returns>Always a usable reference; call <see cref="EnsureProviderProfiles"/> first.</returns>
+    public ModelProviderProfile ResolveActiveProvider() => ResolveProvider(ActiveProviderId);
+
+    /// <summary>
+    /// Gets the profile with the given id, falling back to <see cref="ResolveActiveProvider"/> when
+    /// the id is empty or unknown.
+    /// </summary>
+    /// <param name="profileId">Id to look up; may be <see langword="null"/>.</param>
+    /// <returns>Always a usable reference; call <see cref="EnsureProviderProfiles"/> first.</returns>
+    public ModelProviderProfile ResolveProvider(string? profileId)
+    {
+        EnsureProviderProfiles();
+
+        if (!string.IsNullOrWhiteSpace(profileId))
+        {
+            var match = ProviderProfiles.FirstOrDefault(profile =>
+                string.Equals(profile.Id, profileId, StringComparison.Ordinal));
+
+            if (match is not null)
+            {
+                return match;
+            }
+        }
+
+        var active = ProviderProfiles.FirstOrDefault(profile =>
+            string.Equals(profile.Id, ActiveProviderId, StringComparison.Ordinal));
+
+        return active ?? ProviderProfiles[0];
+    }
+
+    /// <summary>
+    /// Makes sure the settings carry at least one usable provider profile. A file written before
+    /// provider profiles existed is migrated here: its endpoint, model and key become an LM Studio
+    /// profile, and the legacy values are cleared so they are not written back.
+    /// </summary>
+    /// <remarks>
+    /// Unknown kinds, duplicate or empty ids and a missing active pointer are repaired as well, so
+    /// the rest of the app can assume an intact list. Deliberately tolerant: a hand-edited file must
+    /// not stop the app from starting.
+    /// </remarks>
+    public void EnsureProviderProfiles()
+    {
+        var hasLegacyValues =
+            !string.IsNullOrWhiteSpace(LlmEndpoint)
+            || !string.IsNullOrWhiteSpace(LlmModel)
+            || !string.IsNullOrWhiteSpace(LlmApiKey);
+
+        if (ProviderProfiles.Count == 0)
+        {
+            if (hasLegacyValues)
+            {
+                var migrated = ModelProviderProfile.CreateFor(ModelProviderKind.LmStudio);
+                migrated.Endpoint = string.IsNullOrWhiteSpace(LlmEndpoint)
+                    ? migrated.Endpoint
+                    : LlmEndpoint.Trim();
+                migrated.Model = LlmModel?.Trim() ?? string.Empty;
+                migrated.ApiKey = LlmApiKey?.Trim() ?? string.Empty;
+                ProviderProfiles.Add(migrated);
+            }
+            else
+            {
+                ProviderProfiles.Add(ModelProviderProfile.CreateFor(ModelProviderKind.LmStudio));
+            }
+        }
+
+        // The legacy values now live in the profile; keeping them would write a second copy into
+        // the file and let the old triple silently win over later edits.
+        LlmEndpoint = null;
+        LlmModel = null;
+        LlmApiKey = null;
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var profile in ProviderProfiles)
+        {
+            if (string.IsNullOrWhiteSpace(profile.Id) || !seen.Add(profile.Id))
+            {
+                profile.Id = Guid.NewGuid().ToString("N");
+                seen.Add(profile.Id);
+            }
+
+            if (!Enum.IsDefined(profile.Kind))
+            {
+                profile.Kind = ModelProviderKind.LmStudio;
+            }
+
+            profile.Endpoint = profile.Endpoint?.Trim() ?? string.Empty;
+            profile.Model = profile.Model?.Trim() ?? string.Empty;
+            profile.DisplayName = profile.DisplayName?.Trim() ?? string.Empty;
+        }
+
+        if (string.IsNullOrWhiteSpace(ActiveProviderId)
+            || ProviderProfiles.All(profile =>
+                !string.Equals(profile.Id, ActiveProviderId, StringComparison.Ordinal)))
+        {
+            ActiveProviderId = ProviderProfiles[0].Id;
+        }
+    }
 }

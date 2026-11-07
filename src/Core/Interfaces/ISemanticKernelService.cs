@@ -40,6 +40,13 @@ public interface ISemanticKernelService
     /// <summary>Checks whether the configured endpoint is reachable.</summary>
     Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Drops the cached kernel so the next request is built from the current provider profile.
+    /// Called after a settings change; a changed provider is detected without it, this just makes
+    /// the switch immediate.
+    /// </summary>
+    void ResetKernel();
+
     /// <summary>Registers a Semantic Kernel plugin (object instance with <c>[KernelFunction]</c> methods).</summary>
     /// <param name="plugin">Instance whose <c>[KernelFunction]</c> methods become available.</param>
     /// <param name="pluginName">Kernel name; defaults to the type name of the plugin.</param>

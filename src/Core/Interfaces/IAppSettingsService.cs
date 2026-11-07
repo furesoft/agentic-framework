@@ -3,7 +3,7 @@ using AvaloniaAgentWorkspace.Core.Settings;
 namespace AvaloniaAgentWorkspace.Core.Interfaces;
 
 /// <summary>
-/// Loads and persists user-specific settings (language, theme, LLM endpoint, data directory).
+/// Loads and persists user-specific settings (language, theme, provider profiles, data directory).
 /// </summary>
 public interface IAppSettingsService
 {

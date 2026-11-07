@@ -16,23 +16,54 @@ using Microsoft.SemanticKernel.Connectors.OpenAI;
 namespace AvaloniaAgentWorkspace.Core.Services;
 
 /// <summary>
-/// Builds the Semantic Kernel against an OpenAI-compatible local endpoint
-/// (LM Studio: <c>http://localhost:1234/v1</c>) and executes chat calls.
-/// The kernel is created lazily so startup time and settings stay decoupled.
+/// Builds the Semantic Kernel from the active provider profile and executes chat calls. Every
+/// provider this app supports (LM Studio, Ollama, OpenRouter, any OpenAI-compatible endpoint)
+/// speaks the same protocol, so one connector covers all of them — only endpoint, key, model and
+/// headers differ, and all four come from the profile.
 /// </summary>
-public sealed class SemanticKernelService : ISemanticKernelService
+/// <remarks>
+/// The kernel is created lazily so startup time and settings stay decoupled. Reuse is keyed on the
+/// profile fingerprint, which is why switching providers or editing the endpoint takes effect
+/// without restarting the app.
+/// </remarks>
+public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
 {
     private readonly IAppSettingsService _settings;
+    private readonly IModelProviderCatalog _providers;
     private readonly ILogger<SemanticKernelService>? _logger;
     private readonly List<(string Name, object Plugin)> _plugins = [];
     private readonly Lock _sync = new();
 
     private Kernel? _kernel;
+    private string? _kernelFingerprint;
+    private HttpClient? _kernelHttpClient;
 
-    public SemanticKernelService(IAppSettingsService settings, ILogger<SemanticKernelService>? logger = null)
+    /// <summary>
+    /// Initializes a new instance of the <see cref="SemanticKernelService"/> class and derives the
+    /// provider catalog from the settings. Convenience overload for hosts and tests that do not
+    /// build a service container; the container registers the shared catalog instead.
+    /// </summary>
+    /// <param name="settings">Supplies the provider profiles and the generation defaults.</param>
+    /// <param name="logger">Optional logger.</param>
+    public SemanticKernelService(
+        IAppSettingsService settings,
+        ILogger<SemanticKernelService>? logger = null)
+        : this(settings, new ModelProviderCatalog(settings), logger)
+    {
+    }
+
+    public SemanticKernelService(
+        IAppSettingsService settings,
+        IModelProviderCatalog providers,
+        ILogger<SemanticKernelService>? logger = null)
     {
         _settings = settings;
+        _providers = providers;
         _logger = logger;
+
+        // A profile switch must not be hidden behind a stale kernel, and the service cannot know
+        // whether the fingerprint changed without being told.
+        _providers.Changed += OnProvidersChanged;
     }
 
     public IReadOnlyList<string> RegisteredPlugins
@@ -151,26 +182,62 @@ public sealed class SemanticKernelService : ISemanticKernelService
     {
         lock (_sync)
         {
-            _kernel = null;
+            DiscardKernel();
         }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _providers.Changed -= OnProvidersChanged;
+
+        lock (_sync)
+        {
+            DiscardKernel();
+        }
+    }
+
+    private void OnProvidersChanged(object? sender, ModelProviderChangedEventArgs e) => ResetKernel();
+
+    private void DiscardKernel()
+    {
+        _kernel = null;
+        _kernelFingerprint = null;
+        _kernelHttpClient?.Dispose();
+        _kernelHttpClient = null;
     }
 
     private Kernel GetKernel()
     {
         lock (_sync)
         {
-            if (_kernel is not null)
+            var profile = _providers.ActiveProfile;
+            var fingerprint = profile.Fingerprint;
+
+            if (_kernel is not null && string.Equals(_kernelFingerprint, fingerprint, StringComparison.Ordinal))
             {
                 return _kernel;
             }
 
-            var settings = _settings.Current;
+            if (!profile.TryGetEndpointUri(out var endpoint))
+            {
+                throw new InvalidOperationException(
+                    $"Model provider '{profile.DisplayNameOrKind}' has no usable endpoint (configured: '{profile.Endpoint}').");
+            }
+
+            // The connector exposes no header hook, so provider headers ride on a dedicated client.
+            // It is rebuilt per fingerprint because DefaultRequestHeaders is frozen after the first
+            // request.
+            DiscardKernel();
+            _kernelHttpClient = CreateHttpClient(profile);
+
             var builder = Kernel.CreateBuilder();
 
             builder.AddOpenAIChatCompletion(
-                modelId: settings.LlmModel,
-                endpoint: new Uri(settings.LlmEndpoint),
-                apiKey: string.IsNullOrWhiteSpace(settings.LlmApiKey) ? "lm-studio" : settings.LlmApiKey);
+                modelId: profile.EffectiveModel,
+                endpoint: endpoint,
+                apiKey: profile.EffectiveApiKey,
+                httpClient: _kernelHttpClient);
 
             var kernel = builder.Build();
 
@@ -180,8 +247,28 @@ public sealed class SemanticKernelService : ISemanticKernelService
             }
 
             _kernel = kernel;
+            _kernelFingerprint = fingerprint;
+
+            _logger?.LogInformation(
+                "Kernel built for provider '{ProviderKind}' at {Endpoint} with model '{Model}'.",
+                profile.Kind,
+                endpoint,
+                profile.EffectiveModel);
+
             return kernel;
         }
+    }
+
+    private static HttpClient CreateHttpClient(ModelProviderProfile profile)
+    {
+        var client = new HttpClient();
+
+        foreach (var (name, value) in profile.GetEffectiveHeaders())
+        {
+            client.DefaultRequestHeaders.TryAddWithoutValidation(name, value);
+        }
+
+        return client;
     }
 
     /// <summary>

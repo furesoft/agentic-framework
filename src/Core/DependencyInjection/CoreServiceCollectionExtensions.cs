@@ -54,11 +54,18 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<IAgentCardService>(sp =>
             new AgentCardService(sp.GetService<ILogger<AgentCardService>>()));
 
+        // Single source of truth for endpoint, model, key and headers of every request.
+        services.AddSingleton<IModelProviderCatalog>(sp =>
+            new ModelProviderCatalog(
+                sp.GetRequiredService<IAppSettingsService>(),
+                sp.GetService<ILogger<ModelProviderCatalog>>()));
+
         services.AddSingleton<ISemanticKernelService>(sp =>
         {
             var settingsService = sp.GetRequiredService<IAppSettingsService>();
             var kernelService = new SemanticKernelService(
                 settingsService,
+                sp.GetRequiredService<IModelProviderCatalog>(),
                 sp.GetService<ILogger<SemanticKernelService>>());
 
             foreach (var (name, plugin) in BuiltInPlugins.Create(settingsService))
@@ -69,11 +76,12 @@ public static class CoreServiceCollectionExtensions
             return kernelService;
         });
 
-        // Asks the configured OpenAI-compatible service (LM Studio or OpenRouter) whether it
-        // answers at all. The chat page disables itself when the answer is no.
+        // Asks the active provider whether it answers at all. The chat page disables itself when
+        // the answer is no.
         services.AddSingleton<ILlmConnectionProbe>(sp =>
             new LlmConnectionProbe(
                 sp.GetRequiredService<IAppSettingsService>(),
+                sp.GetRequiredService<IModelProviderCatalog>(),
                 httpClient: null,
                 sp.GetService<ILogger<LlmConnectionProbe>>()));
 

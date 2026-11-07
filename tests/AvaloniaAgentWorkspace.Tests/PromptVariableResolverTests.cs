@@ -160,6 +160,10 @@ public sealed class PromptVariableResolverTests
         public Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(false);
 
+        public void ResetKernel()
+        {
+        }
+
         public void RegisterPlugin(object plugin, string? pluginName = null)
         {
         }

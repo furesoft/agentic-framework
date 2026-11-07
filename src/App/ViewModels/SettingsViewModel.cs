@@ -18,6 +18,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 {
     private readonly ILocalizationService _localization;
     private readonly IAppSettingsService _settings;
+    private readonly IModelProviderCatalog _providers;
     private readonly ISemanticKernelService _kernel;
     private readonly IFilePickerService _filePicker;
     private readonly IUpdateService _updates;
@@ -26,12 +27,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public SettingsViewModel(
         ILocalizationService localization,
         IAppSettingsService settings,
+        IModelProviderCatalog providers,
         ISemanticKernelService kernel,
         IFilePickerService filePicker,
         IUpdateService updates)
     {
         _localization = localization;
         _settings = settings;
+        _providers = providers;
         _kernel = kernel;
         _filePicker = filePicker;
         _updates = updates;
@@ -49,7 +52,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         RefreshAccentNames();
 
         _theme = _settings.Current.Theme;
-        _llmEndpoint = _settings.Current.LlmEndpoint;
+        _llmEndpoint = _providers.ActiveProfile.Endpoint;
         _dataDirectory = _settings.Current.DataDirectory ?? string.Empty;
 
         _isSystemTheme = _theme is not ("Light" or "Dark");
@@ -267,8 +270,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     partial void OnLlmEndpointChanged(string value)
     {
-        _settings.Current.LlmEndpoint = value;
+        _providers.ActiveProfile.Endpoint = value;
         _settings.Save();
+        _kernel.ResetKernel();
     }
 
     partial void OnDataDirectoryChanged(string value)

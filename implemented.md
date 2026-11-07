@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | MP.1–MP.3 | Modell-Provider als Profile: `ModelProviderKind`/`ModelProviderProfile`/`ModelProviderDefaults` + `IModelProviderCatalog`, `AppSettings` migriert das flache Tripel verlustfrei, `SemanticKernelService` baut den Kernel aus dem aktiven Profil inkl. Provider-Header | ✅ |
 | 2026-11-07 | 7.5 | Auto-Update-Check in der App: `IUpdateInstaller`/`IUpdateService` in Core (Velopack nur in `src/App`), Startprüfung öffnet lokalisierten `UpdateDialogWindow`, manuelle Prüfung in den Settings | ✅ |
 | 2026-11-07 | 5.7 | Tray-Icon + Chat-Overlay: `TrayIcon` in `App.axaml.cs` (Klick öffnet/schließt das Overlay, Menü mit Overlay/Hauptfenster/Beenden), `ChatOverlayWindow` unten rechts, Tray-Texte lokalisiert und live umgeschaltet | ✅ |
 | 2026-11-07 | 7.4 | Release-Pipeline: `.github/workflows/release.yml` (Tag `v*` → `vpk download` → `tools/Pack-Release.ps1` → `vpk upload github --merge --publish` inkl. Feed), läuft auf `ubuntu-latest` | ✅ |
@@ -76,6 +77,44 @@
 ---
 
 ## Details
+
+### [2026-11-07] MP.1–MP.3 – Modell-Provider als Profile
+
+**Status:** ✅
+
+**Dateien:**
+- `src/Core/Models/ModelProviderKind.cs` (neu: `LmStudio`, `Ollama`, `OpenRouter`, `OpenAiCompatible`)
+- `src/Core/Models/ModelProviderKindJsonConverter.cs` (neu: unbekanntes/fehlendes Kind → `LmStudio`, schreibt den Namen)
+- `src/Core/Models/ModelProviderDescriptor.cs` + `ModelProviderDefaults` (neu: Default-Endpoint, Platzhalter-Modell, Standard-Header je Kind)
+- `src/Core/Models/ModelProviderProfile.cs` (neu: `Id`, `Kind`, `DisplayName`, `Endpoint`, `Model`, `ApiKey`, `Headers`; `IsUsable`, `TryGetEndpointUri`, `EffectiveModel`, `EffectiveApiKey`, `GetEffectiveHeaders`, `Fingerprint`, `Clone`, `CopyFrom`)
+- `src/Core/Interfaces/IModelProviderCatalog.cs` + `ModelProviderChangedEventArgs.cs` (neu: `Profiles`, `ActiveProfile`, `Kinds`, `Find`, `Resolve`, `SetActive`, `Save`, `NotifyChanged`, `Changed`)
+- `src/Core/Services/ModelProviderCatalog.cs` (neu: einzige Quelle für den aktiven Provider)
+- `src/Core/Settings/AppSettings.cs` (`ProviderProfiles`, `ActiveProviderId`, `EnsureProviderProfiles()` inkl. Migration und Reparatur, Legacy-Tripel nur noch als Lese-Eingabe)
+- `src/Core/Services/SemanticKernelService.cs` (Kernel aus dem Profil, Fingerprint-Cache, dedizierter `HttpClient` für Provider-Header, `ResetKernel`, `Changed`-Abo)
+- `src/Core/Services/LlmConnectionProbe.cs` + `src/Core/Interfaces/ILlmConnectionProbe.cs` (probt das aktive oder ein übergebenes Profil)
+- `src/Core/Interfaces/ISemanticKernelService.cs` (`ResetKernel`)
+- `src/Core/Interfaces/IAppSettingsService.cs`, `src/Core/Services/AppSettingsService.cs` (Doku/Anpassung an Profile)
+- `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (`IModelProviderCatalog` als Singleton, an Kernel-Service und Probe durchgereicht)
+- `src/App/ViewModels/SettingsViewModel.cs` (liest/schreibt den Endpoint über das aktive Profil, `ResetKernel` nach Änderung)
+- `tests/AvaloniaAgentWorkspace.Tests/ModelProviderProfileTests.cs` (neu: 17 Tests)
+- `tests/AvaloniaAgentWorkspace.Tests/ModelProviderCatalogTests.cs` (neu: 7 Tests)
+- `tests/AvaloniaAgentWorkspace.Tests/LlmConnectionProbeTests.cs` (auf Profile umgestellt, OpenRouter-Header-Test)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Fehler, 0 Warnungen
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release` → 430/430 grün
+
+**Entscheidungen:**
+- **Ein Connector für alle Provider:** LM Studio, Ollama und OpenRouter sind OpenAI-kompatibel, deshalb reicht `AddOpenAIChatCompletion` – keine zusätzliche Paketabhängigkeit.
+- **Provider-Header über einen eigenen `HttpClient`:** Der OpenAI-Connector bietet keinen Header-Hook; `DefaultRequestHeaders` ist nach dem ersten Request eingefroren, deshalb wird der Client pro Fingerprint neu gebaut.
+- **Fingerprint statt „Settings geändert“-Flag:** `SemanticKernelService` cached den Kernel und vergleicht `ModelProviderProfile.Fingerprint` (Endpoint, Modell, Key, Header, Kind). Damit wirkt ein Profilwechsel sofort, ohne dass jede Schreiboperation explizit benachrichtigen muss; `ResetKernel` bleibt als direkter Weg für die UI.
+- **Legacy-Tripel wird nur gelesen:** `EnsureProviderProfiles()` migriert `LlmEndpoint`/`LlmModel`/`LlmApiKey` einmalig in ein Profil und setzt die Felder danach auf `null`, damit neuere Dateien kein Duplikat mehr enthalten; kaputte Profile (leere/doppelte `Id`, unbekanntes `ActiveProviderId`) werden repariert statt zu werfen.
+- **`Save` klont beim Anlegen:** Ein neues Profil wird als `Clone()` abgelegt, ein bestehendes per `CopyFrom` aktualisiert – so kann die UI an ihrem Entwurf weiterarbeiten, ohne die Einstellungen von außen zu verändern.
+- **Azure OpenAI bewusst ausgelassen:** eigener Connector plus Deployment-/`ApiVersion`-Semantik → separater Task bei Bedarf.
+
+**Gotchas:**
+- `ModelProviderKindJsonConverter` muss bei `null`/unbekannten Werten `LmStudio` liefern, sonst scheitert das Laden einer handgeschriebenen `appsettings.user.json` an der ganzen Datei.
+- Tests dürfen nicht mehr `settings.LlmEndpoint = …` setzen: nach `EnsureProviderProfiles()` ist das Feld ein Migrations-Eingang und wird ignoriert – stattdessen `settings.ResolveActiveProvider().Endpoint = …`.
 
 ### [2026-11-07] 7.5 – Auto-Update-Check in der App
 
