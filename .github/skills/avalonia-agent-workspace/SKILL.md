@@ -67,6 +67,23 @@ Ein Job, **`ubuntu-latest`** (der einzige verfügbare Runner), Trigger `push` au
 - **Update-Feed:** `src/Core/Updates/UpdateFeedSettings.cs` hält `PackId`, `Channel` (`win`) und `FeedUrl` (statischer Feed, Basis-URL zu `releases.{channel}.json`). Diese Werte **müssen** mit den `vpk`-Argumenten übereinstimmen, sonst sucht die App auf einem nicht existierenden Feed.
 - **Signing** fehlt bewusst noch (Task 7.6) – `vpk` warnt bei jedem Lauf über „No signing parameters provided“.
 
+## Updates (Update-Check zur Laufzeit)
+
+Schichten: `IUpdateInstaller` (Port zum Paketierer) → `UpdateService` (Fassade) → UI. `Velopack` selbst kennt **nur** `src/App`.
+
+- **Core:** `UpdateCheckResult` (`NotChecked`/`UpdateAvailable`/`UpToDate`/`Unsupported`/`Failed`), `UpdateApplyResult`, `UpdateVersion.Read(assembly)` (Informational Version ohne `+metadata`), `NullUpdateInstaller` (meldet `Unsupported`) und `UpdateService` (serialisiert über `SemaphoreSlim`, wandelt Exceptions in `Failed`, publiziert `StateChanged`).
+- **DI:** `AddCoreServices()` registriert `TryAddSingleton<IUpdateInstaller>` (No-op) und `AddSingleton<IUpdateService>`; `App.ConfigureServices()` überschreibt den Installer mit `VelopackUpdateInstaller` (letzte Registrierung gewinnt).
+- **App-Adapter:** `VelopackUpdateInstaller` baut den `UpdateManager` in einem `Lazy<UpdateManager?>` – der Konstruktor liest den lokalen Installationszustand und darf nicht zur DI-Zeit laufen. Fehlt die Installation (`IsInstalled == false` / `NotInstalledException`), wird `null` geliefert und alles zu `Unsupported` degradiert.
+- **Startprüfung:** `App.OnFrameworkInitializationCompleted` startet `_ = CheckForUpdatesAsync()` parallel zum LLM-Check; nur bei `IsUpdateAvailable` wird der transiente `UpdateDialogWindow` über `Dispatcher.UIThread` auf einem sichtbaren Owner geöffnet (`Show()` als Fallback).
+- **Manuell:** Settings-Abschnitt „Updates“ mit `CurrentVersionText`, `CheckForUpdatesCommand` und Statuszeile (Schlüssel + Argumente, damit `CultureChanged` neu rendern kann).
+
+Gotchas:
+- `dotnet run` ist **kein** Velopack-Build → kein Dialog, keine Exception. Der Update-Dialog lässt sich nur mit einem paketierten Build wirklich verifizieren.
+- `manager.ApplyUpdatesAndRestart(...)` beendet den Prozess sofort; nach dem Aufruf läuft kein Code mehr.
+- `UpdateFeedSettings` (`PackId`, `Channel`, `FeedUrl`) muss exakt zu den `vpk pack`-Argumenten passen.
+- `ShowDialog` braucht einen **sichtbaren** Owner, sonst `Show()`.
+- Im Dialog-Fenster `DataContext` **vor** `InitializeComponent()` setzen (gleiches Muster wie `ChatOverlayWindow`).
+
 ## Versionierung (GitVersion)
 
 Alle Projekte bekommen ihre Version aus `GitVersion.yml` (Repo-Root) über `Directory.Build.props` → `GitVersion.MsBuild` **6.8.2** (`PrivateAssets="all"`). Kein `<Version>` in den `.csproj`!

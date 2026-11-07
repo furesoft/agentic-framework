@@ -1,9 +1,11 @@
 using System;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.App.Theming;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Settings;
+using AvaloniaAgentWorkspace.Core.Updates;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -18,18 +20,21 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IAppSettingsService _settings;
     private readonly ISemanticKernelService _kernel;
     private readonly IFilePickerService _filePicker;
+    private readonly IUpdateService _updates;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
 
     public SettingsViewModel(
         ILocalizationService localization,
         IAppSettingsService settings,
         ISemanticKernelService kernel,
-        IFilePickerService filePicker)
+        IFilePickerService filePicker,
+        IUpdateService updates)
     {
         _localization = localization;
         _settings = settings;
         _kernel = kernel;
         _filePicker = filePicker;
+        _updates = updates;
 
         Cultures = new ObservableCollection<CultureOption>(
             _localization.AvailableCultures.Select(static culture => new CultureOption(culture)));
@@ -91,6 +96,20 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isDarkTheme;
 
+    /// <summary>Outcome of the last manual update check; empty until one ran.</summary>
+    [ObservableProperty]
+    private string? _updateStatus;
+
+    [ObservableProperty]
+    private bool _hasUpdateStatus;
+
+    [ObservableProperty]
+    private bool _isCheckingForUpdates;
+
+    // The status line is kept as key + arguments so a culture change can re-render it.
+    private string? _updateStatusKey;
+    private object?[] _updateStatusArguments = [];
+
     public string Title => _localization["Settings.Title"];
 
     public string Description => _localization["Settings.Description"];
@@ -113,10 +132,77 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public string ResetLabel => _localization["Settings.Reset"];
 
+    public string UpdatesLabel => _localization["Settings.Updates.Label"];
+
+    public string CheckUpdatesLabel => _localization["Settings.Updates.Check"];
+
+    public string UpdateCurrentVersionLabel => _localization["Settings.Updates.CurrentVersion"];
+
+    /// <summary>The version of the running build, as reported by the installer.</summary>
+    public string CurrentVersionText => _updates.CurrentVersion;
+
     /// <summary>
     /// The folder that is actually used: the configured one, or the default when the field is empty.
     /// </summary>
     public string EffectiveDataDirectory => AppSettingsPaths.ResolveDataDirectory(_settings.Current);
+
+    /// <summary>Runs an update check on demand and reports the outcome in the status line.</summary>
+    [RelayCommand]
+    private async Task CheckForUpdatesAsync()
+    {
+        if (IsCheckingForUpdates)
+        {
+            return;
+        }
+
+        IsCheckingForUpdates = true;
+        SetUpdateStatus("Settings.Updates.Checking");
+
+        try
+        {
+            await _updates.RefreshAsync();
+            OnPropertyChanged(nameof(CurrentVersionText));
+            SetUpdateStatusForResult();
+        }
+        finally
+        {
+            IsCheckingForUpdates = false;
+        }
+    }
+
+    private void SetUpdateStatusForResult()
+    {
+        var result = _updates.LastResult;
+
+        switch (result.Status)
+        {
+            case UpdateCheckStatus.UpdateAvailable:
+                SetUpdateStatus("Settings.Updates.Available", result.AvailableVersion ?? string.Empty);
+                break;
+            case UpdateCheckStatus.UpToDate:
+                SetUpdateStatus("Settings.Updates.UpToDate");
+                break;
+            case UpdateCheckStatus.Unsupported:
+                SetUpdateStatus("Settings.Updates.Unsupported");
+                break;
+            case UpdateCheckStatus.Failed:
+                SetUpdateStatus("Settings.Updates.Failed", result.Detail ?? string.Empty);
+                break;
+            default:
+                HasUpdateStatus = false;
+                UpdateStatus = null;
+                _updateStatusKey = null;
+                break;
+        }
+    }
+
+    private void SetUpdateStatus(string key, params object?[] arguments)
+    {
+        _updateStatusKey = key;
+        _updateStatusArguments = arguments;
+        UpdateStatus = _localization.Get(key, arguments);
+        HasUpdateStatus = true;
+    }
 
     partial void OnSelectedCultureChanged(CultureOption? value)
     {
@@ -235,6 +321,15 @@ public sealed partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(BrowseLabel));
         OnPropertyChanged(nameof(ResetLabel));
         OnPropertyChanged(nameof(EffectiveDataDirectory));
+        OnPropertyChanged(nameof(UpdatesLabel));
+        OnPropertyChanged(nameof(CheckUpdatesLabel));
+        OnPropertyChanged(nameof(UpdateCurrentVersionLabel));
+
+        // Re-render the status line so it follows the language switch as well.
+        if (_updateStatusKey is not null)
+        {
+            UpdateStatus = _localization.Get(_updateStatusKey, _updateStatusArguments);
+        }
     }
 
     private void RefreshCultureNames()

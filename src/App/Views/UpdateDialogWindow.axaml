@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+        x:Class="AvaloniaAgentWorkspace.App.Views.UpdateDialogWindow"
+        x:DataType="vm:UpdateDialogViewModel"
+        Title="{Binding Heading}"
+        Width="480"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+
+    <StackPanel Margin="24" Spacing="16">
+        <TextBlock Text="{Binding Heading}"
+                   FontSize="20"
+                   FontWeight="SemiBold"
+                   TextWrapping="Wrap" />
+
+        <TextBlock Text="{Binding Message}"
+                   Opacity="0.8"
+                   TextWrapping="Wrap" />
+
+        <TextBlock Text="{Binding StatusMessage}"
+                   IsVisible="{Binding HasStatus}"
+                   Opacity="0.8"
+                   TextWrapping="Wrap" />
+
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="8">
+            <Button Content="{Binding LaterLabel}"
+                    Command="{Binding LaterCommand}"
+                    IsEnabled="{Binding !IsInstalling}" />
+            <Button Content="{Binding InstallLabel}"
+                    Command="{Binding InstallCommand}"
+                    IsEnabled="{Binding !IsInstalling}"
+                    IsDefault="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

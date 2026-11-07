@@ -92,6 +92,22 @@
                            Opacity="0.7"
                            TextWrapping="Wrap" />
             </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="{Binding UpdatesLabel}" FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{Binding UpdateCurrentVersionLabel}" Opacity="0.8" />
+                    <TextBlock Text="{Binding CurrentVersionText}" Opacity="0.8" />
+                </StackPanel>
+                <Button Content="{Binding CheckUpdatesLabel}"
+                        Command="{Binding CheckForUpdatesCommand}"
+                        IsEnabled="{Binding !IsCheckingForUpdates}"
+                        HorizontalAlignment="Left" />
+                <TextBlock Text="{Binding UpdateStatus}"
+                           IsVisible="{Binding HasUpdateStatus}"
+                           Opacity="0.8"
+                           TextWrapping="Wrap" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

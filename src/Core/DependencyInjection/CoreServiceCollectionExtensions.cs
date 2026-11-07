@@ -93,6 +93,16 @@ public static class CoreServiceCollectionExtensions
         // provider, while headless hosts keep the no-op implementation.
         services.TryAddSingleton<IFilePickerService, NullFilePickerService>();
 
+        // The app layer replaces this with the packaging based installer. TryAdd keeps the
+        // no-op fallback for hosts that are not installed, and the service above stays the only
+        // entry point the UI uses either way.
+        services.TryAddSingleton<IUpdateInstaller>(_ => new NullUpdateInstaller());
+
+        services.AddSingleton<IUpdateService>(sp =>
+            new UpdateService(
+                sp.GetRequiredService<IUpdateInstaller>(),
+                sp.GetService<ILogger<UpdateService>>()));
+
         // Collects the navigation pages of the loaded UI plugins. The shell subscribes to it and
         // adds or removes entries while the application runs.
         services.AddSingleton<IPluginUiRegistry, PluginUiRegistry>();

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 7.5 | Auto-Update-Check in der App: `IUpdateInstaller`/`IUpdateService` in Core (Velopack nur in `src/App`), Startprüfung öffnet lokalisierten `UpdateDialogWindow`, manuelle Prüfung in den Settings | ✅ |
 | 2026-11-07 | 5.7 | Tray-Icon + Chat-Overlay: `TrayIcon` in `App.axaml.cs` (Klick öffnet/schließt das Overlay, Menü mit Overlay/Hauptfenster/Beenden), `ChatOverlayWindow` unten rechts, Tray-Texte lokalisiert und live umgeschaltet | ✅ |
 | 2026-11-07 | 7.4 | Release-Pipeline: `.github/workflows/release.yml` (Tag `v*` → `vpk download` → `tools/Pack-Release.ps1` → `vpk upload github --merge --publish` inkl. Feed), läuft auf `ubuntu-latest` | ✅ |
 | 2026-11-07 | 7.3 | Velopack-Packaging: `Velopack` 1.2.161 in `src/App` inkl. `VelopackApp.Build().Run()`, `tools/Pack-Release.ps1` (Publish → `vpk pack`, Version aus GitVersion), `UpdateFeedSettings` als Update-Feed-Konfiguration | ✅ |
@@ -75,6 +76,47 @@
 ---
 
 ## Details
+
+### [2026-11-07] 7.5 – Auto-Update-Check in der App
+
+**Status:** ✅
+
+**Dateien:**
+- `src/Core/Updates/UpdateCheckResult.cs` (neu: `UpdateCheckStatus` + Ergebnis-Record mit Fabrikmethoden)
+- `src/Core/Updates/UpdateApplyResult.cs` (neu: `UpdateApplyStatus` + Ergebnis-Record)
+- `src/Core/Updates/UpdateStateChangedEventArgs.cs` (neu)
+- `src/Core/Updates/UpdateVersion.cs` (neu: liest die Informational Version, schneidet `+metadata` ab)
+- `src/Core/Interfaces/IUpdateInstaller.cs` (neu: Port zum Paketierer)
+- `src/Core/Interfaces/IUpdateService.cs` (neu: Fassade für die UI)
+- `src/Core/Services/NullUpdateInstaller.cs` (neu: No-op-Fallback, meldet `Unsupported`)
+- `src/Core/Services/UpdateService.cs` (neu: serialisiert Prüfen/Installieren, fängt Fehler ab, publiziert `StateChanged`)
+- `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (`TryAddSingleton<IUpdateInstaller>` + `AddSingleton<IUpdateService>`)
+- `src/App/Services/VelopackUpdateInstaller.cs` (neu: `UpdateManager` über `SimpleWebSource`, `Lazy` wegen lokalem Installationszustand)
+- `src/App/ViewModels/UpdateDialogViewModel.cs` (neu: lokalisierte Labels, Statuszeile, `Install`/`Later`)
+- `src/App/Views/UpdateDialogWindow.axaml` + `.axaml.cs` (neu: schwebender Dialog, DI-Konstruktor setzt `DataContext` vor `InitializeComponent()`)
+- `src/App/App.axaml.cs` (Registrierung von `UpdateFeedSettings`/`IUpdateInstaller`/Dialog, Startprüfung `CheckForUpdatesAsync`)
+- `src/App/ViewModels/SettingsViewModel.cs` + `src/App/Views/SettingsView.axaml` (Abschnitt „Updates“ mit Version, Knopf und Statuszeile)
+- `src/Core/Localization/Lang/de.json` / `en.json` (`Settings.Updates.*`, `Update.Dialog.*`)
+- `tests/AvaloniaAgentWorkspace.Tests/UpdateServiceTests.cs` (neu: 6 Tests)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Warnungen, 0 Fehler
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release --no-build` → 398/398 grün (392 + 6 neue)
+- `tools/Test-Localization.ps1` → 191 referenzierte Schlüssel, Parität de/en, Check bestanden
+
+**Entscheidungen:**
+- **Port in Core, Velopack nur in `src/App`:** Die Testprojekt-Referenz zeigt ausschließlich auf Core, also muss die prüfbare Logik dort liegen; `VelopackUpdateInstaller` ist der einzige Ort mit `using Velopack`.
+- **`TryAddSingleton<IUpdateInstaller>` + `AddSingleton<IUpdateService>`:** gleiches Muster wie bei `IFilePickerService` – die Core-Registrierung bleibt für nicht installierte Hosts lauffähig, die App überschreibt sie (letzte Registrierung gewinnt).
+- **`Lazy<UpdateManager?>` im Adapter:** Der Konstruktor des `UpdateManager` liest den lokalen Installationszustand; das darf nicht beim DI-Aufbau passieren, sondern erst beim ersten Zugriff.
+- **Statuszeile als Schlüssel + Argumente:** Damit kann `CultureChanged` die bereits angezeigte Meldung neu rendern, statt sie zu verlieren.
+- **Kein `IsBusy` im Service:** Der Service serialisiert über ein `SemaphoreSlim`; die Beschäftigt-Anzeige ist Sache der ViewModels.
+
+**Gotchas:**
+- **`dotnet run` ist kein Velopack-Build:** `IsInstalled` ist `false` bzw. `NotInstalledException` fliegt – das wird zu `Unsupported` degradiert, es gibt also weder Absturz noch Dialog im Entwicklungsbetrieb.
+- **`UpdateFeedSettings` muss zu den `vpk pack`-Argumenten passen:** Weichen `PackId`, `Channel` oder `FeedUrl` von der Release-Pipeline ab, findet der Check nie ein Update.
+- **`ApplyUpdatesAndRestart` beendet den Prozess sofort:** Danach läuft kein Code mehr, die Rückgabe `Started` ist rein dokumentarisch.
+- **Dialog braucht einen sichtbaren Owner:** `ShowDialog` scheitert ohne sichtbares Hauptfenster, deshalb `Show()` als Fallback.
+- **Lokalisierungs-Gate erkennt nur Literale:** Schlüssel, die über eine Variable an `Get(...)` gehen (z. B. `Settings.Updates.Available`), erscheinen als „defined but never referenced“ – dasselbe Verhalten wie bei den bestehenden `Settings.ConnectionOk/Failed`.
 
 ### [2026-11-07] 5.7 – Tray-Icon + Chat-Overlay
 

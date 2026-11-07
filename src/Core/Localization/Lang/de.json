@@ -227,5 +227,20 @@
   "Tray.OpenOverlay": "Chat-Overlay öffnen",
   "Tray.ShowMainWindow": "Hauptfenster anzeigen",
   "Tray.Exit": "Beenden",
-  "ChatOverlay.Title": "Chat-Overlay"
+  "ChatOverlay.Title": "Chat-Overlay",
+  "Settings.Updates.Label": "Updates",
+  "Settings.Updates.CurrentVersion": "Version:",
+  "Settings.Updates.Check": "Nach Updates suchen",
+  "Settings.Updates.Checking": "Suche nach Updates …",
+  "Settings.Updates.UpToDate": "Die Anwendung ist aktuell.",
+  "Settings.Updates.Available": "Version {0} ist verfügbar.",
+  "Settings.Updates.Unsupported": "Die Update-Prüfung ist für diesen Build nicht verfügbar.",
+  "Settings.Updates.Failed": "Update-Prüfung fehlgeschlagen: {0}",
+  "Update.Dialog.HeadingAvailable": "Update verfügbar",
+  "Update.Dialog.MessageAvailable": "Version {0} ist verfügbar. Installiert ist {1}.",
+  "Update.Dialog.Install": "Installieren",
+  "Update.Dialog.Later": "Später",
+  "Update.Dialog.Downloading": "Update wird heruntergeladen …",
+  "Update.Dialog.Failed": "Update fehlgeschlagen: {0}",
+  "Update.Dialog.FailedNoDetail": "Das Update ist fehlgeschlagen."
 }

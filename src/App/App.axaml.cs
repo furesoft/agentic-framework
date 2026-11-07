@@ -12,6 +12,7 @@ using AvaloniaAgentWorkspace.App.Views;
 using AvaloniaAgentWorkspace.Core.DependencyInjection;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Localization;
+using AvaloniaAgentWorkspace.Core.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -49,6 +50,10 @@ public partial class App : Application
         // does not have to wait for it.
         _ = _services.GetRequiredService<ILlmAvailabilityService>().RefreshAsync();
 
+        // Same pattern for the update check: it runs in the background and only opens a dialog
+        // when the feed actually offers a newer release.
+        _ = CheckForUpdatesAsync();
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.MainWindow = _services.GetRequiredService<MainWindow>();
@@ -73,6 +78,13 @@ public partial class App : Application
         // File dialogs need the main window, so the core no-op picker is replaced here.
         services.AddSingleton<IFilePickerService, AvaloniaFilePickerService>();
 
+        // The only place that knows about the packaging library: it reads the release feed
+        // described by UpdateFeedSettings and replaces the core no-op installer.
+        services.AddSingleton<UpdateFeedSettings>(UpdateFeedSettings.Default);
+        services.AddSingleton<IUpdateInstaller>(sp => new VelopackUpdateInstaller(
+            sp.GetRequiredService<UpdateFeedSettings>(),
+            sp.GetService<ILogger<VelopackUpdateInstaller>>()));
+
         services.AddSingleton<ChatViewModel>();
         services.AddSingleton<AgentEditorViewModel>();
         services.AddSingleton<PromptBuilderViewModel>();
@@ -86,7 +98,63 @@ public partial class App : Application
         // on the same (singleton) chat view model.
         services.AddTransient<ChatOverlayWindow>();
 
+        // Transient as well: the dialog is built from the result of the check that just ran and
+        // disposed when the user closes it.
+        services.AddTransient<UpdateDialogViewModel>();
+        services.AddTransient<UpdateDialogWindow>();
+
         return services.BuildServiceProvider();
+    }
+
+    /// <summary>
+    /// Runs the startup update check and offers the found release. Failures stay silent: a missing
+    /// or unreachable feed is not worth interrupting the start of the application.
+    /// </summary>
+    private async System.Threading.Tasks.Task CheckForUpdatesAsync()
+    {
+        if (_services is null)
+        {
+            return;
+        }
+
+        var updates = _services.GetRequiredService<IUpdateService>();
+
+        try
+        {
+            await updates.RefreshAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _services.GetService<ILogger<App>>()?.LogWarning(ex, "Update check failed.");
+            return;
+        }
+
+        if (!updates.LastResult.IsUpdateAvailable)
+        {
+            return;
+        }
+
+        await Dispatcher.UIThread.InvokeAsync(() => ShowUpdateDialog(updates));
+    }
+
+    /// <summary>Opens the update dialog on the UI thread.</summary>
+    private void ShowUpdateDialog(IUpdateService updates)
+    {
+        if (_services is null || !updates.LastResult.IsUpdateAvailable)
+        {
+            return;
+        }
+
+        var dialog = _services.GetRequiredService<UpdateDialogWindow>();
+        var owner = (ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+
+        if (owner is null || !owner.IsVisible)
+        {
+            dialog.Show();
+            return;
+        }
+
+        _ = dialog.ShowDialog(owner);
     }
 
     /// <summary>
