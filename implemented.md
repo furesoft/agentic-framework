@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 3.4 | MEF-Kontrakte in Core (`IAgentWorkspacePlugin`, `IAgentPlugin`, `IUiPlugin`, `PluginViewContribution`) – UI-frei, per Reflection-Test abgesichert | ✅ |
 | 2026-11-07 | 3.2 | NuGet-v3-Suche im `DynamicPluginLoader` (Paket- und Versionssuche mit `NuGet.Protocol`, offline-tolerant) | ✅ |
 | 2026-11-07 | 3.1 | `INuGetPluginLoader` (Vertrag für Suche, Laden und Entladen von NuGet-Plugins inkl. Modelle und Headless-Fallback) | ✅ |
 | 2026-11-07 | 6.6 | Settings: Datenverzeichnis wählbar (Ordner-Dialog, Fallback auf `%APPDATA%`, wirkt sofort auf alle Speichervorgänge) | ✅ |
@@ -57,6 +58,20 @@
 ---
 
 ## Details
+
+### [2026-11-07] 3.4 – MEF-Kontrakte (`IAgentWorkspacePlugin`, `IAgentPlugin`, `IUiPlugin`)
+- **Status:** ✅
+- **Dateien:** `src/Core/Plugins/Contracts/IAgentWorkspacePlugin.cs` (neu – Basisvertrag: `Id`, `Name`, `Version`, `Author`, `Description`), `src/Core/Plugins/Contracts/IAgentPlugin.cs` (neu – Agent-Fähigkeiten via `AgentFunctions`), `src/Core/Plugins/Contracts/IUiPlugin.cs` (neu – UI-Beiträge via `Views`), `src/Core/Plugins/Contracts/PluginViewContribution.cs` (neu – ein Navigationsbeitrag), `tests/AvaloniaAgentWorkspace.Tests/PluginContractTests.cs` (neu, 17 Tests), `plan.md`, `.github/skills/avalonia-agent-workspace/SKILL.md`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` → 0 Warnungen, 0 Fehler; `dotnet test AvaloniaAgentWorkspace.slnx` → 197/197 grün (180 + 17 neu).
+- **Entscheidungen:**
+  - **Reine Interfaces, kein MEF-Attribut in Core** – die Kontrakte sind MEF-Verträge durch ihren Typ, `[Export]` gehört in das Plugin. Das Paket `System.ComponentModel.Composition` kommt erst mit 3.5 (Komposition), damit Core keine Abhängigkeit ohne Nutzen trägt.
+  - `IAgentPlugin.AgentFunctions` liefert **`object`** statt `KernelPlugin`: das Plugin markiert seine Methoden nur mit `[KernelFunction]` und bleibt frei von SK-Plumbing; der Host baut daraus das `KernelPlugin`.
+  - `IUiPlugin.Views` liefert **ViewModel-`Type`** – der `ViewLocator` der App löst daraus die View auf, Core bleibt Avalonia-frei.
+  - `PluginViewContribution` liegt **in `Contracts/`**, nicht in `Models/`: es ist reiner Vertragsbestandteil (wird nie serialisiert/persistiert) und wird nur von `IUiPlugin` referenziert.
+  - `NavigationKey` + `ViewModelType` sind **Konstruktor-Parameter** mit Guard – eine Contribution ohne diese Werte lässt sich gar nicht erst erzeugen; `Title`, `IconKey`, `Description`, `SortOrder` bleiben optionale Setter.
+- **Gotchas:**
+  - `ArgumentException.ThrowIfNullOrWhiteSpace(null)` wirft **`ArgumentNullException`** (Unterklasse), nicht `ArgumentException` → `Assert.Throws<ArgumentException>` schlägt exakt fehl, solange der Test nicht Fall für Fall trennt. Deshalb zwei getrennte Tests (null vs. leer/whitespace).
+  - Assembly-Präfix `"Avalonia"` trifft **auch `AvaloniaAgentWorkspace.*`** → der UI-Freiheits-Test prüft exakt `Avalonia` oder `Avalonia.*`, sonst meldet er eigene Typen fälschlich als Avalonia-Referenz.
 
 ### [2026-11-07] 3.2 – NuGet-v3-Suche im `DynamicPluginLoader`
 - **Status:** ✅

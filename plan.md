@@ -48,7 +48,7 @@ AvaloniaAgentWorkspace/
 │   │   ├── Services/
 │   │   └── Plugins/
 │   │       ├── BuiltIn/          # SystemInfo, UtcpBridge, WebScraper
-│   │       ├── Contracts/        # MEF-Kontrakte (UI-frei): IAgentWorkspacePlugin, IAgentPlugin, IUiPlugin
+│   │       ├── Contracts/        # MEF-Kontrakte (UI-frei): IAgentWorkspacePlugin, IAgentPlugin, IUiPlugin, PluginViewContribution
 │   │       ├── Marketplace/      # DynamicPluginLoader (Suche, Download, MEF-Komposition)
 │   │       └── Shared/
 │   └── App/                      # Avalonia UI-Host
@@ -119,8 +119,7 @@ AvaloniaAgentWorkspace/
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
 | 3.3 | Download & Extraktion nach `{DataDirectory}/plugins/{id}/{version}` | ☐ | P0 | - | Dateien versioniert auf Platte · Pfadregel testbar |
-| 3.4 | MEF-Kontrakte in Core (`IAgentWorkspacePlugin`, `IAgentPlugin`, `IUiPlugin`) | ☐ | P0 | - | UI-frei (kein Avalonia-Typ) · Plugin kann Agent-Fähigkeiten, UI-Beiträge oder beides exportieren |
-| 3.5 | MEF-Komposition + collectible `AssemblyLoadContext` | ☐ | P0 | 3.3, 3.4 | Plugins laden isoliert und komponiert · Hauptkontext bleibt unverändert |
+| 3.5 | MEF-Komposition + collectible `AssemblyLoadContext` | ☐ | P0 | 3.3 | Plugins laden isoliert und komponiert · Hauptkontext bleibt unverändert |
 | 3.6 | Agent-Fähigkeiten registrieren (`IAgentPlugin` → SK-Kernel) | ☐ | P0 | 3.5 | Exportierte `[KernelFunction]` im Kernel aufrufbar |
 | 3.7 | UI-Beiträge einbinden (`IUiPlugin` → Navigation + View-Auflösung) | ☐ | P0 | 3.5 | Plugin-Seite erscheint in der Navigation, ohne App-Neustart |
 | 3.8 | `Unload()` – Entladen inkl. Kernel-Abmeldung | ☐ | P0 | 3.5, 3.6 | ALC entladen, Funktionen abgemeldet, kein Neustart nötig |
