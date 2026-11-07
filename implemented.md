@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | Tray-Agenten-2 | Tray-Agent öffnet eine **neue** Session und klappt die Session-Liste ein; Liste startet generell eingeklappt | ✅ |
 | 2026-11-07 | Tray-Agenten | Tray-Untermenü „Agenten“: zeigt alle gespeicherten Agents und öffnet beim Klick das Chat-Overlay mit dem gewählten Agent | ✅ |
 | 2026-11-07 | PC.5–PC.7 | Chat-Sessions in der UI: ein-/ausblendbare Session-Sidebar (umbenennen/löschen), Modellauswahl als Session-Override, Store-Tests | ✅ |
 | 2026-11-07 | PC.1–PC.4 | Chat-Bubbles links/rechts mit zwei Kopier-Aktionen, Session-Modell + JSON-Persistenz, Session-Verwaltung im ViewModel | ✅ |
@@ -90,6 +91,28 @@
 ---
 
 ## Details
+
+### [2026-11-07] Tray-Agenten-2 – Tray-Agent startet neue Session, Session-Liste eingeklappt
+
+**Status:** ✅ (Build grün, 521 Tests grün; manueller Klick-Test offen)
+
+**Dateien:**
+- `src/App/ViewModels/ChatViewModel.cs` – neues `StartSessionForAgent(string?)`, `_isSessionListVisible` startet mit `false`
+- `src/App/App.axaml.cs` – `OpenChatForAgent()` ruft `StartSessionForAgent()` statt `TrySelectAgent()`
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx` → 0 Fehler (nur vorbestehende NU1902/NU1903 + PUILOC-Warnungen)
+- `dotnet test AvaloniaAgentWorkspace.slnx` → 521/521 grün
+
+**Entscheidungen:**
+- **Neue Session statt Wiederverwendung:** ein Klick im Tray-Menü bedeutet „frisch mit diesem Agent anfangen“, nicht „letzte Unterhaltung weiterführen“. `OpenChatForAgent()` nutzt dafür den neuen Pfad; `TrySelectAgent()` bleibt unverändert für Aufrufer, die nur den Agenten wechseln wollen.
+- **Leere Session wird wiederverwendet:** hat die aktive Session noch keine Nachricht, wird sie übernommen statt eine zweite leere anzulegen – sonst füllt jeder Tray-Klick die Liste mit leeren Einträgen.
+- **Liste startet eingeklappt, nicht nur beim Tray-Öffnen:** der Toggle-Button (`ToggleSessionListCommand`) bleibt der einzige Weg, sie zu öffnen; der Zustand wird bewusst nicht persistiert, damit die App immer kompakt startet.
+- **Kein Eingriff in `ShowOverlay()`:** der reine Tray-Klick (ohne Agent) lässt die Liste, wie der Nutzer sie zuletzt gestellt hat.
+
+**Gotchas:**
+- **Agentwechsel mutiert die aktive Session:** `OnSelectedAgentChanged` schreibt `ActiveSession.AgentId` sofort und persistiert. Deshalb darf die Bedingung für „leer“ nur `Messages.Count` prüfen, nicht die Agent-ID – die ist nach dem Wechsel immer schon gleich.
+- **`IsSessionListVisible` hat keinen Setter-Test:** es existieren keine `ChatViewModel`-Tests; die Änderung ist nur über Build + manuellen Test abgesichert.
 
 ### [2026-11-07] Tray-Agenten – Untermenü „Agenten“ im Tray-Menü
 

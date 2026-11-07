@@ -228,8 +228,10 @@ public sealed partial class ChatViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isLoadingModels;
 
+    // Startet eingeklappt: die Liste wird über den Toggle-Button bewusst geöffnet und nimmt dem
+    // Chat sonst 240 px Platz weg, was im Tray-Overlay besonders stört.
     [ObservableProperty]
-    private bool _isSessionListVisible = true;
+    private bool _isSessionListVisible;
 
     /// <summary>
     /// Starts a new, empty conversation and makes it the active one. The previous conversation is
@@ -503,6 +505,34 @@ public sealed partial class ChatViewModel : ViewModelBase
         {
             _isReloadingAgents = false;
         }
+    }
+
+    /// <summary>
+    /// Prepares a fresh conversation for the agent the user picked in the tray menu: the agent
+    /// becomes the selected one, an empty session takes over and the session list is collapsed so
+    /// the compact overlay shows nothing but the conversation.
+    /// </summary>
+    /// <remarks>
+    /// An already empty active conversation is reused instead of adding another one, so repeated
+    /// tray clicks do not fill the list with empty sessions.
+    /// </remarks>
+    /// <param name="agentId">The identifier of the agent to activate.</param>
+    /// <returns><see langword="true"/> when the agent exists and is now selected.</returns>
+    public bool StartSessionForAgent(string? agentId)
+    {
+        IsSessionListVisible = false;
+
+        if (!TrySelectAgent(agentId))
+        {
+            return false;
+        }
+
+        if (ActiveSession is null || ActiveSession.Messages.Count > 0)
+        {
+            NewSession();
+        }
+
+        return true;
     }
 
     /// <summary>

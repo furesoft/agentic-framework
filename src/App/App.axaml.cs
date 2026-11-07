@@ -260,7 +260,8 @@ public partial class App : Application
             return;
         }
 
-        _services.GetRequiredService<ChatViewModel>().TrySelectAgent(agentId);
+        // A tray pick is a fresh start with that agent, not a reopen of the last conversation.
+        _services.GetRequiredService<ChatViewModel>().StartSessionForAgent(agentId);
         ShowOverlay();
     }
 
