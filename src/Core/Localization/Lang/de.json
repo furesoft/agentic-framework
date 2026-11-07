@@ -48,6 +48,7 @@
   "Placeholder.Body": "Dieser Bereich wird in einer späteren Phase umgesetzt.",
   "Errors.Unknown": "Unbekannter Fehler.",
   "Errors.LocalizationMissing": "Fehlende Übersetzung für '{0}'.",
+  "Errors.ViewNotFound": "Keine Ansicht gefunden für '{0}'.",
   "Language.de": "Deutsch",
   "Language.en": "Englisch"
 }

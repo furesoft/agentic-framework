@@ -139,4 +139,50 @@ public sealed class LocalizationTests
 
         Assert.Equal("de", result);
     }
+
+    [Fact]
+    public void EveryAvailableCultureProvidesALanguageName()
+    {
+        var service = CreateService();
+
+        foreach (var culture in service.AvailableCultures)
+        {
+            var key = $"Language.{culture.Name}";
+
+            Assert.True(
+                !string.Equals(service[key], key, StringComparison.Ordinal),
+                $"Culture '{culture.Name}' has no '{key}' entry in its catalog.");
+        }
+    }
+
+    [Fact]
+    public void LanguageNamesFollowTheActiveCulture()
+    {
+        var service = CreateService();
+
+        service.SetCulture("en");
+        var english = service["Language.de"];
+
+        service.SetCulture("de");
+        var german = service["Language.de"];
+
+        Assert.Equal("German", english);
+        Assert.Equal("Deutsch", german);
+    }
+
+    [Fact]
+    public void ViewNotFoundMessageIsLocalizedAndFormatted()
+    {
+        var service = CreateService();
+
+        service.SetCulture("de");
+        var german = service.Get("Errors.ViewNotFound", "App.Views.MissingView");
+
+        service.SetCulture("en");
+        var english = service.Get("Errors.ViewNotFound", "App.Views.MissingView");
+
+        Assert.Contains("App.Views.MissingView", german, StringComparison.Ordinal);
+        Assert.Contains("App.Views.MissingView", english, StringComparison.Ordinal);
+        Assert.NotEqual(german, english);
+    }
 }

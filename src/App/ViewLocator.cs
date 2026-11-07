@@ -2,7 +2,9 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Media;
 using AvaloniaAgentWorkspace.App.ViewModels;
+using AvaloniaAgentWorkspace.Core.Localization;
 
 namespace AvaloniaAgentWorkspace.App;
 
@@ -17,8 +19,10 @@ public class ViewLocator : IDataTemplate
     public Control? Build(object? param)
     {
         if (param is null)
+        {
             return null;
-        
+        }
+
         var name = param.GetType().FullName!.Replace("ViewModel", "View", StringComparison.Ordinal);
         var type = Type.GetType(name);
 
@@ -26,8 +30,15 @@ public class ViewLocator : IDataTemplate
         {
             return (Control)Activator.CreateInstance(type)!;
         }
-        
-        return new TextBlock { Text = "Not Found: " + name };
+
+        // Localized fallback: design mode has no locator, so the type name is shown instead.
+        var localization = LocalizationLocator.Current;
+
+        return new TextBlock
+        {
+            Text = localization is null ? name : localization.Get("Errors.ViewNotFound", name),
+            TextWrapping = TextWrapping.Wrap,
+        };
     }
 
     public bool Match(object? data)

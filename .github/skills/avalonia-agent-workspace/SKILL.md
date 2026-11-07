@@ -20,7 +20,7 @@ description: 'Architektur-, Build- und Gotcha-Wissen für das Avalonia AI-Agent 
 | Einstellungen | `%APPDATA%\AvaloniaAgentWorkspace\appsettings.user.json` via `IAppSettingsService` |
 | Versionierung | GitVersion (`GitVersion.yml`), ContinuousDeployment |
 | Packaging | Velopack (`vpk pack`), Update-Feed über GitHub Releases |
-| Tests | `tests/AvaloniaAgentWorkspace.Tests` inkl. `LocalizationCompletenessTests` |
+| Tests | `tests/AvaloniaAgentWorkspace.Tests` inkl. `LocalizationTests` (Key-Parität, keine leeren Werte) |
 | App-Icon | `src/App/Assets/app.ico`, **generiert** via `tools/New-AppIcon.ps1` – nicht von Hand editieren |
 
 ## Build & Verifikation
@@ -142,11 +142,14 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[Localization]** Sprachdateien sind `EmbeddedResource`; Prefix `AvaloniaAgentWorkspace.Core.Localization.Lang.` – neue Sprache = neue JSON-Datei, kein Code-Change.
 - **[Localization]** `CultureChanged` ist ein **schwaches Event** (`WeakReference`-Liste) – sonst halten View-Instanzen am Singleton-Dienst fest (Leak). Beim Testen beachten: Handler ohne starke Referenz können wegfallen.
 - **[Localization]** `LocalizationService.GetCatalog(culture)` liefert die Rohdaten einer Sprache (Tests, CSV-Export) – im Interface absichtlich nicht enthalten.
+- **[Localization]** Sprachnamen im UI kommen aus dem Katalog (`Language.{culture.Name}`), nicht aus `CultureInfo.DisplayName` – sonst zeigt die Liste OS-Sprache statt UI-Sprache und wechselt nicht live mit. Muster: `CultureOption` (analog `AccentOption`) mit `RefreshName` im `CultureChanged`-Handler.
+- **[Localization]** Listen-Items mit lokalisiertem Text brauchen einen Refresh im `CultureChanged`-Handler (`RefreshCultureNames`/`RefreshAccentNames`) **und** ein `OnPropertyChanged` für alle lokalisierten Properties – `{loc:Localize}`-Bindings aktualisieren sich selbst, VM-Properties (`=> _localization[...]`) nicht.
 - **[Avalonia 12]** `IBinding`, `InstancedBinding`, `IAvaloniaObject` und `[MarkupExtensionReturnType]` existieren **nicht mehr** → MarkupExtension gibt `Avalonia.Data.Binding` (mit `Source`/`Mode`) zurück, kein eigenes `IBinding`.
 - **[AXAML]** MarkupExtensions können keinen DI-Container auflösen → `LocalizationLocator.Current` (static, beim App-Start gesetzt, `null` im Designer ⇒ Key wird als Text angezeigt).
 - **[AXAML]** `Design.DataContext` nur bei parameterlosen VM-Konstruktoren; DI-VMs (z. B. `MainViewModel`) dürfen dort nicht stehen.
 - **[AXAML]** Symbol-Glyphen (Segoe Fluent Icons) brauchen `FontFamily="{StaticResource SymbolThemeFontFamily}"`.
 - **[MVVM]** Seiten-Views werden vom `ViewLocator` per Namenskonvention erzeugt (`XxxViewModel` → `Views.XxxView`) → Views brauchen parameterlose Konstruktoren.
+- **[MVVM]** `ViewLocator.Build` darf **kein** Literal rendern (Regel W6): Fallback über `LocalizationLocator.Current.Get("Errors.ViewNotFound", typeName)`; im Designer (`Current == null`) bleibt der Typname.
 - **[DI]** `ServiceProvider` beim Beenden disposen: `desktop.ShutdownRequested += (_, _) => _services?.Dispose();`
 - **[SemanticKernel]** `Kernel` ist teuer → lazy bauen und bei Settings-Änderung `ResetKernel()`.
 - **[Plugins]** Kein `Microsoft.SemanticKernel.Plugins.Core`-Paket verwenden (experimentell/archiviert; `FileIOPlugin` dort hat **keine** Sandbox) → eigene Plugins unter `src/Core/Plugins/BuiltIn/` mit `[KernelFunction]`.

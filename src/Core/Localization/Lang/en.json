@@ -48,6 +48,7 @@
   "Placeholder.Body": "This area is implemented in a later phase.",
   "Errors.Unknown": "Unknown error.",
   "Errors.LocalizationMissing": "Missing translation for '{0}'.",
+  "Errors.ViewNotFound": "No view found for '{0}'.",
   "Language.de": "German",
   "Language.en": "English"
 }

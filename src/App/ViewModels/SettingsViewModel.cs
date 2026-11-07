@@ -1,6 +1,5 @@
 using System;
 using System.Collections.ObjectModel;
-using System.Globalization;
 using System.Linq;
 using AvaloniaAgentWorkspace.App.Theming;
 using AvaloniaAgentWorkspace.Core.Interfaces;
@@ -27,11 +26,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _settings = settings;
         _kernel = kernel;
 
-        Cultures = new ObservableCollection<CultureInfo>(_localization.AvailableCultures);
-        _selectedCulture = Cultures.FirstOrDefault(c =>
-                                string.Equals(c.Name, _localization.CurrentCulture.Name, StringComparison.OrdinalIgnoreCase))
-                            ?? Cultures.FirstOrDefault()
-                            ?? CultureInfo.CurrentUICulture;
+        Cultures = new ObservableCollection<CultureOption>(
+            _localization.AvailableCultures.Select(static culture => new CultureOption(culture)));
+        RefreshCultureNames();
+        _selectedCulture = Cultures.FirstOrDefault(option =>
+                                string.Equals(
+                                    option.Culture.Name,
+                                    _localization.CurrentCulture.Name,
+                                    StringComparison.OrdinalIgnoreCase));
 
         AccentOptions = new ObservableCollection<AccentOption>(AccentPalette.Create());
         RefreshAccentNames();
@@ -48,12 +50,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _localization.CultureChanged += OnCultureChanged;
     }
 
-    public ObservableCollection<CultureInfo> Cultures { get; }
+    public ObservableCollection<CultureOption> Cultures { get; }
 
     public ObservableCollection<AccentOption> AccentOptions { get; }
 
     [ObservableProperty]
-    private CultureInfo _selectedCulture;
+    private CultureOption? _selectedCulture;
 
     [ObservableProperty]
     private string _theme;
@@ -90,15 +92,15 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public string TestConnectionLabel => _localization["Settings.TestConnection"];
 
-    partial void OnSelectedCultureChanged(CultureInfo value)
+    partial void OnSelectedCultureChanged(CultureOption? value)
     {
         if (value is null)
         {
             return;
         }
 
-        _localization.SetCulture(value);
-        _settings.Current.Language = value.Name;
+        _localization.SetCulture(value.Culture);
+        _settings.Current.Language = value.Culture.Name;
         _settings.Save();
     }
 
@@ -167,6 +169,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     private void OnCultureChanged(object? sender, CultureChangedEventArgs e)
     {
+        RefreshCultureNames();
         RefreshAccentNames();
 
         OnPropertyChanged(nameof(Title));
@@ -176,6 +179,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(AccentLabel));
         OnPropertyChanged(nameof(EndpointLabel));
         OnPropertyChanged(nameof(TestConnectionLabel));
+    }
+
+    private void RefreshCultureNames()
+    {
+        foreach (var option in Cultures)
+        {
+            option.RefreshName(_localization);
+        }
     }
 
     private void RefreshAccentNames()

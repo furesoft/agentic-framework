@@ -104,7 +104,6 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| UI.5 | Neue UI-Strings vollständig lokalisieren | ☐ | P0 | UI.2 | Alle Keys in `de.json` **und** `en.json` · `LocalizationTests` grün |
 
 ---
 

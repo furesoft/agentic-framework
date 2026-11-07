@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | UI.5 | UI-Strings vollständig lokalisiert (Sprachnamen, `ViewLocator`-Fallback) | ✅ |
 | 2026-11-07 | REPO.1 | Fremdänderungen übernommen (ToolKit-Dictionary entfernt, `.fake` ignoriert) | ✅ |
 | 2026-11-07 | UI.2.1 | Navigations-Labels sichtbar (`Header` + `Title` in `NavigationViewItem`) | ✅ |
 | 2026-11-07 | 2.4 | `WebScraperPlugin` — Webseiten zu Titel, Beschreibung, Text und Links reduzieren | ✅ |
@@ -39,6 +40,20 @@
 ---
 
 ## Details
+
+### [2026-11-07] UI.5 – UI-Strings vollständig lokalisiert
+- **Status:** ✅
+- **Dateien:**
+  - `src/App/ViewModels/CultureOption.cs` (neu) – Sprach-Option mit `Culture`, `LocalizationKey` (`Language.{code}`) und `RefreshName(...)`; Fallback auf `Culture.DisplayName`, wenn der Katalog den Key nicht kennt
+  - `src/App/ViewModels/SettingsViewModel.cs` – `Cultures` ist jetzt `ObservableCollection<CultureOption>`, `SelectedCulture` nullable, `OnSelectedCultureChanged` arbeitet auf `value.Culture`, neu `RefreshCultureNames()` (Ctor + `CultureChanged`)
+  - `src/App/Views/SettingsView.axaml` – Sprach-`DataTemplate` bindet `Name` statt `DisplayName`
+  - `src/App/ViewLocator.cs` – Fallback `"Not Found: " + name` ersetzt durch `LocalizationLocator.Current.Get("Errors.ViewNotFound", name)`
+  - `src/Core/Localization/Lang/de.json` / `en.json` – Key `Errors.ViewNotFound` (`Keine Ansicht gefunden für '{0}'.` / `No view found for '{0}'.`)
+  - `tests/…/LocalizationTests.cs` – 3 neue Tests (Sprachname je Kultur vorhanden, Sprachnamen folgen der aktiven Kultur, `ViewNotFound` wird formatiert)
+  - `.github/skills/avalonia-agent-workspace/SKILL.md` – Lokalisierungs-Gotchas + Test-Klassenname korrigiert
+- **Verifikation:** `dotnet build` → 0 Warnungen / 0 Fehler; `dotnet test` → 95/95 grün
+- **Entscheidungen:** Sprachnamen kommen aus dem Katalog (Regel W6), nicht aus `CultureInfo.DisplayName` — dadurch ist die Liste unabhängig von der OS-Sprache und wechselt live mit. `Errors.ViewNotFound` nutzt den vorhandenen `Get(key, params object?[])`-Overload statt String-Konkatenation. `SelectedCulture` ist nullable, weil `FirstOrDefault` ohne Treffer `null` liefert; der Handler ignoriert `null` (verhindert Rückkopplung beim Neuaufbau der Liste).
+- **Gotchas:** Die Keys `Language.de`/`Language.en` waren bereits vorhanden, aber toter Code — erst `CultureOption` macht sie wirksam. `ViewLocator.Build` läuft im Designer ohne `LocalizationLocator.Current` (`null`) → dann bleibt der Typname sichtbar, sonst gäbe es `NullReferenceException` in der Vorschau.
 
 ### [2026-11-07] REPO.1 – Fremdänderungen übernommen (ToolKit-Dictionary, `.gitignore`)
 - **Status:** ✅
