@@ -1,6 +1,7 @@
 # Master-Implementierungsplan: Avalonia AI-Agent Workspace
 
 **Target:** C# .NET 8/9, Avalonia UI, Semantic Kernel, LM Studio (local LLM)
+**Geplantes Upgrade:** .NET 10 LTS → siehe *Zurückgestellt: .NET 10 Migration* (Phase 9)
 **UI-Sprachen:** Deutsch + Englisch (erweiterbar) · **Versionierung:** GitVersion · **Distribution:** Velopack
 
 > ⚠️ **Dieses Dokument enthält ausschließlich OFFENE Arbeit.**
@@ -173,6 +174,22 @@ AvaloniaAgentWorkspace/
 
 ---
 
+## ⏸️ Zurückgestellt: .NET 10 Migration (Phase 9)
+
+> **Status:** geplant für später – noch nicht begonnen.
+> **Ausgangslage (Stand 2026-11-07):** 3 Projekte (`src/Core`, `src/App`, `tests/…Tests`) auf `net9.0` · SDK 10.0.403 installiert · Avalonia 12.1.5 / Semantic Kernel 1.82.0 / CommunityToolkit.Mvvm 8.4.2 sind `net10.0`-kompatibel · 1 veraltetes Paket (`xunit` 2.9.2, nur Tests) · 0 Vulnerabilities · 3 verhaltensrelevante API-Hinweise (`Api.0003`, advisory) in `src/Core`.
+> **Blocker:** Der Plan-Parser der VS-Code-Upgrade-Extension (Upgrade-MCP) konnte `.github/upgrades/scenarios/dotnet-version-upgrade/plan.md` nicht in Tasks zerlegen – `start_task` schlug reproduzierbar fehl, weil der interne LLM-Client der Extension nicht verfügbar ist. Das Szenario bleibt unter `.github/upgrades/scenarios/dotnet-version-upgrade/` (Assessment + Plan) erhalten; die Tasks unten werden **manuell** umgesetzt, sobald der Blocker behoben ist oder bewusst ohne das Szenario-Tooling gearbeitet wird.
+
+| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
+|---|------|--------|----------|--------------|---------------------|
+| 9.1 | .NET-10-Toolchain prüfen und `net9.0`-Baseline erfassen | ☐ | P1 | - | `dotnet --list-sdks` zeigt ein 10.0-SDK · `global.json`-Entscheidung dokumentiert · Baseline-Build + -Test grün mit festgehaltener Testanzahl |
+| 9.2 | Alle drei Projekte auf `net10.0` umstellen und veraltete Pakete heben | ☐ | P1 | 9.1 | Alle drei `.csproj` deklarieren **`net10.0`** ohne Plattform-Suffix und ohne `UseWindowsForms`/`UseWPF`/`SupportedOSPlatformVersion` · `xunit` auf aktuelle Version · Build 0 Fehler **0 Warnungen** · Testsuite grün · Commit `build(repo)!` |
+| 9.3 | Doku und Skills auf .NET 10 nachziehen | ☐ | P2 | 9.2 | Kein veraltetes `net9.0` mehr in Doku, Skills und CI · `implemented.md`-Eintrag inkl. Entscheidung gegen `net10.0-windows` · Central-Package-Management-Empfehlung dokumentiert |
+
+> **Festgelegte Entscheidungen:** Ziel ist **`net10.0` (LTS)** für alle Projekte · **kein** `net10.0-windows` und **kein** Multi-Targeting (die App ist Avalonia, nicht WPF/WinForms – die Assessment-Empfehlung dazu ist ein False Positive) · `.slnx` bleibt · Avalonia/SemanticKernel/Mvvm dürfen **nicht** zurückgestuft werden · Central Package Management wird bewusst **nach** der Migration erwogen (dann ohne `VersionOverride`-Friktion).
+
+---
+
 ## 🔁 Querschnittsanforderungen (gelten für JEDEN UI-Task)
 
 1. Alle sichtbaren Texte über Resource-Keys – **kein Literal** in `.axaml`/`.cs` (siehe `.github/instructions/localization.instructions.md`).
@@ -236,7 +253,7 @@ Implement Multi-Agent Workflows (pipeline A→B→C), Visual Graph Editor (NodeN
 Before implementing advanced features, please confirm:
 
 ### Core Scope
-1. **Target Framework:** .NET 8 LTS or .NET 9 (current)?
+1. **Target Framework:** .NET 8 LTS or .NET 9 (current)? → **entschieden:** `net9.0` bleibt vorerst, Migration auf **.NET 10 LTS** ist als Phase 9 eingeplant.
 2. **LM Studio Only?** Or also support Ollama, OpenAI, Azure OpenAI?
 3. **Plugin Isolation:** Is `AssemblyLoadContext` (collectible) sufficient, or need process isolation?
 
