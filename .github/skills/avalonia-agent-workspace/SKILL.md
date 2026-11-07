@@ -211,6 +211,10 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[MVVM]** `ComboBox` setzt `SelectedItem` beim Leeren auf `null` → `partial void OnXxxChanged` muss `null` abfangen, bevor gespeichert wird.
 - **[MVVM]** Preset-Auswahl (Vorlage belegt Felder vor): beim Anwenden das gewählte Objekt in einem Feld `_appliedTemplate` merken und in `OnSelectedTemplateChanged` per `ReferenceEquals` abbrechen, wenn das ViewModel die Auswahl selbst neu zuweist – sonst überschreibt ein `CultureChanged` die Nutzereingaben. Neu anwenden nur, solange die Felder noch exakt die Preset-Werte enthalten (`MatchesAppliedTemplate`).
 - **[PleasantUI]** `ContentDialog` hat **kein** `Title` und **keine** Button-Properties → Überschrift in `Content` legen, Buttons in `BottomPanelContent`; Ergebnis mit `ShowAsync<T>()` + `CloseAsync(object)` abholen. `PleasantSnackbar.Show(...)` ist **static** (kein Control instanziieren), `NotificationType` kommt aus `Avalonia.Controls.Notifications`.
+- **[Avalonia 12]** `IClipboard` hat **kein** `GetTextAsync` mehr (nur `SetDataAsync`/`TryGetDataAsync`/`ClearAsync`/`FlushAsync`) → Text über `ClipboardExtensions.TryGetTextAsync(this IClipboard)` (Namespace `Avalonia.Input.Platform`), `SetTextAsync` analog. Rückgabe `string?`.
+- **[Avalonia]** Clipboard gibt es nur am Fenster: `desktop.MainWindow?.Clipboard`; vor dem Anzeigen ist sie `null` → Lesevorgang in `OnLoaded` der View anstoßen, nicht im Konstruktor. Für Core/Test ohne UI: `NullClipboardReader` per `TryAddSingleton<IClipboardReader, …>()`, App überschreibt die Registrierung.
+- **[Prompt]** Laufzeit-Platzhalter (`{{current_date}}` etc.) synchron auflösen und den asynchronen Teil (Clipboard) in `RefreshAsync` **cachen** – nur so bleibt eine Live-Vorschau ohne `async`-Binding möglich. Unbekannte Tokens stehen lassen, sonst zerstört man Platzhalter aus Prompt-Templates.
+- **[C#]** `{{` in einem interpolierten String ist ein Escape für `{` → `$"{{topic}}"` ergibt `{topic}`. Beim Testen von Platzhalter-Texten (z. B. `{{user_name}}`) Erwartungen per Konkatenation bauen.
 
 ## Offene Fragen / zu verifizieren
 

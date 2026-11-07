@@ -34,6 +34,16 @@
                     </StackPanel>
 
                     <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding VariablesLabel}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding VariablesHint}"
+                                   Opacity="0.7"
+                                   TextWrapping="Wrap" />
+                        <Button Content="{Binding VariablesRefreshLabel}"
+                                Command="{Binding RefreshVariablesCommand}"
+                                HorizontalAlignment="Left" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="4">
                         <TextBlock Text="{Binding ContextLabel}" FontWeight="SemiBold" />
                         <TextBox Text="{Binding Context, Mode=TwoWay}"
                                  PlaceholderText="{Binding ContextHint}"

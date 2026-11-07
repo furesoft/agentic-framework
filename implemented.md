@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 4.5 | Variablen-Injektion im Prompt Builder (`{{current_date}}`, `{{user_name}}`, `{{clipboard}}`, `{{installed_plugins}}`) | ✅ |
 | 2026-11-07 | 4.9 | Prompt-Templates im Prompt Builder (Auswahl belegt das CO-STAR-Formular vor) | ✅ |
 | 2026-11-07 | 4.3.1 | Stil, Tonfall und Antwortformat als `AutoCompleteBox` mit lokalisierten Standardwerten | ✅ |
 | 2026-11-07 | UI.2.3 | Navigationsseiten rendern als View-Instanzen (kein roher Typname mehr) | ✅ |
@@ -50,6 +51,24 @@
 ---
 
 ## Details
+
+### [2026-11-07] 4.5 – Variablen-Injektion im Prompt Builder
+- **Status:** ✅
+- **Dateien:** `src/Core/Models/PromptVariableTokens.cs` (neu), `src/Core/Interfaces/IPromptVariableResolver.cs` (neu), `src/Core/Interfaces/IClipboardReader.cs` (neu), `src/Core/Services/PromptVariableResolver.cs` (neu), `src/Core/Services/NullClipboardReader.cs` (neu), `src/App/Services/AvaloniaClipboardReader.cs` (neu), `src/App/ViewModels/PromptBuilderViewModel.cs`, `src/App/Views/PromptBuilderView.axaml`, `src/App/Views/PromptBuilderView.axaml.cs`, `src/App/App.axaml.cs`, `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/Core/Localization/Lang/{de,en}.json`, `tests/AvaloniaAgentWorkspace.Tests/PromptVariableResolverTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen) · `dotnet test` ✅ (105/105, davon 10 neu)
+- **Entscheidungen:**
+  - Platzhalter-Syntax als Konstanten in `Core.Models.PromptVariableTokens` (`{{snake_case}}`) – technische Syntax, daher **nicht** lokalisiert; `All` speist sowohl den Resolver als auch die Hinweiszeile im UI.
+  - `Resolve` ist **synchron** und arbeitet ohne Regex (sequenzielle `string.Replace` mit `OrdinalIgnoreCase`); die asynchrone Clipboard-Lesung passiert vorab in `RefreshAsync` und wird gecacht – so kann die Live-Vorschau synchron bleiben.
+  - Unbekannte Platzhalter bleiben stehen, damit Platzhalter aus Prompt-Templates überleben; nur die vier bekannten Tokens werden ersetzt.
+  - `{{current_date}}` = ISO 8601 (`yyyy-MM-dd`, `InvariantCulture`, lokale Zeit) – eindeutig für das Modell und unabhängig von der UI-Kultur; injizierbarer `TimeProvider` für Tests.
+  - `{{installed_plugins}}` kommt aus `ISemanticKernelService.RegisteredPlugins` (kommagetrennt) – kein neuer Dienst nötig.
+  - Clipboard-Zugriff lebt im App-Layer (`AvaloniaClipboardReader`), `Core` registriert per `TryAddSingleton<IClipboardReader, NullClipboardReader>()` → Core-Tests und Nicht-UI-Konsumenten laufen ohne UI; die App-Registrierung gewinnt unabhängig von der Reihenfolge.
+  - UI: eigener Abschnitt „Variablen“ mit Hinweiszeile (alle Tokens) und Button „Zwischenablage neu einlesen“; der Button ist nötig, weil der Clipboard-Wert gecacht ist.
+- **Gotchas:**
+  - **Avalonia 12:** `IClipboard.GetTextAsync()` existiert nicht mehr – Text kommt über die Erweiterungsmethode `ClipboardExtensions.TryGetTextAsync(this IClipboard)` (Namespace `Avalonia.Input.Platform`); Rückgabe ist `string?`.
+  - Das Clipboard ist erst nach dem Anzeigen des Fensters erreichbar → `PromptBuilderView.OnLoaded` stößt `RefreshVariablesCommand` an, sonst bliebe `{{clipboard}}` bis zum ersten Klick leer.
+  - Schlägt das Lesen fehl (z. B. kein `MainWindow`, Clipboard belegt), wird `_clipboardText` auf leer gesetzt und eine Warnung geloggt – die Vorschau darf daran nicht scheitern.
+  - Im Test darf `{{topic}}` **nicht** in einem interpolierten String stehen: `$"{{topic}}"` ergibt `{topic}` – Erwartung per Konkatenation bauen; `DateTimeOffset.UtcDateTime.ToString(...)` braucht `CultureInfo.InvariantCulture` für stabile Erwartungen.
 
 ### [2026-11-07] 4.9 – Prompt-Templates im Prompt Builder
 - **Status:** ✅

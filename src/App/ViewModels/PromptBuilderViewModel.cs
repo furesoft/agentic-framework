@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -16,6 +17,7 @@ namespace AvaloniaAgentWorkspace.App.ViewModels;
 public sealed partial class PromptBuilderViewModel : ViewModelBase
 {
     private readonly ILocalizationService _localization;
+    private readonly IPromptVariableResolver _variableResolver;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
 
     private IReadOnlyList<string> _styleOptions = [];
@@ -26,11 +28,16 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
 
     /// <summary>Initializes a new instance of the <see cref="PromptBuilderViewModel"/> class.</summary>
     /// <param name="localization">Localization service.</param>
-    public PromptBuilderViewModel(ILocalizationService localization)
+    /// <param name="variableResolver">Resolver of the runtime placeholders.</param>
+    public PromptBuilderViewModel(
+        ILocalizationService localization,
+        IPromptVariableResolver variableResolver)
     {
         ArgumentNullException.ThrowIfNull(localization);
+        ArgumentNullException.ThrowIfNull(variableResolver);
 
         _localization = localization;
+        _variableResolver = variableResolver;
         _cultureHandler = OnCultureChanged;
         _localization.CultureChanged += _cultureHandler;
 
@@ -95,6 +102,16 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
     /// <summary>Gets the localized empty-state text of the preview pane.</summary>
     public string EmptyPreview => _localization["PromptBuilder.Empty"];
 
+    /// <summary>Gets the localized heading of the variable section.</summary>
+    public string VariablesLabel => _localization["PromptBuilder.Variables"];
+
+    /// <summary>Gets the localized hint listing the supported placeholders.</summary>
+    public string VariablesHint =>
+        _localization.Get("PromptBuilder.VariablesHint", string.Join("  ·  ", _variableResolver.Tokens));
+
+    /// <summary>Gets the localized label of the clipboard refresh button.</summary>
+    public string VariablesRefreshLabel => _localization["PromptBuilder.VariablesRefresh"];
+
     /// <summary>Gets the localized suggestions offered for the style field.</summary>
     public IReadOnlyList<string> StyleOptions => _styleOptions;
 
@@ -116,7 +133,7 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
         || !string.IsNullOrWhiteSpace(Audience)
         || !string.IsNullOrWhiteSpace(Response);
 
-    /// <summary>Gets the composed CO-STAR prompt.</summary>
+    /// <summary>Gets the composed CO-STAR prompt with all runtime placeholders resolved.</summary>
     public string GeneratedPrompt
     {
         get
@@ -130,7 +147,7 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
             AppendSection(builder, "PromptBuilder.Audience", Audience);
             AppendSection(builder, "PromptBuilder.Response", Response);
 
-            return builder.ToString().TrimEnd();
+            return _variableResolver.Resolve(builder.ToString().TrimEnd());
         }
     }
 
@@ -170,6 +187,14 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
     /// </summary>
     [ObservableProperty]
     private PromptBuilderTemplate? _selectedTemplate;
+
+    /// <summary>Re-reads the clipboard so <c>{{clipboard}}</c> reflects its current content.</summary>
+    [RelayCommand]
+    private async Task RefreshVariablesAsync()
+    {
+        await _variableResolver.RefreshAsync();
+        OnPropertyChanged(nameof(GeneratedPrompt));
+    }
 
     /// <summary>Clears all input fields and the template selection.</summary>
     [RelayCommand]
@@ -405,6 +430,9 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
         OnPropertyChanged(nameof(ResetLabel));
         OnPropertyChanged(nameof(PreviewLabel));
         OnPropertyChanged(nameof(EmptyPreview));
+        OnPropertyChanged(nameof(VariablesLabel));
+        OnPropertyChanged(nameof(VariablesHint));
+        OnPropertyChanged(nameof(VariablesRefreshLabel));
 
         ReloadSuggestionLists();
         OnPropertyChanged(nameof(StyleOptions));

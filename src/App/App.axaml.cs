@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using AvaloniaAgentWorkspace.App.Services;
 using AvaloniaAgentWorkspace.App.Theming;
 using AvaloniaAgentWorkspace.App.ViewModels;
 using AvaloniaAgentWorkspace.App.Views;
@@ -45,6 +46,9 @@ public partial class App : Application
 
         services.AddLogging(builder => builder.AddDebug().SetMinimumLevel(LogLevel.Information));
         services.AddCoreServices();
+
+        // The clipboard only exists in the running desktop application.
+        services.AddSingleton<IClipboardReader, AvaloniaClipboardReader>();
 
         services.AddSingleton<ChatViewModel>();
         services.AddSingleton<AgentEditorViewModel>();

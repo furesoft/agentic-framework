@@ -124,7 +124,6 @@ AvaloniaAgentWorkspace/
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
 | 4.2 | Implement Agent Config JSON serialization (prompt, temp, plugins) | ☐ | P0 | - | Save/load works |
-| 4.5 | Variable Injection: `{{current_date}}`, `{{user_name}}`, `{{clipboard}}`, `{{installed_plugins}}` | ☐ | P1 | - | Placeholders resolve at runtime |
 | 4.6 | Prompt Optimizer Agent (meta-agent for best practices) | ☐ | P2 | 4.4 | Improves prompts with guardrails, examples |
 | 4.7 | Prompt A/B Testing Workbench | ☐ | P2 | 4.2 | Compare 2 agents side-by-side |
 | 4.8 | Export/Import Agent Cards (.json/.zip with plugins) | ☐ | P1 | 4.2 | Shareable agent packages |

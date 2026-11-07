@@ -4,6 +4,7 @@ using AvaloniaAgentWorkspace.Core.Localization;
 using AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
 using AvaloniaAgentWorkspace.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace AvaloniaAgentWorkspace.Core.DependencyInjection;
@@ -59,6 +60,17 @@ public static class CoreServiceCollectionExtensions
 
         services.AddTransient<IMCPServerAdapter>(sp =>
             new LocalMcpAdapter(sp.GetService<ILoggerFactory>()));
+
+        // The app layer replaces this with a reader that reaches the real clipboard. TryAdd
+        // keeps that override regardless of the registration order.
+        services.TryAddSingleton<IClipboardReader, NullClipboardReader>();
+
+        services.AddSingleton<IPromptVariableResolver>(sp =>
+            new PromptVariableResolver(
+                sp.GetRequiredService<ISemanticKernelService>(),
+                sp.GetRequiredService<IClipboardReader>(),
+                null,
+                sp.GetService<ILogger<PromptVariableResolver>>()));
 
         return services;
     }
