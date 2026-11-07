@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 5.9-fix | Denk-Block klappt beim ersten Antwort-Fragment zu, ist auf 180 px begrenzt (scrollbar) und die Tipp-Animation sitzt jetzt in der Antwort-Bubble statt unter der Liste | ✅ |
 | 2026-11-07 | Tray-Autonomie | Chat-Overlay und Tray-Icon überleben das Schließen des Hauptfensters: `ShutdownMode.OnExplicitShutdown`, Fenster-✕ legt die App in den Tray | ✅ |
 | 2026-11-07 | 4.6 | Prompt-Optimierer als eingebaute Agent-Vorlage: Meta-Agent überarbeitet Prompts nach Best Practices (Rolle, Aufgabe, Format, Grenzen, Beispiele) mit Leitplanken gegen erfundene Anforderungen, `Temperature` 0.3 | ✅ |
 | 2026-11-07 | 5.9 | Reasoning-Anzeige live und ausklappbar: SSE-Mitschnitt von `reasoning_content` am HTTP-Handler, getrennte Stream-Fragmente, Denk-Block mit Dauer in der Überschrift, eigenes Session-Feld | ✅ |
@@ -94,6 +95,22 @@
 ---
 
 ## Details
+
+### [2026-11-07] 5.9-fix – Denk-Block faltet früh zu, Tipp-Animation in der Bubble
+
+**Status:** ✅ (Build grün ohne neue Warnungen, 538 Tests grün)
+
+- **Dateien:** `src/App/ViewModels/ChatMessageItemViewModel.cs`, `src/App/ViewModels/ChatViewModel.cs`, `src/App/Views/ChatView.axaml`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (538/538)
+- **Entscheidungen:**
+  - Die Denk-Dauer wird nicht mehr erst im `finally` gestoppt, sondern beim **ersten** Nicht-Reasoning-Fragment: `reasoningStopwatch.Stop()` + `CompleteReasoning(...)`. Damit klappt der Block exakt dann zu, wenn die Antwort beginnt, und die Überschrift zeigt sofort die endgültige Dauer.
+  - Das `finally` faltet nur noch nach, wenn **kein** Antworttext kam (`!answer.IsReasoningComplete`) – deckt Abbruch oder reine Denk-Antwort ab.
+  - Neues `ChatMessageItemViewModel.IsStreaming` steuert die drei Punkte; gesetzt vor dem Streamen, im `finally` zurückgesetzt. Wiederhergestellte Nachrichten aus dem Store sind nie „streaming“.
+  - Die Punkte wandern in das Antwort-Bubble-Template (`IsVisible="{Binding IsStreaming}"`), die frühere Variante unter der Liste (`IsVisible="{Binding IsBusy}"`) entfällt.
+  - Reasoning-Text liegt in einem `ScrollViewer` mit `MaxHeight="180"` und deaktiviertem horizontalem Scrollen, damit lange Denk-Texte die Bubble nicht sprengen.
+- **Gotchas:**
+  - `IsBusy` bleibt global für die Command-Sperre zuständig – für die Anzeige pro Nachricht ist es unbrauchbar, weil es nicht sagt, *welche* Bubble gerade streamt.
+  - `CompleteReasoning` muss idempotent bleiben: es wird jetzt aus zwei Pfaden (Fragment + `finally`) erreicht, der Guard `IsReasoningComplete` verhindert doppeltes Setzen der Dauer.
 
 ### [2026-11-07] Tray-Autonomie – Overlay lebt unabhängig vom Hauptfenster
 

@@ -342,6 +342,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         }
 
         var answer = new ChatMessageItemViewModel(_localization, _clipboardWriter, ChatRole.Assistant);
+        answer.IsStreaming = true;
         Messages.Add(answer);
 
         // Measured from the first reasoning fragment to the first answer fragment, so the header
@@ -367,7 +368,10 @@ public sealed partial class ChatViewModel : ViewModelBase
 
                 if (reasoningStopwatch.IsRunning)
                 {
+                    // The first answer fragment ends the thinking phase: measure it and fold the
+                    // block away right here instead of waiting for the whole answer to finish.
                     reasoningStopwatch.Stop();
+                    answer.CompleteReasoning(reasoningStopwatch.Elapsed);
                 }
 
                 answer.AppendContent(fragment.Text);
@@ -395,9 +399,12 @@ public sealed partial class ChatViewModel : ViewModelBase
         }
         finally
         {
-            if (hasReasoning)
+            answer.IsStreaming = false;
+
+            if (hasReasoning && !answer.IsReasoningComplete)
             {
-                // The block folds away once the answer is there — also after a cancellation.
+                // Only for a stream that ended without any answer text — otherwise the block was
+                // already folded when the first fragment arrived.
                 answer.CompleteReasoning(reasoningStopwatch.Elapsed);
             }
 

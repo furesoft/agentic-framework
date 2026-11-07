@@ -103,6 +103,13 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     [ObservableProperty]
     private bool _isReasoningExpanded;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the answer is still arriving. Drives the typing
+    /// animation inside the bubble; restored messages are never streaming.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isStreaming;
+
     /// <summary>Gets a value indicating whether the message has reasoning to show at all.</summary>
     public bool HasReasoning => !string.IsNullOrEmpty(Reasoning);
 
