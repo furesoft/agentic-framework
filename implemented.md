@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 8.5b | Eingebaute Agenten-Vorlagen: `BuiltInAgentCatalog` in Core (Schlüssel statt Texte), Auswahl im Agent-Editor legt eine editierbare Kopie an, Vorlagen „Lokaler Assistent“, „Karten-Assistent“ und neu „Markdown-Assistent“ | ✅ |
 | 2026-11-07 | 8.5 | Adaptive Cards: `AdaptiveCardParser` erkennt `AdaptiveCard`-JSON in Assistenten-Antworten (Fence oder nacktes Objekt), `AdaptiveCardView` rendert sie im Chat, Beispiel-Agent `Karten-Assistent` liefert strukturierte Antworten | ✅ |
 | 2026-11-07 | MP.9 | Lokale Provider automatisch erkennen: `ILocalProviderDiscoveryService` prüft LM Studio `:1234` und Ollama `:11434` parallel über den Modell-Katalog, Settings-UI bietet Treffer zum Übernehmen an | ✅ |
 | 2026-11-07 | MP.6 | Settings-UI für Provider: Anbieterauswahl, Endpoint, Modell (mit Dropdown aus `IModelCatalogService`), API-Key (nur zur Laufzeit) und Verbindungstest mit Inline-Ergebnis | ✅ |
@@ -115,6 +116,37 @@
 - OpenRouter sendet Preise als **String** (`"0.000003"`), deshalb `decimal.TryParse` mit `CultureInfo.InvariantCulture`; einige kompatible Server senden Zahlen – beides wird akzeptiert.
 - Kein `InternalsVisibleTo` in Core: der Parser ist `private` und wird ausschließlich über HTTP-Stubs getestet.
 - Der Katalog nutzt denselben Platzhalter-Key wie die Probe; ein fehlender echter Key äußert sich daher als `Unauthorized` (401) und nicht als Client-Fehler.
+
+### [2026-11-07] 8.5b – Eingebaute Agenten-Vorlagen
+
+**Status:** ✅
+
+**Dateien:**
+- `src/Core/Agents/BuiltInAgentDefinition.cs` (neu: `record (Id, NameKey, DescriptionKey, PromptKey, Temperature = 0.7)`)
+- `src/Core/Agents/BuiltInAgentCatalog.cs` (neu: `All` mit `general`/`adaptive-card`/`markdown`, Konstanten für die IDs, `Find(id)`)
+- `src/App/ViewModels/BuiltInAgentOption.cs` (neu: lokalisierter Name/Description je Definition, `Refresh()` bei Sprachwechsel)
+- `src/App/ViewModels/AgentEditorViewModel.cs` (`BuiltInAgents`, `SelectedBuiltInAgent`, `HasSelectedBuiltInAgent`, `AddBuiltInAgentCommand`, `BuiltInLabel`/`AddBuiltInLabel`, Seeding aus dem Katalog, `CreateFromDefinition` ersetzt `CreateSampleAgent`/`CreateAdaptiveCardSampleAgent`)
+- `src/App/Views/AgentEditorView.axaml` (ComboBox + „Hinzufügen“ statt Button „Karten-Beispiel“)
+- `src/Core/Localization/Lang/de.json` / `en.json` (`AgentEditor.MarkdownSample*`, `BuiltInLabel`, `AddBuiltIn`; `CardSampleButton` entfernt)
+- `tests/AvaloniaAgentWorkspace.Tests/BuiltInAgentCatalogTests.cs` (neu, 11 Tests)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Fehler, 0 Warnungen
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release` → 490/490 grün (479 + 11 neue)
+- `powershell -File tools/Test-Localization.ps1` → „Localization check passed“ (284 Keys je Katalog)
+
+**Entscheidungen:**
+- **Katalog in Core, nur Schlüssel:** `BuiltInAgentDefinition` speichert `NameKey`/`DescriptionKey`/`PromptKey` und keinen sichtbaren Text – damit bleibt Core UI- und sprachfrei und die i18n-Regel gilt auch für Vorlagen.
+- **Vorlage = Kopie, kein geteilter Agent:** „Hinzufügen“ materialisiert die Definition über `ILocalizationService` in einen normalen `AgentConfig`. Der Nutzer darf ihn frei ändern, ohne die Vorlage zu verlieren; ein späterer Katalog-Zuwachs wirkt nur auf neu angelegte Kopien.
+- **Erststart speist sich aus dem Katalog:** die Seeding-Schleife ersetzt die zwei fest verdrahteten Beispiel-Agenten, sodass eine neue Vorlage nur Katalogzeile + drei Keys braucht. Bestehende `agents.json` bleiben unberührt – dort hilft der Picker.
+- **Markdown-Vorlage als Testfall für 5.3:** der Prompt fordert Überschriften, Listen, Tabellen, Zitate und Codeblöcke mit Sprachangabe an, also genau die Elemente, die `MarkdownView` darstellt. Zusammen mit dem Karten-Agenten sind beide Render-Pfade ohne Modell-Tricks testbar.
+- **Ein Bedienfeld statt zweier Buttons:** der bisherige Sonderbutton „Karten-Beispiel“ wäre mit jeder weiteren Vorlage gewachsen; die ComboBox skaliert und zeigt die Auswahl lokalisiert an.
+
+**Gotchas:**
+- **ComboBox braucht `Mode=TwoWay`:** ohne ihn bleibt `SelectedBuiltInAgent` beim ersten Öffnen `null` und `AddBuiltInAgentCommand` dauerhaft deaktiviert.
+- **`CanExecute` an den Property-Wechsel koppeln:** `[NotifyCanExecuteChangedFor(nameof(AddBuiltInAgentCommand))]` am Feld ist Pflicht, sonst bleibt der Button grau, obwohl eine Vorlage gewählt ist.
+- **Katalogschlüssel sind für `Test-Localization.ps1` unsichtbar:** dort stehen reine String-Literale, nicht `_localization["…"]`; ein Tippfehler im Key fällt erst zur Laufzeit auf (INFO „defined but never referenced“ ist daher normal).
+- **`Temperature` ist `double` in der Definition, `decimal?` im ViewModel:** die Umwandlung passiert in `AgentItemViewModel.FromModel`; das Katalogfeld bewusst `double`, weil `AgentConfig` es so hält.
 
 ### [2026-11-07] 8.5 – Adaptive Cards / Dynamic UI from Agent
 

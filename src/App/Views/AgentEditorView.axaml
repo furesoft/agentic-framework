@@ -35,7 +35,6 @@
                 <StackPanel Grid.Row="1" Spacing="8">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Content="{Binding NewLabel}" Command="{Binding NewCommand}" />
-                        <Button Content="{Binding CardSampleLabel}" Command="{Binding NewAdaptiveCardSampleCommand}" />
                         <Button Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" />
                         <Button Content="{Binding ReloadLabel}" Command="{Binding ReloadCommand}" />
                     </StackPanel>
@@ -43,6 +42,26 @@
                         <Button Content="{Binding ExportCardLabel}" Command="{Binding ExportCardCommand}" />
                         <Button Content="{Binding ExportPackageLabel}" Command="{Binding ExportPackageCommand}" />
                         <Button Content="{Binding ImportLabel}" Command="{Binding ImportCommand}" />
+                    </StackPanel>
+
+                    <!-- Built-in agents: the picker adds an editable copy, never a shared instance. -->
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding BuiltInLabel}" FontSize="12" FontWeight="SemiBold" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <ComboBox Grid.Column="0"
+                                      HorizontalAlignment="Stretch"
+                                      ItemsSource="{Binding BuiltInAgents}"
+                                      SelectedItem="{Binding SelectedBuiltInAgent, Mode=TwoWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:BuiltInAgentOption">
+                                        <TextBlock Text="{Binding Name}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button Grid.Column="1"
+                                    Content="{Binding AddBuiltInLabel}"
+                                    Command="{Binding AddBuiltInAgentCommand}" />
+                        </Grid>
                     </StackPanel>
                 </StackPanel>
 

@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using AvaloniaAgentWorkspace.Core.Agents;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -54,11 +55,18 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
 
         Agents = [];
         Agents.CollectionChanged += OnAgentsChanged;
+
+        BuiltInAgents = [.. BuiltInAgentCatalog.All.Select(definition => new BuiltInAgentOption(definition, _localization))];
+        SelectedBuiltInAgent = BuiltInAgents.Count == 0 ? null : BuiltInAgents[0];
+
         LoadAgents();
     }
 
     /// <summary>Gets the available agent configurations.</summary>
     public ObservableCollection<AgentItemViewModel> Agents { get; }
+
+    /// <summary>Gets the built-in agents that can be added as an editable copy.</summary>
+    public ObservableCollection<BuiltInAgentOption> BuiltInAgents { get; }
 
     /// <summary>Gets a value indicating whether an agent is selected.</summary>
     public bool HasSelection => SelectedAgent is not null;
@@ -99,8 +107,11 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
     /// <summary>Gets the localized label of the create button.</summary>
     public string NewLabel => _localization["AgentEditor.NewAgent"];
 
-    /// <summary>Gets the localized label of the button that adds the adaptive card sample agent.</summary>
-    public string CardSampleLabel => _localization["AgentEditor.CardSampleButton"];
+    /// <summary>Gets the localized label of the built-in agent picker.</summary>
+    public string BuiltInLabel => _localization["AgentEditor.BuiltInLabel"];
+
+    /// <summary>Gets the localized label of the button that adds the chosen built-in agent.</summary>
+    public string AddBuiltInLabel => _localization["AgentEditor.AddBuiltIn"];
 
     /// <summary>Gets the localized label of the delete button.</summary>
     public string DeleteLabel => _localization["AgentEditor.DeleteAgent"];
@@ -129,11 +140,19 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether there are agents to export as a package.</summary>
     public bool HasAgents => Agents.Count > 0;
 
+    /// <summary>Gets a value indicating whether a built-in agent is chosen for adding.</summary>
+    public bool HasSelectedBuiltInAgent => SelectedBuiltInAgent is not null;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
     [NotifyCanExecuteChangedFor(nameof(DeleteCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportCardCommand))]
     private AgentItemViewModel? _selectedAgent;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedBuiltInAgent))]
+    [NotifyCanExecuteChangedFor(nameof(AddBuiltInAgentCommand))]
+    private BuiltInAgentOption? _selectedBuiltInAgent;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSaveError))]
@@ -157,11 +176,16 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
         SelectedAgent = agent;
     }
 
-    /// <summary>Adds the example agent that answers with adaptive cards and selects it.</summary>
-    [RelayCommand]
-    private void NewAdaptiveCardSample()
+    /// <summary>Adds an editable copy of the selected built-in agent and selects it.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelectedBuiltInAgent))]
+    private void AddBuiltInAgent()
     {
-        var agent = AgentItemViewModel.FromModel(CreateAdaptiveCardSampleAgent());
+        if (SelectedBuiltInAgent is null)
+        {
+            return;
+        }
+
+        var agent = AgentItemViewModel.FromModel(CreateFromDefinition(SelectedBuiltInAgent.Definition));
 
         Agents.Add(agent);
         SelectedAgent = agent;
@@ -371,8 +395,11 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
 
             if (Agents.Count == 0 && !_store.StoreExists)
             {
-                Agents.Add(AgentItemViewModel.FromModel(CreateSampleAgent()));
-                Agents.Add(AgentItemViewModel.FromModel(CreateAdaptiveCardSampleAgent()));
+                foreach (var definition in BuiltInAgentCatalog.All)
+                {
+                    Agents.Add(AgentItemViewModel.FromModel(CreateFromDefinition(definition)));
+                }
+
                 Persist();
             }
 
@@ -384,20 +411,15 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
         }
     }
 
-    /// <summary>Creates the localized example agent used when no configuration exists yet.</summary>
-    private AgentConfig CreateSampleAgent() => new()
+    /// <summary>Creates a localized, editable agent from a built-in definition.</summary>
+    /// <param name="definition">Definition to materialize.</param>
+    /// <returns>A new configuration; the caller owns it and may edit it freely.</returns>
+    private AgentConfig CreateFromDefinition(BuiltInAgentDefinition definition) => new()
     {
-        Name = _localization["AgentEditor.SampleName"],
-        Description = _localization["AgentEditor.SampleDescription"],
-        SystemPrompt = _localization["AgentEditor.SamplePrompt"],
-    };
-
-    /// <summary>Creates the localized example agent that answers with adaptive cards.</summary>
-    private AgentConfig CreateAdaptiveCardSampleAgent() => new()
-    {
-        Name = _localization["AgentEditor.CardSampleName"],
-        Description = _localization["AgentEditor.CardSampleDescription"],
-        SystemPrompt = _localization["AgentEditor.CardSamplePrompt"],
+        Name = _localization[definition.NameKey],
+        Description = _localization[definition.DescriptionKey],
+        SystemPrompt = _localization[definition.PromptKey],
+        Temperature = definition.Temperature,
     };
 
     /// <summary>Tracks added and removed agents and writes the list after every structural change.</summary>
@@ -462,12 +484,18 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
         OnPropertyChanged(nameof(PluginsLabel));
         OnPropertyChanged(nameof(PluginsHint));
         OnPropertyChanged(nameof(NewLabel));
-        OnPropertyChanged(nameof(CardSampleLabel));
+        OnPropertyChanged(nameof(BuiltInLabel));
+        OnPropertyChanged(nameof(AddBuiltInLabel));
         OnPropertyChanged(nameof(DeleteLabel));
         OnPropertyChanged(nameof(ReloadLabel));
         OnPropertyChanged(nameof(StorageHint));
         OnPropertyChanged(nameof(ExportCardLabel));
         OnPropertyChanged(nameof(ExportPackageLabel));
         OnPropertyChanged(nameof(ImportLabel));
+
+        foreach (var option in BuiltInAgents)
+        {
+            option.Refresh();
+        }
     }
 }
