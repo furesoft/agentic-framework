@@ -39,6 +39,17 @@ public interface IPluginPermissionService
     /// <param name="permissions">Capabilities to approve.</param>
     void Grant(string packageId, PluginPermission permissions);
 
+    /// <summary>
+    /// Replaces the approval of a package with exactly the given capabilities and persists the
+    /// decision. Used by the per-plugin settings, where every capability is toggled on its own.
+    /// </summary>
+    /// <param name="packageId">NuGet package id.</param>
+    /// <param name="permissions">
+    /// The capabilities to approve. <see cref="PluginPermission.None"/> removes the approval
+    /// entirely, so the settings file never carries an entry that grants nothing.
+    /// </param>
+    void SetGranted(string packageId, PluginPermission permissions);
+
     /// <summary>Withdraws every approval of a package and persists the decision.</summary>
     /// <param name="packageId">NuGet package id.</param>
     /// <returns><see langword="true"/> when an approval was removed, otherwise <see langword="false"/>.</returns>

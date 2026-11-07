@@ -116,14 +116,6 @@ AvaloniaAgentWorkspace/
 
 ---
 
-## ✅ Phase 6: Plugin Marketplace & Management
-
-| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
-|---|------|--------|----------|--------------|---------------------|
-| 6.5 | Plugin Settings UI (permissions; API-Key-Persistenz zurückgestellt, siehe Phase MP) | ☐ | P1 | - | Per-plugin config |
-
----
-
 ## ✅ Phase 7: CI/CD, Versionierung & Distribution
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |

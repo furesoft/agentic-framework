@@ -85,6 +85,38 @@ public sealed class PluginPermissionService : IPluginPermissionService
     }
 
     /// <inheritdoc />
+    public void SetGranted(string packageId, PluginPermission permissions)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(packageId);
+
+        var key = Normalize(packageId);
+
+        // Approving nothing is the same as never having approved: the entry is dropped so the
+        // settings file only ever lists capabilities the user actually allowed.
+        if (permissions == PluginPermission.None)
+        {
+            Revoke(packageId);
+            return;
+        }
+
+        var formatted = PluginPermissions.Format(permissions);
+
+        lock (_sync)
+        {
+            if (_settingsService.Current.PluginPermissions.TryGetValue(key, out var existing) &&
+                string.Equals(existing, formatted, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _settingsService.Current.PluginPermissions[key] = formatted;
+            _settingsService.Save();
+        }
+
+        PermissionsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <inheritdoc />
     public bool Revoke(string packageId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(packageId);

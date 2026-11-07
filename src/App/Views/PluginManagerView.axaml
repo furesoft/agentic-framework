@@ -89,7 +89,7 @@
                             <pui:PleasantBorder Margin="0,0,0,8">
                                 <Grid Margin="12"
                                       ColumnDefinitions="*,Auto"
-                                      RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
+                                      RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
                                       RowSpacing="4"
                                       ColumnSpacing="12">
                                     <StackPanel Grid.Row="0" Grid.Column="0"
@@ -134,6 +134,8 @@
                                         <Button Content="{Binding ToggleLabel}"
                                                 Command="{Binding ToggleActivationCommand}"
                                                 IsEnabled="{Binding CanToggle}" />
+                                        <Button Content="{Binding SettingsToggleLabel}"
+                                                Command="{Binding ToggleSettingsCommand}" />
                                         <Button Content="{Binding UninstallLabel}"
                                                 Command="{Binding RequestUninstallCommand}"
                                                 IsEnabled="{Binding CanUninstall}"
@@ -166,10 +168,86 @@
                                                 Command="{Binding InspectCommand}" />
                                         <Button Content="{loc:Localize PluginManager.Grant}"
                                                 Command="{Binding GrantCommand}"
-                                                IsVisible="{Binding CanGrant}" />
+                                                IsVisible="{Binding ShowGrantShortcut}" />
                                         <Button Content="{loc:Localize PluginManager.Revoke}"
                                                 Command="{Binding RevokeCommand}"
-                                                IsVisible="{Binding CanRevoke}" />
+                                                IsVisible="{Binding ShowRevokeShortcut}" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Row="6" Grid.ColumnSpan="2"
+                                                Spacing="8"
+                                                Margin="0,8,0,0"
+                                                IsVisible="{Binding IsSettingsOpen}">
+                                        <TextBlock Text="{Binding SettingsHint}"
+                                                   FontSize="11"
+                                                   Opacity="0.6"
+                                                   TextWrapping="Wrap" />
+
+                                        <TextBlock Text="{Binding PermissionsHeading}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold" />
+                                        <StackPanel Spacing="2">
+                                            <CheckBox Content="{Binding FileSystemLabel}"
+                                                      IsChecked="{Binding GrantFileSystem}"
+                                                      IsVisible="{Binding RequiresFileSystem}" />
+                                            <CheckBox Content="{Binding NetworkLabel}"
+                                                      IsChecked="{Binding GrantNetwork}"
+                                                      IsVisible="{Binding RequiresNetwork}" />
+                                            <CheckBox Content="{Binding SystemLabel}"
+                                                      IsChecked="{Binding GrantSystem}"
+                                                      IsVisible="{Binding RequiresSystem}" />
+                                        </StackPanel>
+
+                                        <TextBlock Text="{Binding ConfigHeading}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding SettingsEmpty}"
+                                                   FontSize="12"
+                                                   Opacity="0.5"
+                                                   IsVisible="{Binding !HasSettings}" />
+                                        <ItemsControl ItemsSource="{Binding Settings}"
+                                                      IsVisible="{Binding HasSettings}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:PluginSettingEntryViewModel">
+                                                    <Grid ColumnDefinitions="160,*,Auto"
+                                                          ColumnSpacing="8"
+                                                          Margin="0,0,0,4">
+                                                        <TextBlock Grid.Column="0"
+                                                                   Text="{Binding Key}"
+                                                                   FontSize="12"
+                                                                   VerticalAlignment="Center"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                        <TextBox Grid.Column="1"
+                                                                 Text="{Binding Value, UpdateSourceTrigger=LostFocus}"
+                                                                 FontSize="12" />
+                                                        <Button Grid.Column="2"
+                                                                Content="{Binding RemoveLabel}"
+                                                                Command="{Binding RemoveCommand}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <TextBlock Text="{Binding SettingsFailureText}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   TextWrapping="Wrap"
+                                                   IsVisible="{Binding HasSettingsFailure}" />
+
+                                        <Grid ColumnDefinitions="160,*,Auto"
+                                              ColumnSpacing="8">
+                                            <TextBox Grid.Column="0"
+                                                     Text="{Binding NewSettingKey, UpdateSourceTrigger=PropertyChanged}"
+                                                     PlaceholderText="{Binding KeyPlaceholder}"
+                                                     FontSize="12" />
+                                            <TextBox Grid.Column="1"
+                                                     Text="{Binding NewSettingValue, UpdateSourceTrigger=PropertyChanged}"
+                                                     PlaceholderText="{Binding ValuePlaceholder}"
+                                                     FontSize="12" />
+                                            <Button Grid.Column="2"
+                                                    Content="{Binding AddSettingLabel}"
+                                                    Command="{Binding AddSettingCommand}" />
+                                        </Grid>
                                     </StackPanel>
                                 </Grid>
                             </pui:PleasantBorder>

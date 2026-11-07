@@ -58,6 +58,16 @@ public sealed class AppSettings
     public Dictionary<string, string> PluginPermissions { get; set; } = [];
 
     /// <summary>
+    /// Configuration values the user set per plugin package id, as an opaque key/value list.
+    /// Keys are stored lower-cased, because NuGet package ids are case-insensitive.
+    /// </summary>
+    /// <remarks>
+    /// Values are persisted in plain text. Secrets such as API keys are deliberately not handled
+    /// here; they belong to the encrypted profile storage.
+    /// </remarks>
+    public Dictionary<string, Dictionary<string, string>> PluginSettings { get; set; } = [];
+
+    /// <summary>
     /// Gets the profile requests use by default: the one <see cref="ActiveProviderId"/> points at,
     /// or the first configured profile when that id is unknown.
     /// </summary>

@@ -18,6 +18,7 @@ public sealed partial class PluginManagerViewModel : ViewModelBase
     private readonly ISemanticKernelService _kernel;
     private readonly IPluginPackageManager _packageManager;
     private readonly IPluginPermissionService _permissions;
+    private readonly IPluginSettingsService _pluginSettings;
     private readonly INuGetPluginLoader _loader;
     private readonly ILocalizationService _localization;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
@@ -27,24 +28,28 @@ public sealed partial class PluginManagerViewModel : ViewModelBase
     /// <param name="kernel">Semantic Kernel service providing the registered plugins.</param>
     /// <param name="packageManager">Package manager providing the installed plugin packages.</param>
     /// <param name="permissions">Service that owns the approved capabilities.</param>
+    /// <param name="pluginSettings">Service that owns the per-package configuration values.</param>
     /// <param name="loader">Loader used to read the requirement from a package.</param>
     /// <param name="localization">Localization service.</param>
     public PluginManagerViewModel(
         ISemanticKernelService kernel,
         IPluginPackageManager packageManager,
         IPluginPermissionService permissions,
+        IPluginSettingsService pluginSettings,
         INuGetPluginLoader loader,
         ILocalizationService localization)
     {
         ArgumentNullException.ThrowIfNull(kernel);
         ArgumentNullException.ThrowIfNull(packageManager);
         ArgumentNullException.ThrowIfNull(permissions);
+        ArgumentNullException.ThrowIfNull(pluginSettings);
         ArgumentNullException.ThrowIfNull(loader);
         ArgumentNullException.ThrowIfNull(localization);
 
         _kernel = kernel;
         _packageManager = packageManager;
         _permissions = permissions;
+        _pluginSettings = pluginSettings;
         _loader = loader;
         _localization = localization;
         _cultureHandler = OnCultureChanged;
@@ -150,7 +155,12 @@ public sealed partial class PluginManagerViewModel : ViewModelBase
 
         foreach (var package in packages)
         {
-            var item = new InstalledPluginItemViewModel(_localization, _permissions, _loader, package);
+            var item = new InstalledPluginItemViewModel(
+                _localization,
+                _permissions,
+                _pluginSettings,
+                _loader,
+                package);
             item.PackageRemoved += OnPackageRemoved;
             InstalledPlugins.Add(item);
         }

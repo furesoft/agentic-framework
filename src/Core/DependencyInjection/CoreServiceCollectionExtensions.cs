@@ -136,6 +136,11 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<IPluginPermissionService>(sp =>
             new PluginPermissionService(sp.GetRequiredService<IAppSettingsService>()));
 
+        // Owns the configuration values the user set per plugin package. Plugins declare no
+        // settings schema, so the list is kept opaque and only persisted.
+        services.AddSingleton<IPluginSettingsService>(sp =>
+            new PluginSettingsService(sp.GetRequiredService<IAppSettingsService>()));
+
         // The default loader searches the public NuGet feed. Hosts without network access can
         // still swap in NullNuGetPluginLoader; TryAdd keeps that override regardless of order.
         services.TryAddSingleton<INuGetPluginLoader>(sp =>

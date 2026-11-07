@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 6.5 | Plugin-Konfiguration pro Paket: Einstellungs-Panel im Plugin-Manager mit granularen Freigabe-Checkboxen und einer host-verwalteten Schlüssel/Wert-Liste (`IPluginSettingsService`) | ✅ |
 | 2026-11-07 | 8.5c-fix | Kartentexte waren unsichtbar: `Foreground = null` im `TextBlock`-Initializer hebelte die Vererbung aus (Text wurde vermessen, aber nicht gezeichnet) – Farb-Override jetzt nur noch bedingt | ✅ |
 | 2026-11-07 | 8.5c | Adaptive Cards nativ gerendert: `Iciclecreek`-Renderer (Avalonia 11) entfernt, eigener `Controls.AdaptiveCardView` für Avalonia 12, dazu eine Drei-Punkte-Tipp-Animation während der LLM-Antwort | ✅ |
 | 2026-11-07 | 8.5b | Eingebaute Agenten-Vorlagen: `BuiltInAgentCatalog` in Core (Schlüssel statt Texte), Auswahl im Agent-Editor legt eine editierbare Kopie an, Vorlagen „Lokaler Assistent“, „Karten-Assistent“ und neu „Markdown-Assistent“ | ✅ |
@@ -118,6 +119,42 @@
 - OpenRouter sendet Preise als **String** (`"0.000003"`), deshalb `decimal.TryParse` mit `CultureInfo.InvariantCulture`; einige kompatible Server senden Zahlen – beides wird akzeptiert.
 - Kein `InternalsVisibleTo` in Core: der Parser ist `private` und wird ausschließlich über HTTP-Stubs getestet.
 - Der Katalog nutzt denselben Platzhalter-Key wie die Probe; ein fehlender echter Key äußert sich daher als `Unauthorized` (401) und nicht als Client-Fehler.
+
+### [2026-11-07] 6.5 – Plugin-Einstellungen pro Paket
+
+**Status:** ✅
+
+**Dateien:**
+- `src/Core/Interfaces/IPluginSettingsService.cs` (neu: `GetSettings`, `Set`, `Remove`, `SettingsChanged`)
+- `src/Core/Services/PluginSettingsService.cs` (neu: kopierte, case-insensitive Sicht auf `AppSettings.PluginSettings`)
+- `src/Core/Settings/AppSettings.cs` (`PluginSettings`: `Dictionary<string, Dictionary<string, string>>`)
+- `src/Core/Interfaces/IPluginPermissionService.cs` + `src/Core/Services/PluginPermissionService.cs` (`SetGranted` ersetzt die Freigaben eines Pakets durch genau die übergebene Menge)
+- `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (DI-Registrierung)
+- `src/App/ViewModels/PluginSettingEntryViewModel.cs` (neu: eine Schlüssel/Wert-Zeile, schreibt beim Verlassen des Feldes durch)
+- `src/App/ViewModels/InstalledPluginItemViewModel.cs` (Panel-Zustand, Freigabe-Checkboxen, Hinzufügen/Entfernen, Geheimnis-Prüfung)
+- `src/App/ViewModels/PluginManagerViewModel.cs` (`IPluginSettingsService` durchgereicht)
+- `src/App/Views/PluginManagerView.axaml` (Einstellungs-Panel, 7. Grid-Zeile)
+- `src/Core/Localization/Lang/de.json`, `en.json` (12 neue Keys je Katalog)
+- `tests/AvaloniaAgentWorkspace.Tests/PluginSettingsServiceTests.cs` (neu: 17 Tests)
+- `.github/skills/avalonia-agent-workspace/SKILL.md` (Wissen ergänzt)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Fehler, 0 Warnungen
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release` → 507/507 grün
+- `powershell -File tools/Test-Localization.ps1` → „Localization check passed“ (296 Keys je Katalog)
+
+**Entscheidungen:**
+- **Kein Settings-Schema in Plugins:** Pakete deklarieren keine Konfigurationsfelder, deshalb speichert der Host eine **opake** Schlüssel/Wert-Liste pro Paket-ID. Der Dienst interpretiert weder Schlüssel noch Wert und funktioniert damit auch für Plugins, die er nicht kennt.
+- **Geheimnisse werden abgelehnt:** Da die Werte im Klartext in `appsettings.user.json` landen, blockiert die UI Schlüssel mit `apikey`/`password`/`secret`/`token`-Muster und verweist auf die verschlüsselte Profilverwaltung (Phase MP) statt still zu speichern.
+- **Granulare Freigaben statt Grant/Revoke-Buttons:** `SetGranted` macht die drei Checkboxen (Dateisystem/Netzwerk/System) zur einzigen Bedienfläche; die alten Kurzbefehle bleiben nur sichtbar, solange das Panel geschlossen ist (`ShowGrantShortcut`/`ShowRevokeShortcut`).
+- **Case-insensitive Schlüssel:** ein nur anders geschriebener Schlüssel aktualisiert den bestehenden Eintrag, statt einen zweiten anzulegen; die Paket-ID wird normalisiert (klein geschrieben).
+- **Schreibzeitpunkt:** `PluginSettingEntryViewModel.Value` schreibt beim Fokusverlust (`UpdateSourceTrigger=LostFocus`), damit nicht jeder Tastendruck eine Datei-Speicherung auslöst.
+
+**Gotchas:**
+- `InstalledPluginItemViewModel`s Konstruktor hat `IPluginSettingsService` bekommen – **beide** Aufrufstellen mussten angepasst werden (`PluginManagerViewModel`); instanziiert wird der Typ sonst nirgends.
+- `TextBox.Watermark` ist in Avalonia 12 obsolet (`AVLN5001`) → `PlaceholderText` verwenden.
+- Ein leerer Eintrag wird beim Entfernen des letzten Werts komplett aus `PluginSettings` gelöscht, sonst entstehen leere Hüllen in der Einstellungsdatei.
+- Der Localization-Check meldet `PluginManager.Settings.Open`/`.Close`/`.Remove` als „nie referenziert“ – ein False Positive des Literal-Scanners (bedingte Ausdrücke/ctor-Zuweisungen); nur `INFO`, kein Handlungsbedarf.
 
 ### [2026-11-07] 8.5c-fix – Unsichtbare Kartentexte
 
