@@ -28,8 +28,12 @@ public partial class App : Application
 
     // The tray menu entries are kept so a runtime culture change can retitle them.
     private NativeMenuItem? _overlayMenuItem;
+    private NativeMenuItem? _agentsMenuItem;
     private NativeMenuItem? _mainWindowMenuItem;
     private NativeMenuItem? _exitMenuItem;
+
+    // The agent submenu mirrors the agent store; it is rebuilt whenever the store reports a change.
+    private IAgentConfigStore? _agentStore;
 
     public override void Initialize()
     {
@@ -167,6 +171,9 @@ public partial class App : Application
         var overlayItem = new NativeMenuItem();
         overlayItem.Click += (_, _) => ToggleOverlay();
 
+        // One submenu entry per stored agent, each opening the overlay on that agent.
+        var agentsItem = new NativeMenuItem { Menu = new NativeMenu() };
+
         var mainWindowItem = new NativeMenuItem();
         mainWindowItem.Click += (_, _) => ShowMainWindow(desktop);
 
@@ -175,11 +182,13 @@ public partial class App : Application
 
         var menu = new NativeMenu();
         menu.Items.Add(overlayItem);
+        menu.Items.Add(agentsItem);
         menu.Items.Add(mainWindowItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(exitItem);
 
         _overlayMenuItem = overlayItem;
+        _agentsMenuItem = agentsItem;
         _mainWindowMenuItem = mainWindowItem;
         _exitMenuItem = exitItem;
 
@@ -194,12 +203,36 @@ public partial class App : Application
 
         _localization = localization;
         localization.CultureChanged += OnCultureChanged;
+
+        _agentStore = _services?.GetService<IAgentConfigStore>();
+
+        if (_agentStore is not null)
+        {
+            _agentStore.AgentsChanged += OnAgentsChanged;
+        }
+
         ApplyTrayTexts();
+        RebuildAgentMenu();
 
         TrayIcon.SetIcons(this, new TrayIcons { _trayIcon });
     }
 
     private void ToggleOverlay()
+    {
+        if (_overlayWindow is { IsVisible: true })
+        {
+            _overlayWindow.Hide();
+            return;
+        }
+
+        ShowOverlay();
+    }
+
+    /// <summary>
+    /// Shows the chat overlay, reusing the instance that is already alive so the conversation
+    /// survives repeated tray clicks.
+    /// </summary>
+    private void ShowOverlay()
     {
         if (_services is null)
         {
@@ -212,14 +245,61 @@ public partial class App : Application
             _overlayWindow.Closed += OnOverlayClosed;
         }
 
-        if (_overlayWindow.IsVisible)
+        _overlayWindow.Show();
+        _overlayWindow.Activate();
+    }
+
+    /// <summary>
+    /// Opens the chat overlay on the agent the user picked in the tray submenu.
+    /// </summary>
+    /// <param name="agentId">The identifier of the delivered agent.</param>
+    private void OpenChatForAgent(string agentId)
+    {
+        if (_services is null)
         {
-            _overlayWindow.Hide();
             return;
         }
 
-        _overlayWindow.Show();
-        _overlayWindow.Activate();
+        _services.GetRequiredService<ChatViewModel>().TrySelectAgent(agentId);
+        ShowOverlay();
+    }
+
+    private void OnAgentsChanged(object? sender, EventArgs e) =>
+        Dispatcher.UIThread.Post(RebuildAgentMenu);
+
+    /// <summary>
+    /// Mirrors the stored agents into the tray submenu. Without agents the submenu holds a single
+    /// disabled entry, so the menu never opens empty.
+    /// </summary>
+    private void RebuildAgentMenu()
+    {
+        if (_localization is null || _agentsMenuItem?.Menu is not { } menu)
+        {
+            return;
+        }
+
+        menu.Items.Clear();
+
+        var agents = _agentStore?.Load() ?? [];
+
+        if (agents.Count == 0)
+        {
+            menu.Items.Add(new NativeMenuItem
+            {
+                Header = _localization["Tray.Agents.Empty"],
+                IsEnabled = false,
+            });
+
+            return;
+        }
+
+        foreach (var agent in agents)
+        {
+            var agentId = agent.Id;
+            var item = new NativeMenuItem { Header = agent.Name };
+            item.Click += (_, _) => OpenChatForAgent(agentId);
+            menu.Items.Add(item);
+        }
     }
 
     private void OnOverlayClosed(object? sender, EventArgs e)
@@ -271,6 +351,11 @@ public partial class App : Application
             _overlayMenuItem.Header = _localization["Tray.OpenOverlay"];
         }
 
+        if (_agentsMenuItem is not null)
+        {
+            _agentsMenuItem.Header = _localization["Tray.Agents"];
+        }
+
         if (_mainWindowMenuItem is not null)
         {
             _mainWindowMenuItem.Header = _localization["Tray.ShowMainWindow"];
@@ -289,6 +374,12 @@ public partial class App : Application
         {
             _localization.CultureChanged -= OnCultureChanged;
             _localization = null;
+        }
+
+        if (_agentStore is not null)
+        {
+            _agentStore.AgentsChanged -= OnAgentsChanged;
+            _agentStore = null;
         }
 
         if (_trayIcon is not null)

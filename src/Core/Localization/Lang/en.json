@@ -292,6 +292,8 @@
   "Language.en": "English",
   "Tray.ToolTip": "Agentic Framework – open the chat overlay with one click",
   "Tray.OpenOverlay": "Open chat overlay",
+  "Tray.Agents": "Agents",
+  "Tray.Agents.Empty": "No agents configured",
   "Tray.ShowMainWindow": "Show main window",
   "Tray.Exit": "Exit",
   "ChatOverlay.Title": "Chat overlay",
