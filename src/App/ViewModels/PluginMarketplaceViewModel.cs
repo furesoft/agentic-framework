@@ -22,6 +22,7 @@ public sealed partial class PluginMarketplaceViewModel : ViewModelBase
     private const int PageSize = 25;
 
     private readonly INuGetPluginLoader _loader;
+    private readonly IPluginPermissionService _permissions;
     private readonly ILocalizationService _localization;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
 
@@ -43,14 +44,20 @@ public sealed partial class PluginMarketplaceViewModel : ViewModelBase
     private bool _hasSearched;
 
     /// <summary>Initializes a new instance of the <see cref="PluginMarketplaceViewModel"/> class.</summary>
-    /// <param name="loader">Loader that queries the NuGet feed.</param>
+    /// <param name="loader">Loader that queries the NuGet feed and installs a package.</param>
+    /// <param name="permissions">Service that owns the approved capabilities.</param>
     /// <param name="localization">Localization service.</param>
-    public PluginMarketplaceViewModel(INuGetPluginLoader loader, ILocalizationService localization)
+    public PluginMarketplaceViewModel(
+        INuGetPluginLoader loader,
+        IPluginPermissionService permissions,
+        ILocalizationService localization)
     {
         ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(permissions);
         ArgumentNullException.ThrowIfNull(localization);
 
         _loader = loader;
+        _permissions = permissions;
         _localization = localization;
         _cultureHandler = OnCultureChanged;
         _localization.CultureChanged += _cultureHandler;
@@ -143,7 +150,7 @@ public sealed partial class PluginMarketplaceViewModel : ViewModelBase
 
             foreach (var package in packages)
             {
-                Results.Add(new MarketplacePackageItemViewModel(_localization, package));
+                Results.Add(new MarketplacePackageItemViewModel(_localization, _loader, _permissions, package));
             }
 
             HasSearched = true;

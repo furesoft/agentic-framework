@@ -1,12 +1,17 @@
 using System;
+using System.Linq;
+using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Plugins.Contracts;
+using AvaloniaAgentWorkspace.Core.Plugins.Security;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace AvaloniaAgentWorkspace.App.ViewModels;
 
 /// <summary>
-/// List entry for one hit of a NuGet search in the marketplace.
+/// List entry for one hit of a NuGet search in the marketplace, including the install action.
 /// </summary>
 /// <remarks>
 /// The search result carries optional metadata only, so every derived text is nullable-safe and
@@ -16,19 +21,34 @@ namespace AvaloniaAgentWorkspace.App.ViewModels;
 public sealed partial class MarketplacePackageItemViewModel : ObservableObject
 {
     private readonly ILocalizationService _localization;
+    private readonly INuGetPluginLoader _loader;
+    private readonly IPluginPermissionService _permissions;
     private readonly string? _authors;
     private readonly long? _downloadCount;
     private readonly DateTimeOffset? _published;
 
+    private PluginPermission? _pendingPermissions;
+    private string? _failure;
+
     /// <summary>Initializes a new instance of the <see cref="MarketplacePackageItemViewModel"/> class.</summary>
     /// <param name="localization">Localization service.</param>
+    /// <param name="loader">Loader that installs and activates the package.</param>
+    /// <param name="permissions">Service that owns the approved capabilities.</param>
     /// <param name="package">Package the feed returned.</param>
-    public MarketplacePackageItemViewModel(ILocalizationService localization, NuGetPluginPackage package)
+    public MarketplacePackageItemViewModel(
+        ILocalizationService localization,
+        INuGetPluginLoader loader,
+        IPluginPermissionService permissions,
+        NuGetPluginPackage package)
     {
         ArgumentNullException.ThrowIfNull(localization);
+        ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(permissions);
         ArgumentNullException.ThrowIfNull(package);
 
         _localization = localization;
+        _loader = loader;
+        _permissions = permissions;
 
         PackageId = package.PackageId;
         Version = package.Version;
@@ -39,6 +59,11 @@ public sealed partial class MarketplacePackageItemViewModel : ObservableObject
         _authors = string.IsNullOrWhiteSpace(package.Authors) ? null : package.Authors;
         _downloadCount = package.DownloadCount;
         _published = package.Published;
+
+        // A package that is already active stays active after a new search, so the entry shows its
+        // state instead of offering the install button again.
+        IsActive = _loader.LoadedPlugins.Any(
+            loaded => string.Equals(loaded.PackageId, PackageId, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Gets the NuGet package id.</summary>
@@ -89,6 +114,75 @@ public sealed partial class MarketplacePackageItemViewModel : ObservableObject
     /// <summary>Gets a value indicating whether <see cref="PublishedText"/> carries a value.</summary>
     public bool HasPublished => _published is not null;
 
+    /// <summary>Gets a value indicating whether the package is installed and activated.</summary>
+    public bool IsActive { get; private set; }
+
+    /// <summary>Gets a value indicating whether an install is running right now.</summary>
+    public bool IsInstalling { get; private set; }
+
+    /// <summary>Gets a value indicating whether the install button is usable.</summary>
+    public bool CanInstall => !IsActive && !IsInstalling;
+
+    /// <summary>Gets the localized install button label.</summary>
+    public string InstallLabel => IsInstalling
+        ? _localization["Marketplace.Installing"]
+        : IsActive
+            ? _localization["Marketplace.Active"]
+            : _localization["Marketplace.Install"];
+
+    /// <summary>Gets a value indicating whether the consent panel is open.</summary>
+    public bool ShowConsent => _pendingPermissions is { } pending && !IsActive && pending != PluginPermission.None;
+
+    /// <summary>Gets the localized consent text naming the capabilities the package requires.</summary>
+    public string ConsentText => _pendingPermissions is { } pending
+        ? _localization.Get("Marketplace.Consent", Format(pending))
+        : string.Empty;
+
+    /// <summary>Gets the localized label of the approve button.</summary>
+    public string ApproveLabel => _localization["Marketplace.ApproveAndInstall"];
+
+    /// <summary>Gets the localized label of the cancel button.</summary>
+    public string CancelLabel => _localization["Marketplace.Cancel"];
+
+    /// <summary>Gets a value indicating whether the last install failed.</summary>
+    public bool HasFailure => _failure is not null;
+
+    /// <summary>Gets the localized install failure, or an empty string.</summary>
+    public string FailureText => _failure ?? string.Empty;
+
+    /// <summary>Installs and activates the package.</summary>
+    /// <returns>A task that completes when the attempt finished.</returns>
+    [RelayCommand(CanExecute = nameof(CanInstall))]
+    private async Task InstallAsync()
+    {
+        await ActivateAsync();
+    }
+
+    /// <summary>Approves the capabilities the refused package requires and installs it again.</summary>
+    /// <returns>A task that completes when the attempt finished.</returns>
+    [RelayCommand(CanExecute = nameof(ShowConsent))]
+    private async Task ApproveAsync()
+    {
+        if (_pendingPermissions is not { } required)
+        {
+            return;
+        }
+
+        _permissions.Grant(PackageId, required);
+        _pendingPermissions = null;
+        RefreshInstallState();
+
+        await ActivateAsync();
+    }
+
+    /// <summary>Closes the consent panel without approving anything.</summary>
+    [RelayCommand]
+    private void DismissConsent()
+    {
+        _pendingPermissions = null;
+        RefreshInstallState();
+    }
+
     /// <summary>Raises change notifications for every localized text after a culture change.</summary>
     public void RefreshLocalizedText()
     {
@@ -97,5 +191,68 @@ public sealed partial class MarketplacePackageItemViewModel : ObservableObject
         OnPropertyChanged(nameof(AuthorsText));
         OnPropertyChanged(nameof(DownloadsText));
         OnPropertyChanged(nameof(PublishedText));
+        OnPropertyChanged(nameof(InstallLabel));
+        OnPropertyChanged(nameof(ConsentText));
+        OnPropertyChanged(nameof(ApproveLabel));
+        OnPropertyChanged(nameof(CancelLabel));
+    }
+
+    private async Task ActivateAsync()
+    {
+        if (IsActive || IsInstalling)
+        {
+            return;
+        }
+
+        IsInstalling = true;
+        _failure = null;
+        RefreshInstallState();
+
+        try
+        {
+            await _loader.LoadAsync(PackageId, Version);
+
+            _pendingPermissions = null;
+            IsActive = true;
+        }
+        catch (PluginPermissionDeniedException denied)
+        {
+            // The package is installed but not activated: the loader refuses before anything
+            // reaches the kernel. Approving and retrying is the only way forward, so the entry
+            // asks instead of only reporting.
+            _pendingPermissions = denied.Required;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _failure = _localization.Get("Marketplace.InstallFailed", exception.Message);
+        }
+        finally
+        {
+            IsInstalling = false;
+            RefreshInstallState();
+        }
+    }
+
+    private void RefreshInstallState()
+    {
+        OnPropertyChanged(nameof(IsActive));
+        OnPropertyChanged(nameof(IsInstalling));
+        OnPropertyChanged(nameof(CanInstall));
+        OnPropertyChanged(nameof(InstallLabel));
+        OnPropertyChanged(nameof(ShowConsent));
+        OnPropertyChanged(nameof(ConsentText));
+        OnPropertyChanged(nameof(HasFailure));
+        OnPropertyChanged(nameof(FailureText));
+        InstallCommand.NotifyCanExecuteChanged();
+        ApproveCommand.NotifyCanExecuteChanged();
+    }
+
+    private string Format(PluginPermission permissions)
+    {
+        var names = PluginPermissions.Split(permissions);
+
+        return names.Count == 0
+            ? _localization["PluginManager.Permission.None"]
+            : string.Join(", ", names.Select(name => _localization["PluginManager.Permission." + name]));
     }
 }

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 6.2 | Install-Button im Marketplace: `LoadAsync` installiert und aktiviert, bei fehlender Freigabe Inline-Consent mit „Freigeben und installieren“ | ✅ |
 | 2026-11-07 | 6.1 | `PluginMarketplaceView` + `PluginMarketplaceViewModel`: NuGet-Suche mit Ergebnisliste, Prerelease-Filter und lokalisierten Paketdetails | ✅ |
 | 2026-11-07 | 3.9 | Plugin-Berechtigungen (FS/Network/System): Deklaration, Einwilligung vor Aktivierung, Freigabe/Widerruf in der Plugin-Verwaltung | ✅ |
 | 2026-11-07 | 3.8 | Plugin entladen (`UnloadAsync`/`UninstallAsync`): Kernel-Funktionen abgemeldet, Navigationsseiten entfernt, ALC entsorgt | ✅ |
@@ -65,6 +66,26 @@
 ---
 
 ## Details
+
+### [2026-11-07] 6.2 – Install-Button im Marketplace (One-Click-Install)
+
+**Status:** ✅
+
+- **Dateien:**
+  - App: `src/App/ViewModels/MarketplacePackageItemViewModel.cs` (Install-Status, Consent, Commands), `src/App/ViewModels/PluginMarketplaceViewModel.cs` (`IPluginPermissionService` injiziert, an die Items durchgereicht), `src/App/Views/PluginMarketplaceView.axaml` (Install-Button je Treffer, Consent-Panel, Fehlertext)
+  - Katalog: `src/Core/Localization/Lang/{de,en}.json` (7 neue `Marketplace.*`-Schlüssel)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` → 0 Warnungen / 0 Fehler · `dotnet test AvaloniaAgentWorkspace.slnx` → **319/319 grün** · manuell: Sichtprüfung des Klicks „Installieren“ offen (braucht echtes NuGet-Paket)
+- **Entscheidungen:**
+  - **Erst laden, dann fragen.** Der Button ruft direkt `INuGetPluginLoader.LoadAsync(id, version)` – dieser Pfad installiert **und** aktiviert. Die Rechte werden nicht vorab separat gelesen (`GetRequiredPermissionsAsync` würde ein zweites Komponieren bedeuten); stattdessen liefert eine `PluginPermissionDeniedException` die geforderten Rechte bereits mit.
+  - **Inline-Consent statt Dialog.** Es gibt keinen Dialog-Service in der App (gleiche Lücke wie bei 3.9). Die Nachfrage erscheint deshalb im Treffer selbst: Text mit den benötigten Rechten plus „Freigeben und installieren“ / „Abbrechen“.
+  - **Freigabe dann Wiederholung:** Zustimmen ruft `IPluginPermissionService.Grant(id, required)` und danach erneut `LoadAsync`; das Paket ist zu diesem Zeitpunkt schon entpackt, der zweite Aufruf aktiviert es ohne erneuten Download.
+  - **Zustand je Treffer statt globalem Busy-Flag:** Jeder Treffer hat eigenes `IsInstalling`/`IsActive`, damit parallele Installationen und die übrige Suche nicht blockieren. `IsActive` wird beim Aufbau aus `INuGetPluginLoader.LoadedPlugins` gelesen – ein bereits aktives Paket zeigt „Aktiv“ statt eines Buttons.
+  - **Rechte-Namen wiederverwendet:** Die Anzeige nutzt `PluginPermissions.Split` und die vorhandenen Schlüssel `PluginManager.Permission.*`; keine doppelten Übersetzungen für dieselben Flags.
+- **Gotchas:**
+  - `LoadAsync` wirft `InvalidOperationException`/„already loaded“, wenn das Paket bereits geladen ist – der `IsActive`-Vorabcheck (case-insensitive Vergleich auf `PackageId`) verhindert den Aufruf, `CanInstall` bleibt dabei `false`.
+  - `PluginPermissionDeniedException` erbt von `InvalidOperationException`: der `catch` muss **vor** dem allgemeinen `catch (Exception)` stehen, sonst landet die Einwilligung im Fehlertext.
+  - Der Consent-Text beschreibt `denied.Required` (nicht `Missing`), damit der Nutzer sieht, was das Paket **insgesamt** verlangt; `Grant` deckt genau diese Menge ab.
+  - `IsInstalling`/`IsActive` sind keine `[ObservableProperty]`-Felder, sondern Properties mit `RefreshInstallState()`-Benachrichtigung – so werden `InstallLabel`, `CanInstall`, `ShowConsent` und beide `CanExecute`-Zustände in einem Zug aktuell.
 
 ### [2026-11-07] 6.1 – Plugin-Marketplace mit NuGet-Suche
 
