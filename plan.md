@@ -131,8 +131,7 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 7.2 | `.github/workflows/ci.yml`: restore → build → test → Localization-Check → Artefakte | ☐ | P0 | - | Workflow grün auf PR & main |
-| 7.3 | Velopack-Setup: `vpk`-Tool, `vpk pack`, Update-Feed-Konfiguration | ☐ | P0 | 7.2 | Setup-Installer + Update-Pakete erzeugt |
+| 7.3 | Velopack-Setup: `vpk`-Tool, `vpk pack`, Update-Feed-Konfiguration | ☐ | P0 | - | Setup-Installer + Update-Pakete erzeugt |
 | 7.4 | `.github/workflows/release.yml`: Tag → Velopack-Paket → GitHub Release + Feed | ☐ | P0 | 7.3 | Neues Release installierbar, Update erkannt |
 | 7.5 | Auto-Update-Check in App (`UpdateManager`) + lokalisierter UI-Hinweis | ☐ | P1 | 7.3 | Update-Dialog erscheint, Strings lokalisiert |
 | 7.6 | Code-Signing vorbereiten (Secrets, optional aktivierbar) | ☐ | P2 | 7.4 | Signierte Binaries ohne Workflow-Änderung |

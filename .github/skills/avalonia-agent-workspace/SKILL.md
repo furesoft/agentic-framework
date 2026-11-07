@@ -33,6 +33,14 @@ dotnet run   --project src/App/AvaloniaAgentWorkspace.App.csproj
 
 **Commit-Regel:** pro Feature ein Conventional Commit (`feat(core): …`) – Details in `.github/copilot-instructions.md`.
 
+## CI (`.github/workflows/ci.yml`)
+
+Ein Job, `windows-latest`: Checkout mit `fetch-depth: 0` → .NET **9.0.x + 10.0.x** → `restore` → `build -c Release --no-restore -warnaserror` → `test --no-build` (TRX nach `artifacts/test-results`) → `pwsh tools/Test-Localization.ps1` → `publish` nach `artifacts/publish` → `upload-artifact`.
+
+- **Zwei SDKs** sind Pflicht: das `.slnx`-Format baut nur das .NET-10-SDK, die Tests laufen aber auf der 9.0-Runtime.
+- **Kein GitHub-Remote:** das Projekt liegt auf `git.furesoft.de` (GitLab-artig) – der Workflow läuft dort erst nach Spiegelung oder Portierung nach GitLab CI.
+- **Localization-Gate:** `tools/Test-Localization.ps1` prüft Katalog-Parität, Duplikate, leere Werte **und** jeden aus XAML/C# referenzierten Schlüssel (`{loc:Localize Key}`, `.Get("Key"`, `.GetLocalized("Key"`, `_localization["Key"]`). Unreferenzierte Schlüssel sind nur `INFO` (dynamisch gebildete Keys wie `Plugins.{id}.Description`).
+
 ## Versionierung (GitVersion)
 
 Alle Projekte bekommen ihre Version aus `GitVersion.yml` (Repo-Root) über `Directory.Build.props` → `GitVersion.MsBuild` **6.8.2** (`PrivateAssets="all"`). Kein `<Version>` in den `.csproj`!
@@ -305,6 +313,12 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[GitVersion]** Fehlerbild: GitVersion schreibt `INFO`/`WARN`-Zeilen mitten in die Build-Ausgabe, ein Konfigurationsfehler erscheint als `MSB3073` („Der Befehl … wurde mit dem Code 1 beendet"), nicht als Compilerfehler. Die Variablen stehen danach in `obj/gitversion.json`.
 - **[GitVersion]** Ohne Tag ist `VersionSourceSemVer` = `0.0.0` und `VersionSourceIncrement` = `None` → Conventional-Commit-Inkremente bleiben folgenlos, bis der erste Tag existiert. In CI `actions/checkout` mit `fetch-depth: 0` (flacher Klon = keine Commits/Tags = falsche Version).
 - **[Build]** Verwaister `testhost`-Prozess hält `…Tests.dll` → `MSB3026/MSB3027` (Retry-Warnungen, Build „erfolgreich" mit 1 Warnung). Vor dem Prüfen eines warnungsfreien Builds `Get-Process testhost | Stop-Process -Force`.
+
+- **[CI]** `$PSScriptRoot` ist in PowerShell-Parameter-Defaults **leer** (PS 5.1) → Repo-Pfad nach dem `param`-Block auflösen, nicht als Default.
+- **[CI]** `$error` ist in PowerShell eine schreibgeschützte automatische Variable → nie als Schleifenvariable verwenden.
+- **[CI]** Beim Scannen nach Lokalisierungs-Keys `["…"]` **nicht** pauschal matchen: das trifft auch fremde Dictionaries (Sprach-Alias `"vb.net"` im `SyntaxHighlighter`) → Muster auf `_localization["Key"]` einschränken.
+- **[CI]** `ConvertFrom-Json` verwirft doppelte Schlüssel still → Duplikate im Katalog nur per Regex auf dem Rohtext erkennen.
+- **[CI]** GitHub Actions braucht `fetch-depth: 0`, sonst liefert GitVersion `VersionSourceSemVer=0.0.0`.
 
 ## Offene Fragen / zu verifizieren
 

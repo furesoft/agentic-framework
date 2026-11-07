@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 7.2 | CI-Pipeline: `.github/workflows/ci.yml` (restore → build → test → Localization-Check → Publish + Artefakte) und `tools/Test-Localization.ps1` als Gate für referenzierte Schlüssel | ✅ |
 | 2026-11-07 | 7.1 | GitVersion-basierte Versionierung: `GitVersion.yml` (GitHubFlow, Branch-Strategien, Conventional-Commit-Inkremente) + `Directory.Build.props` (`GitVersion.MsBuild` 6.8.2 für alle Projekte), Test `AssemblyVersionTests` | ✅ |
 | 2026-11-07 | 5.3 | Markdown-Darstellung der Assistenten-Antworten: `MarkdownParser` (Markdig), `SyntaxHighlighter` (ColorCode), `MarkdownView`-Control (Überschriften, Listen, Tabellen, Zitate, Codeblöcke mit Sprachlabel) | ✅ |
 | 2026-11-07 | 6.8 | Startprüfung des LLM-Dienstes: `GET /models` beim App-Start, Chat bei nicht erreichbarem Dienst gesperrt, differenzierte/lokalisierte Diagnose mit „Erneut prüfen“ | ✅ |
@@ -71,6 +72,34 @@
 ---
 
 ## Details
+
+### [2026-11-07] 7.2 – CI-Pipeline und Localization-Gate
+
+**Status:** ✅
+
+**Dateien:**
+- `.github/workflows/ci.yml` (neu: `windows-latest`, `fetch-depth: 0`, .NET 9 + 10 SDK, Restore → Build mit `-warnaserror` → Test mit TRX → Localization-Check → GitVersion-Ausgabe → Publish → Artefakt-Upload)
+- `tools/Test-Localization.ps1` (neu: prüft Katalog-Parität, Duplikate, leere Werte und – der eigentliche Mehrwert – jeden aus XAML/C# **referenzierten** Schlüssel gegen alle Kataloge)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Warnungen, 0 Fehler
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release --no-build` → 392/392 grün
+- `powershell -File tools/Test-Localization.ps1` → `Localization check passed.` (178 referenzierte Schlüssel, 2 Kataloge, 31 `INFO:`-Zeilen für dynamisch gebildete Schlüssel)
+- `dotnet publish src/App/... -c Release --no-build -o artifacts/publish` → Ausgabe erzeugt
+
+**Entscheidungen:**
+- **Nur `windows-latest`**: Die App ist Windows-first; weitere Legs (Linux/macOS) wurden bewusst nicht ungetestet in die Pipeline gelegt.
+- **Zwei SDKs (`9.0.x` + `10.0.x`)**: Das `.slnx`-Format verlangt das .NET-10-SDK, die Projekte zielen aber auf `net9.0` und die Tests brauchen die 9.0-Runtime.
+- **`-warnaserror` im Build**: Setzt die Projektregel „warnungsfrei“ technisch durch.
+- **Lokalisierungs-Gate als Skript, nicht als Test**: `LocalizationTests` deckt Parität und leere Werte ab; neu ist die Prüfung *referenzierter* Schlüssel – das kann kein Unit-Test sehen.
+
+**Gotchas:**
+- **Das Remote ist `git.furesoft.de` (GitLab-artig), nicht GitHub** – GitHub Actions läuft dort erst nach einem Spiegel-Repository oder einer Portierung nach GitLab CI. Die Workflow-Datei ist bewusst GitHub-Actions-Syntax, wie im Plan gefordert.
+- **`fetch-depth: 0` ist Pflicht**: Ohne vollständige Historie und Tags meldet GitVersion `VersionSourceSemVer=0.0.0`.
+- **`$error` ist in PowerShell schreibgeschützt** – als Schleifenvariable unbrauchbar.
+- **`$PSScriptRoot` ist in Parameter-Defaults leer** (PS 5.1) – der Repo-Pfad wird deshalb *nach* dem `param`-Block aufgelöst.
+- **Indexer-Muster nicht pauschal matchen**: `["…"]` trifft auch fremde Dictionaries (z. B. den Sprach-Alias `"vb.net"` im `SyntaxHighlighter`); das Muster ist auf `_localization["Key"]` eingeschränkt.
+- **`ConvertFrom-Json` verwirft doppelte Schlüssel still** – Duplikate werden deshalb per Regex auf dem Rohtext erkannt.
 
 ### [2026-11-07] 7.1 – Versionierung aus der Git-Historie (GitVersion)
 
