@@ -163,5 +163,7 @@ public sealed class PromptVariableResolverTests
         public void RegisterPlugin(object plugin, string? pluginName = null)
         {
         }
+
+        public bool UnregisterPlugin(string pluginName) => false;
     }
 }

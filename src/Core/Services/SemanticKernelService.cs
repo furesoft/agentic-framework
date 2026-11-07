@@ -61,8 +61,29 @@ public sealed class SemanticKernelService : ISemanticKernelService
 
             if (_kernel is { } kernel)
             {
+                // KernelPluginCollection rejects a duplicate name, so an unload/reload cycle has
+                // to drop the previous entry before the new one is added.
+                RemoveKernelPlugin(kernel, name);
                 kernel.Plugins.AddFromObject(plugin, name);
             }
+        }
+    }
+
+    public bool UnregisterPlugin(string pluginName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(pluginName);
+
+        lock (_sync)
+        {
+            var removed = _plugins.RemoveAll(
+                p => string.Equals(p.Name, pluginName, StringComparison.OrdinalIgnoreCase)) > 0;
+
+            if (_kernel is { } kernel && RemoveKernelPlugin(kernel, pluginName))
+            {
+                removed = true;
+            }
+
+            return removed;
         }
     }
 
@@ -161,6 +182,20 @@ public sealed class SemanticKernelService : ISemanticKernelService
             _kernel = kernel;
             return kernel;
         }
+    }
+
+    /// <summary>
+    /// Removes the plugin registered under <paramref name="name"/> from the kernel. The collection
+    /// only removes by instance, so the plugin is looked up by name first.
+    /// </summary>
+    private static bool RemoveKernelPlugin(Kernel kernel, string name)
+    {
+        if (!kernel.Plugins.TryGetPlugin(name, out var existing) || existing is null)
+        {
+            return false;
+        }
+
+        return kernel.Plugins.Remove(existing);
     }
 
     private OpenAIPromptExecutionSettings CreateExecutionSettings(Kernel kernel, AgentConfig? agent)

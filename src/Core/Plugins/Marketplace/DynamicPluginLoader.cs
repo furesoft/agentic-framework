@@ -22,7 +22,9 @@ namespace AvaloniaAgentWorkspace.Core.Plugins.Marketplace;
 /// Loading installs the package on disk, composes its MEF exports, registers the
 /// <c>[KernelFunction]</c> methods of every agent contributor with the Semantic Kernel and hands
 /// the navigation pages of every UI contributor to the <see cref="IPluginUiRegistry"/>.
-/// Unloading is added by the follow-up task of the plugin phase.
+/// Unloading reverses both: it deregisters the kernel functions, removes the navigation pages and
+/// disposes the collectible load context, so no restart is needed. Uninstalling additionally
+/// deletes the extracted files.
 /// </summary>
 public sealed class DynamicPluginLoader : INuGetPluginLoader
 {
@@ -299,10 +301,14 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
         {
             PackageId = package.PackageId,
             Version = package.Version,
-            PluginName = pluginNames[0],
+            PluginNames = pluginNames,
             InstallDirectory = package.InstallDirectory,
             AssemblyPath = assemblyPath,
             FunctionNames = functionNames,
+
+            // Captured before the contributions are registered: unloading needs the ids to remove
+            // their navigation pages again.
+            UiPluginIds = [.. composition.UiPlugins.Select(uiPlugin => uiPlugin.Id)],
         };
 
         lock (_sync)
@@ -343,16 +349,79 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
     public Task<bool> UnloadAsync(string packageId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(packageId);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        return Task.FromResult(false);
+        var loaded = TakeLoaded(packageId);
+
+        if (loaded is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        var (state, composition) = loaded.Value;
+
+        foreach (var pluginName in state.PluginNames)
+        {
+            _kernelService.UnregisterPlugin(pluginName);
+        }
+
+        foreach (var uiPluginId in state.UiPluginIds)
+        {
+            _uiRegistry.Unregister(uiPluginId);
+        }
+
+        // Disposed outside the lock: tearing down the container and the load context must not
+        // block a concurrent load.
+        composition.Dispose();
+
+        _logger.LogInformation(
+            "Unloaded plugin package '{PackageId}' version '{Version}'; deregistered {PluginCount} kernel plugin(s): {PluginNames}.",
+            state.PackageId,
+            state.Version,
+            state.PluginNames.Count,
+            string.Join(", ", state.PluginNames));
+
+        LoadedPluginsChanged?.Invoke(this, EventArgs.Empty);
+
+        return Task.FromResult(true);
     }
 
     /// <inheritdoc />
-    public Task<bool> UninstallAsync(string packageId, CancellationToken cancellationToken = default)
+    public async Task<bool> UninstallAsync(string packageId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(packageId);
 
-        return Task.FromResult(false);
+        // Unloading first keeps no collectible context alive while its files are deleted.
+        await UnloadAsync(packageId, cancellationToken).ConfigureAwait(false);
+
+        var installed = _packageManager
+            .GetInstalledPackages()
+            .Where(package => string.Equals(package.PackageId, packageId, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        var removed = false;
+
+        foreach (var package in installed)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (await _packageManager
+                    .UninstallAsync(package.PackageId, package.Version, cancellationToken)
+                    .ConfigureAwait(false))
+            {
+                removed = true;
+            }
+        }
+
+        if (removed)
+        {
+            _logger.LogInformation(
+                "Uninstalled {VersionCount} version(s) of plugin package '{PackageId}' from disk.",
+                installed.Length,
+                packageId);
+        }
+
+        return removed;
     }
 
     /// <inheritdoc />
@@ -376,6 +445,34 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
         _uiRegistry.Clear();
 
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Removes a loaded package from the bookkeeping and hands its state and composition to the
+    /// caller, or returns <see langword="null"/> when the package is not loaded.
+    /// </summary>
+    private (LoadedNuGetPlugin State, ComposedPlugin Composition)? TakeLoaded(string packageId)
+    {
+        lock (_sync)
+        {
+            var index = _loaded.FindIndex(
+                state => string.Equals(state.PackageId, packageId, StringComparison.OrdinalIgnoreCase));
+
+            if (index < 0)
+            {
+                return null;
+            }
+
+            if (!_compositions.Remove(packageId, out var composition))
+            {
+                return null;
+            }
+
+            var state = _loaded[index];
+            _loaded.RemoveAt(index);
+
+            return (state, composition);
+        }
     }
 
     private void ThrowIfAlreadyLoaded(string packageId)

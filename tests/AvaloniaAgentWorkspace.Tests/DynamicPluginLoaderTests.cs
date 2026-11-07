@@ -259,6 +259,148 @@ public sealed class DynamicPluginLoaderTests
     }
 
     [Fact]
+    public async Task UnloadAsync_DisposesCompositionAndDeregistersFunctions()
+    {
+        var composition = new FakeCompositionService(new KernelFunctionPlugin("tests.weather"));
+        var kernel = new SemanticKernelService(new FakeSettingsService(null));
+
+        var loader = CreateLoader(dataDirectory: null, composition: composition, kernel: kernel);
+
+        await loader.LoadAsync("Tests.Weather", "1.0.0");
+        var unloaded = await loader.UnloadAsync("Tests.Weather");
+
+        Assert.True(unloaded);
+        Assert.True(composition.LastComposition!.IsUnloaded);
+        Assert.Empty(kernel.RegisteredPlugins);
+        Assert.Empty(loader.LoadedPlugins);
+    }
+
+    [Fact]
+    public async Task UnloadAsync_RemovesNavigationPagesOfThePackage()
+    {
+        var composition = new FakeCompositionService(
+            new KernelFunctionPlugin("tests.weather"),
+            new UiContributor("tests.ui", "weather"));
+
+        var registry = new PluginUiRegistry();
+        var loader = CreateLoader(dataDirectory: null, composition: composition, uiRegistry: registry);
+
+        await loader.LoadAsync("Tests.Weather", "1.0.0");
+        Assert.NotEmpty(registry.Pages);
+
+        await loader.UnloadAsync("Tests.Weather");
+
+        Assert.Empty(registry.Pages);
+    }
+
+    [Fact]
+    public async Task UnloadAsync_RaisesLoadedPluginsChanged()
+    {
+        var loader = CreateLoader(dataDirectory: null);
+        var raised = 0;
+
+        loader.LoadedPluginsChanged += (_, _) => raised++;
+
+        await loader.LoadAsync("Tests.Weather", "1.0.0");
+        Assert.Equal(1, raised);
+
+        await loader.UnloadAsync("Tests.Weather");
+        Assert.Equal(2, raised);
+    }
+
+    [Fact]
+    public async Task UnloadAsync_Twice_ReportsNotLoadedTheSecondTime()
+    {
+        var loader = CreateLoader(dataDirectory: null);
+
+        await loader.LoadAsync("Tests.Weather", "1.0.0");
+
+        Assert.True(await loader.UnloadAsync("Tests.Weather"));
+        Assert.False(await loader.UnloadAsync("Tests.Weather"));
+    }
+
+    [Fact]
+    public async Task LoadAsync_AfterUnload_RegistersFunctionsAgain()
+    {
+        var composition = new FakeCompositionService(new KernelFunctionPlugin("tests.weather"));
+        var kernel = new SemanticKernelService(new FakeSettingsService(null));
+        var packageManager = new FakePackageManager([typeof(DynamicPluginLoaderTests).Assembly.Location]);
+
+        var loader = CreateLoader(
+            dataDirectory: null,
+            composition: composition,
+            packageManager: packageManager,
+            kernel: kernel);
+
+        await loader.LoadAsync("Tests.Weather", "1.0.0");
+        await loader.UnloadAsync("Tests.Weather");
+
+        var state = await loader.LoadAsync("Tests.Weather", "1.0.0");
+
+        Assert.Equal(["tests_weather"], kernel.RegisteredPlugins);
+        Assert.Equal("tests_weather", state.PluginName);
+        Assert.Single(loader.LoadedPlugins);
+    }
+
+    [Fact]
+    public async Task UnloadAsync_KeepsFilesOnDisk()
+    {
+        var packageManager = new FakePackageManager([typeof(DynamicPluginLoaderTests).Assembly.Location]);
+        var loader = CreateLoader(dataDirectory: null, packageManager: packageManager);
+
+        await loader.LoadAsync("Tests.Weather", "1.0.0");
+        await loader.UnloadAsync("Tests.Weather");
+
+        // Unloading is the "disable" path: nothing may be deleted.
+        Assert.Empty(packageManager.UninstalledVersions);
+    }
+
+    [Fact]
+    public async Task UninstallAsync_RemovesEveryInstalledVersion()
+    {
+        var packageManager = new FakePackageManager(
+            [typeof(DynamicPluginLoaderTests).Assembly.Location],
+            installedPackages:
+            [
+                new InstalledPluginPackage { PackageId = "Tests.Weather", Version = "1.0.0" },
+                new InstalledPluginPackage { PackageId = "Tests.Weather", Version = "2.0.0" },
+                new InstalledPluginPackage { PackageId = "Tests.Other", Version = "1.5.0" },
+            ]);
+
+        var loader = CreateLoader(dataDirectory: null, packageManager: packageManager);
+
+        var removed = await loader.UninstallAsync("Tests.Weather");
+
+        Assert.True(removed);
+        Assert.Equal(
+            [("Tests.Weather", "1.0.0"), ("Tests.Weather", "2.0.0")],
+            packageManager.UninstalledVersions);
+    }
+
+    [Fact]
+    public async Task UninstallAsync_UnloadsLoadedPackageFirst()
+    {
+        var composition = new FakeCompositionService(new KernelFunctionPlugin("tests.weather"));
+        var kernel = new SemanticKernelService(new FakeSettingsService(null));
+        var packageManager = new FakePackageManager(
+            [typeof(DynamicPluginLoaderTests).Assembly.Location],
+            installedPackages: [new InstalledPluginPackage { PackageId = "Tests.Weather", Version = "1.0.0" }]);
+
+        var loader = CreateLoader(
+            dataDirectory: null,
+            composition: composition,
+            packageManager: packageManager,
+            kernel: kernel);
+
+        await loader.LoadAsync("Tests.Weather", "1.0.0");
+
+        Assert.True(await loader.UninstallAsync("Tests.Weather"));
+        Assert.True(composition.LastComposition!.IsUnloaded);
+        Assert.Empty(kernel.RegisteredPlugins);
+        Assert.Empty(loader.LoadedPlugins);
+    }
+
+    [Fact]
     public async Task DisposeAsync_ReleasesLoadedCompositions()
     {
         var composition = new FakeCompositionService(new KernelFunctionPlugin("tests.weather"));
@@ -355,9 +497,13 @@ public sealed class DynamicPluginLoaderTests
 /// </param>
 internal sealed class FakePackageManager(
     IReadOnlyList<string> assemblyPaths,
-    string? installDirectory = null) : IPluginPackageManager
+    string? installDirectory = null,
+    IReadOnlyList<InstalledPluginPackage>? installedPackages = null) : IPluginPackageManager
 {
     public int InstallCount { get; private set; }
+
+    /// <summary>Package versions the loader asked to delete, in call order.</summary>
+    public List<(string PackageId, string Version)> UninstalledVersions { get; } = [];
 
     public string PluginsDirectory => Path.Combine(Path.GetTempPath(), "aaw-plugins");
 
@@ -366,7 +512,7 @@ internal sealed class FakePackageManager(
 
     public bool IsInstalled(string packageId, string version) => false;
 
-    public IReadOnlyList<InstalledPluginPackage> GetInstalledPackages() => [];
+    public IReadOnlyList<InstalledPluginPackage> GetInstalledPackages() => installedPackages ?? [];
 
     public Task<InstalledPluginPackage> InstallAsync(
         string packageId,
@@ -387,7 +533,12 @@ internal sealed class FakePackageManager(
     public Task<bool> UninstallAsync(
         string packageId,
         string version,
-        CancellationToken cancellationToken = default) => Task.FromResult(false);
+        CancellationToken cancellationToken = default)
+    {
+        UninstalledVersions.Add((packageId, version));
+
+        return Task.FromResult(true);
+    }
 }
 
 /// <summary>Composition service that hands out a pre-built contributor list.</summary>
@@ -416,6 +567,23 @@ internal sealed class FakeCompositionService(params IAgentWorkspacePlugin[] plug
 
         return composition;
     }
+}
+
+/// <summary>UI contributor that adds a single navigation page.</summary>
+public sealed class UiContributor(string id, string navigationKey) : IUiPlugin
+{
+    public string Id => id;
+
+    public string Name => id;
+
+    public string? Version => "1.0.0";
+
+    public string? Author => "Tests";
+
+    public string? Description => null;
+
+    public IReadOnlyList<PluginViewContribution> Views { get; } =
+        [new PluginViewContribution(navigationKey, typeof(object))];
 }
 
 /// <summary>Agent contributor that exposes one kernel function.</summary>

@@ -41,5 +41,16 @@ public interface ISemanticKernelService
     Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Registers a Semantic Kernel plugin (object instance with <c>[KernelFunction]</c> methods).</summary>
+    /// <param name="plugin">Instance whose <c>[KernelFunction]</c> methods become available.</param>
+    /// <param name="pluginName">Kernel name; defaults to the type name of the plugin.</param>
     void RegisterPlugin(object plugin, string? pluginName = null);
+
+    /// <summary>
+    /// Removes a plugin from the kernel again, so its functions are no longer offered to the model.
+    /// The counterpart of <see cref="RegisterPlugin"/> for unloading a plugin package.
+    /// </summary>
+    /// <param name="pluginName">Kernel name the plugin was registered under.</param>
+    /// <returns><see langword="true"/> when a plugin of that name was registered, otherwise <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentException"><paramref name="pluginName"/> is empty.</exception>
+    bool UnregisterPlugin(string pluginName);
 }

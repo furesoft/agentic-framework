@@ -15,10 +15,17 @@ public sealed class LoadedNuGetPlugin
     public string Version { get; set; } = string.Empty;
 
     /// <summary>
-    /// Name the plugin is registered under in the kernel. Derived from the package id so two
-    /// versions of the same package never collide.
+    /// Names of every kernel plugin the package contributes, in load order. All of them have to be
+    /// kept so unloading can deregister each one from the kernel.
     /// </summary>
-    public string PluginName { get; set; } = string.Empty;
+    public List<string> PluginNames { get; set; } = [];
+
+    /// <summary>
+    /// Primary name the package is registered under in the kernel: the first entry of
+    /// <see cref="PluginNames"/>, derived from the plugin id so two plugins of the same package
+    /// never collide.
+    /// </summary>
+    public string PluginName => PluginNames.Count > 0 ? PluginNames[0] : string.Empty;
 
     /// <summary>Directory the package was extracted to (<c>{plugins}/{id}/{version}</c>).</summary>
     public string InstallDirectory { get; set; } = string.Empty;
@@ -28,4 +35,10 @@ public sealed class LoadedNuGetPlugin
 
     /// <summary>Names of the functions the plugin contributes to the kernel.</summary>
     public List<string> FunctionNames { get; set; } = [];
+
+    /// <summary>
+    /// Ids of the UI contributors the package registered with the plugin UI registry. Needed to
+    /// remove their navigation pages again when the package is unloaded.
+    /// </summary>
+    public List<string> UiPluginIds { get; set; } = [];
 }

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 3.8 | Plugin entladen (`UnloadAsync`/`UninstallAsync`): Kernel-Funktionen abgemeldet, Navigationsseiten entfernt, ALC entsorgt | ✅ |
 | 2026-11-07 | 3.7 | UI-Beiträge in der Navigation (`IUiPlugin` → `IPluginUiRegistry` → `NavigationView`): Plugin-Seite erscheint ohne Neustart | ✅ |
 | 2026-11-07 | 3.6 | Agent-Fähigkeiten registrieren (`IAgentPlugin` → SK-Kernel): Paket installieren, MEF-komponieren, `[KernelFunction]`s registrieren, `FunctionNames` füllen | ✅ |
 | 2026-11-07 | 3.5 | MEF-Komposition in collectiblem `AssemblyLoadContext` (`IPluginCompositionService`, `PluginLoadContext`, `ComposedPlugin`, `HostSharedAssemblies`) | ✅ |
@@ -62,6 +63,38 @@
 ---
 
 ## Details
+
+### [2026-11-07] 3.8 – Plugin entladen (`Unload()` inkl. Kernel-Abmeldung)
+
+**Status:** ✅
+
+**Dateien**
+- `src/Core/Interfaces/ISemanticKernelService.cs` — neuer Vertrag `UnregisterPlugin(string pluginName)`
+- `src/Core/Services/SemanticKernelService.cs` — `UnregisterPlugin` entfernt aus `_plugins` **und** aus dem gebauten Kernel; `RegisterPlugin` räumt einen gleichnamigen Kernel-Eintrag vorher weg; Helfer `RemoveKernelPlugin`
+- `src/Core/Models/LoadedNuGetPlugin.cs` — `PluginNames` (alle Kernel-Namen) statt eines einzelnen settbaren `PluginName`; `PluginName` bleibt als berechnete Eigenschaft; neu `UiPluginIds`
+- `src/Core/Plugins/Marketplace/DynamicPluginLoader.cs` — `UnloadAsync` (Abmelden, Seiten entfernen, Komposition entsorgen), `UninstallAsync` (erst entladen, dann **alle** installierten Versionen löschen), Helfer `TakeLoaded`, Klassen-Doku aktualisiert
+- `tests/AvaloniaAgentWorkspace.Tests/DynamicPluginLoaderTests.cs` — 8 neue Tests, `FakePackageManager` um `installedPackages` und `UninstalledVersions` erweitert, `UiContributor` als UI-Testdouble
+- `tests/AvaloniaAgentWorkspace.Tests/PromptVariableResolverTests.cs` — `FakeKernelService` implementiert `UnregisterPlugin`
+
+**Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` → erfolgreich, 0 Warnungen · `dotnet test` → **278/278 grün** · manuell: offen (braucht ein installiertes Plugin-Paket)
+
+**Entscheidungen**
+- **`UnregisterPlugin` gehört in den Kernel-Service, nicht in den Loader.** Der Kernel ist die einzige Stelle, die weiß, welche Namen registriert sind; der Loader kennt nur die Namen, die er beim Laden vergeben hat.
+- **`PluginNames` statt `PluginName`.** Ein Paket kann mehrere `IAgentPlugin`-Exports enthalten und bekommt für jeden einen eigenen Kernel-Namen; ohne die vollständige Liste bliebe beim Entladen etwas im Kernel zurück. `PluginName` bleibt als berechnete Eigenschaft (erster Eintrag) erhalten, damit Anzeige und bestehende Tests unverändert funktionieren.
+- **`UiPluginIds` wird beim Laden mitgeschrieben.** `IPluginUiRegistry.Unregister` schlüsselt auf `IUiPlugin.Id`, nicht auf die Paket-Id — ohne die gesammelten Ids ließen sich die Navigationsseiten nicht wieder entfernen.
+- **`UninstallAsync` löscht alle Versionen.** `IPluginPackageManager.UninstallAsync` kennt nur `(packageId, version)`; ein Paket kann aber mehrfach installiert sein, also wird über `GetInstalledPackages()` iteriert.
+- **`UninstallAsync` entlädt zuerst.** Solange eine `ComposedPlugin`-Instanz lebt, hält ihr collectible ALC die Dateien gesperrt; Löschen vor dem Entladen würde unter Windows scheitern.
+- **Entladen löscht keine Dateien.** `UnloadAsync` ist der „Deaktivieren“-Pfad, `UninstallAsync` der „Entfernen“-Pfad; ein Test sichert ab, dass `Unload` den Paketmanager nicht anfasst.
+- **Der Duplikat-Fehler in `RegisterPlugin` ist mitbehoben.** Bisher rief es `kernel.Plugins.AddFromObject(plugin, name)` ohne vorheriges Entfernen; ein Neuladen nach dem Entladen wäre mit `ArgumentException` gescheitert.
+
+**Gotchas**
+- **`KernelPluginCollection` hat kein `Remove(string)`.** Entfernt wird per Instanz: `TryGetPlugin(name, out var existing)` und dann `Remove(existing)`. Beides ist in SK 1.82.0 vorhanden (per Reflection gegen die Assembly verifiziert).
+- **Entsorgt wird außerhalb von `_sync`.** `composition.Dispose()` fährt MEF-Container und ALC herunter; das darf keinen parallelen Ladevorgang blockieren — dieselbe Regel wie in `DisposeAsync`.
+- **`UnloadAsync` ist absichtlich nicht `async`.** Es gibt nichts zu awaiten; `Task.FromResult` vermeidet CS1998.
+- **`TakeLoaded` gibt `null` statt zu werfen.** Ein zweites Entladen desselben Pakets ist kein Fehler, sondern meldet `false`; Zustand und Komposition werden in **einem** Schritt aus beiden Sammlungen entfernt, damit sie nicht auseinanderlaufen.
+- **Die gesammelten `PluginNames`/`UiPluginIds` müssen vor dem Registrieren feststehen.** Sie werden aus der Komposition gelesen, bevor die Beiträge registriert werden — nach einem Registrierungsfehler ist die Komposition bereits entsorgt.
+
+**Folgetasks:** 6.4 (Enable/Disable/Uninstall in der UI), 3.9 (Rechteanzeige vor Aktivierung)
 
 ### [2026-11-07] 3.7 – UI-Beiträge einbinden (`IUiPlugin` → Navigation + View-Auflösung)
 
@@ -115,7 +148,7 @@
 - **Eindeutige Plugin-Namen per Suffix, nicht per Ausnahme.** Zwei Plugins mit demselben `Id` in verschiedenen Paketen würden sich im Kernel überschreiben; `CreatePluginName` hängt `_2`, `_3` … an, weil `[KernelFunction]`-Namen nur Buchstaben, Ziffern und Unterstriche erlauben (`ToName` ersetzt alles andere).
 - **Fehlende `[KernelFunction]`s im *einzelnen* Plugin überspringen, im *gesamten* Paket nicht.** Ein reines UI-Plugin, das zusätzlich `IAgentPlugin` implementiert, darf das Laden nicht verhindern; findet sich im ganzen Paket nichts Registrierbares, ist das ein Fehler (`InvalidOperationException`), weil `FunctionNames` sonst leer bliebe.
 - **`catch`-Filter `KernelException or ArgumentException`.** `KernelPluginFactory.CreateFromObject` wirft `ArgumentException` (nicht `KernelException`), wenn die Instanz keine `[KernelFunction]`-Methoden hat — erst der Testlauf hat das gezeigt.
-- **Kein `UnregisterPlugin` in diesem Task.** `SemanticKernelService` kann Plugins nur ersetzen; Abmelden gehört zu 3.8 (`Unload`).
+- **Kein `UnregisterPlugin` in diesem Task.** `SemanticKernelService` kann Plugins nur ersetzen; Abmelden gehört zu 3.8 (`Unload`). <br>⚠️ *Überholt durch 3.8:* `UnregisterPlugin` existiert inzwischen und wird von `DynamicPluginLoader.UnloadAsync` genutzt.
 
 **Gotchas**
 - **Alles nach `Compose` muss in einem `try/catch` mit `composition.Dispose()` stehen.** Sonst bleibt bei einem Registrierungsfehler ein geladenes ALC samt MEF-Container zurück und die Abhängigkeiten des Plugins bleiben gesperrt — der Test `LoadAsync_PluginWithoutKernelFunction_ThrowsAndReleasesComposition` sichert das ab.
