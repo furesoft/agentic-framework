@@ -64,12 +64,12 @@ internal static class ThemeApplier
         {
             // Follow the platform accent and refresh it immediately instead of waiting for the next color change.
             settings.PreferUserAccentColor = true;
-            settings.NumericalAccentColor = ToUInt32(GetSystemAccentColor());
+            settings.AccentColor = GetSystemAccentColor();
             return;
         }
 
         settings.PreferUserAccentColor = false;
-        settings.NumericalAccentColor = ToUInt32(Color.Parse(accentHex));
+        settings.AccentColor = Color.Parse(accentHex);
     }
 
     /// <summary>Returns the accent color reported by the platform, or a neutral fallback.</summary>
@@ -78,8 +78,4 @@ internal static class ThemeApplier
         var accent = Application.Current?.PlatformSettings?.GetColorValues().AccentColor1;
         return accent is { A: > 0 } color ? color : FallbackAccent;
     }
-
-    /// <summary>Packs a color into the ARGB layout expected by <see cref="Color.FromUInt32"/>.</summary>
-    private static uint ToUInt32(Color color) =>
-        ((uint)color.A << 24) | ((uint)color.R << 16) | ((uint)color.G << 8) | color.B;
 }
