@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 6.7 | Marketplace-Suche: Enter startet die Suche, Treffer auf Semantic-Kernel-Pakete und Pakete mit Tag `agentic-framework` begrenzt (`PluginPackageRelevance`) | ✅ |
 | 2026-11-07 | 6.4 | Plugins zur Laufzeit umschalten und deinstallieren: Aktivieren/Deaktivieren im `PluginManagerView`, Deinstallation mit Inline-Bestätigung | ✅ |
 | 2026-11-07 | 6.2 | Install-Button im Marketplace: `LoadAsync` installiert und aktiviert, bei fehlender Freigabe Inline-Consent mit „Freigeben und installieren“ | ✅ |
 | 2026-11-07 | 6.1 | `PluginMarketplaceView` + `PluginMarketplaceViewModel`: NuGet-Suche mit Ergebnisliste, Prerelease-Filter und lokalisierten Paketdetails | ✅ |
@@ -67,6 +68,38 @@
 ---
 
 ## Details
+
+### [2026-11-07] 6.7 – Marketplace: Suche per Enter und Begrenzung auf das Ökosystem
+
+**Status:** ✅
+
+**Dateien:**
+- `src/Core/Plugins/Marketplace/PluginPackageRelevance.cs` (neu: Tags/Id/Beschreibung prüfen, Suchbegriffe auflösen)
+- `src/Core/Plugins/Marketplace/DynamicPluginLoader.cs` (`SearchAsync` filtert, `CollectMatchesAsync` blättert nach, `Map` liest `metadata.Tags`)
+- `src/Core/Models/NuGetPluginPackage.cs` (`Tags`)
+- `src/Core/Interfaces/INuGetPluginLoader.cs` (Doku der Suchsemantik)
+- `src/App/Views/PluginMarketplaceView.axaml` (`KeyBinding Gesture="Enter"`)
+- `src/Core/Localization/Lang/de.json`, `src/Core/Localization/Lang/en.json` (`Marketplace.Description`, `.SearchHint`, `.Empty`, `.NoResults`)
+- `tests/AvaloniaAgentWorkspace.Tests/PluginPackageRelevanceTests.cs` (neu, 21 Tests)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Warnungen, 0 Fehler
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release --no-build` → 340/340 grün (319 + 21 neue)
+
+**Entscheidungen:**
+- **Filter im Loader, nicht im ViewModel.** `INuGetPluginLoader.SearchAsync` liefert nur noch Ökosystem-Pakete; damit gilt die Einschränkung für jeden Aufrufer und die View bleibt frei von Filterlogik.
+- **Normalisierter Vergleich statt Tag-Liste.** `PluginPackageRelevance.Normalize` behält nur ASCII-Buchstaben/-Ziffern und kleinschreibt, sodass `semantic-kernel`, `SemanticKernel` und `semantic_kernel` auf denselben Marker `semantickernel` fallen; ebenso `agentic-framework` → `agenticframework`. Eine Aufzählung aller Schreibweisen wäre nicht wartbar.
+- **Relevanzkriterien:** ein Tag enthält `semantickernel` oder `agenticframework` · die Paket-Id enthält einen der Marker · die Beschreibung enthält `semantickernel`. Bewusst **nicht** die Beschreibung für `agenticframework` – das würde beliebige Pakete einsammeln, die den Begriff nur erwähnen.
+- **Leere Suche sucht die Marker selbst** (`BrowsingQueries` = `semantickernel`, `agentic-framework`) statt die beliebtesten Pakete des gesamten Feeds zu zeigen.
+- **Nachblättern statt einer Seite:** Der Filter verwirft Treffer, deshalb liest `CollectMatchesAsync` bis zu 4 Seiten à mindestens 20 Treffer je Suchbegriff und bricht ab, sobald `take` erreicht ist oder eine Seite leer bleibt.
+- **Enter löst den vorhandenen `SearchCommand` aus** (`TextBox.KeyBindings`), kein zweiter Pfad und keine Code-Behind-Logik; dasselbe Muster nutzt `ChatView`.
+
+**Gotchas:**
+- `IPackageSearchMetadata.Tags` **existiert** in `NuGet.Protocol` 7.9.0 (liefert einen leerzeichengetrennten String) – die XML-Doku listet die Eigenschaft nicht, der Release-Build beweist sie.
+- Die Tags werden auf Leerzeichen, Komma **und** Semikolon getrennt, weil Feeds unterschiedlich joinen; `SplitTags` entfernt leere Einträge, sonst entstehen Tags, die nie matchen.
+- Dedupliziert wird über `HashSet<string>(StringComparer.OrdinalIgnoreCase)` auf der Paket-Id: zwei Suchbegriffe (leere Suche) liefern sonst dasselbe Paket zweimal.
+- Ein `KeyBinding` auf einem `TextBox` funktioniert nur, solange der Befehl auch im DataContext liegt – mit `x:DataType`/kompilierten Bindings muss der Befehl bindbar sein (`SearchCommand` ist generiert).
+- `sk` **ist kein** Marker: `sk-plugin` fällt korrekt heraus. Wer Kurzformen will, muss den Tag exakt führen.
 
 ### [2026-11-07] 6.4 – Plugins zur Laufzeit aktivieren, deaktivieren und deinstallieren
 

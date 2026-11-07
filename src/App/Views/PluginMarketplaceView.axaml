@@ -19,7 +19,11 @@
             <TextBox Grid.Column="0"
                      Text="{Binding SearchText}"
                      PlaceholderText="{Binding SearchHint}"
-                     VerticalAlignment="Center" />
+                     VerticalAlignment="Center">
+                <TextBox.KeyBindings>
+                    <KeyBinding Gesture="Enter" Command="{Binding SearchCommand}" />
+                </TextBox.KeyBindings>
+            </TextBox>
             <CheckBox Grid.Column="1"
                       Content="{Binding PrereleaseLabel}"
                       IsChecked="{Binding IncludePrerelease}"

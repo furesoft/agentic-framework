@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace AvaloniaAgentWorkspace.Core.Models;
 
@@ -23,6 +24,12 @@ public sealed class NuGetPluginPackage
 
     /// <summary>Optional list of package authors as published on nuget.org.</summary>
     public string? Authors { get; set; }
+
+    /// <summary>
+    /// Tags the feed reports for the package, split on the separators the feed uses. Empty when the
+    /// feed reports none; used to decide whether the package belongs to the plugin ecosystem.
+    /// </summary>
+    public IReadOnlyList<string> Tags { get; set; } = [];
 
     /// <summary>Total download count reported by the feed, when available.</summary>
     public long? DownloadCount { get; set; }

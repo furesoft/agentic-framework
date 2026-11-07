@@ -36,6 +36,12 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
     /// <summary>Folder below the data directory that holds installed plugins.</summary>
     public const string PluginsFolderName = "plugins";
 
+    // A search only returns what the ecosystem filter accepts, which can be a small share of the
+    // feed answer. The loader therefore scans a bounded number of pages per term instead of
+    // returning the first page and leaving the result list half empty.
+    private const int MinimumSearchPageSize = 20;
+    private const int MaxSearchPages = 4;
+
     private readonly IAppSettingsService _settingsService;
     private readonly IPluginPackageManager _packageManager;
     private readonly IPluginCompositionService _compositionService;
@@ -146,13 +152,37 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
                 IncludeDelisted = false,
             };
 
-            var results = await searchResource
-                .SearchAsync(trimmed, filter, skip, take, NuGet.Common.NullLogger.Instance, cancellationToken)
-                .ConfigureAwait(false);
+            // Only ecosystem packages reach the marketplace: a plain feed search would surface
+            // arbitrary NuGet content. A blank query searches the ecosystem markers themselves,
+            // so the browsing list stays meaningful instead of listing the most downloaded
+            // packages of the whole feed.
+            var matches = new List<NuGetPluginPackage>(take);
+            var seenPackageIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            return results
-                .Select(Map)
-                .ToArray();
+            foreach (var term in PluginPackageRelevance.ResolveSearchTerms(trimmed))
+            {
+                if (matches.Count >= take)
+                {
+                    break;
+                }
+
+                await CollectMatchesAsync(
+                    searchResource,
+                    term,
+                    filter,
+                    skip,
+                    take,
+                    matches,
+                    seenPackageIds,
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            _logger.LogInformation(
+                "NuGet search for '{Query}' returned {MatchCount} ecosystem package(s).",
+                trimmed,
+                matches.Count);
+
+            return matches;
         }
         catch (OperationCanceledException)
         {
@@ -590,6 +620,68 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
         return builder.ToString().Trim('_');
     }
 
+    /// <summary>
+    /// Scans pages of one search term and appends the ecosystem packages it finds to
+    /// <paramref name="matches"/>, stopping once the page budget is used up, the requested count is
+    /// reached or the feed runs out of hits.
+    /// </summary>
+    private static async Task CollectMatchesAsync(
+        PackageSearchResource searchResource,
+        string term,
+        SearchFilter filter,
+        int skip,
+        int take,
+        List<NuGetPluginPackage> matches,
+        HashSet<string> seenPackageIds,
+        CancellationToken cancellationToken)
+    {
+        // The filter drops hits, so more has to be read than the caller asked for; otherwise a
+        // query whose first page holds few ecosystem packages would show an almost empty list.
+        var pageSize = Math.Max(take, MinimumSearchPageSize);
+
+        for (var page = 0; page < MaxSearchPages && matches.Count < take; page++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var pageResults = await searchResource
+                .SearchAsync(
+                    term,
+                    filter,
+                    skip + (page * pageSize),
+                    pageSize,
+                    NuGet.Common.NullLogger.Instance,
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            var pageHeldHits = false;
+
+            foreach (var metadata in pageResults)
+            {
+                pageHeldHits = true;
+
+                var package = Map(metadata);
+
+                if (!PluginPackageRelevance.IsRelevant(package) || !seenPackageIds.Add(package.PackageId))
+                {
+                    continue;
+                }
+
+                matches.Add(package);
+
+                if (matches.Count >= take)
+                {
+                    break;
+                }
+            }
+
+            // A shorter-than-requested page is the feed's way of saying there is nothing more.
+            if (!pageHeldHits)
+            {
+                return;
+            }
+        }
+    }
+
     private static NuGetPluginPackage Map(IPackageSearchMetadata metadata)
     {
         var version = metadata.Identity.Version;
@@ -601,11 +693,28 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
             Title = metadata.Title,
             Description = metadata.Description,
             Authors = metadata.Authors,
+            Tags = SplitTags(metadata.Tags),
             DownloadCount = metadata.DownloadCount,
             IconUrl = metadata.IconUrl?.ToString(),
             ProjectUrl = metadata.ProjectUrl?.ToString(),
             IsPrerelease = version.IsPrerelease,
             Published = metadata.Published,
         };
+    }
+
+    /// <summary>
+    /// Splits the space separated tag string of a feed answer into single tags. Commas and
+    /// semicolons are accepted as well, because feeds differ in how they join them.
+    /// </summary>
+    private static string[] SplitTags(string? tags)
+    {
+        if (string.IsNullOrWhiteSpace(tags))
+        {
+            return [];
+        }
+
+        return tags.Split(
+            [' ', ',', ';'],
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 }

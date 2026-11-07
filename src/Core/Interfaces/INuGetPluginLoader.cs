@@ -29,14 +29,19 @@ public interface INuGetPluginLoader : IAsyncDisposable
     event EventHandler? LoadedPluginsChanged;
 
     /// <summary>
-    /// Searches the NuGet v3 API for plugin packages.
+    /// Searches the NuGet v3 API for plugin packages. Only packages that belong to the plugin
+    /// ecosystem are returned, which means they are related to the Semantic Kernel or carry the
+    /// <c>agentic-framework</c> tag.
     /// </summary>
-    /// <param name="query">Search terms; an empty string lists the most downloaded packages.</param>
+    /// <param name="query">
+    /// Search terms; an empty string searches the ecosystem markers themselves, so the marketplace
+    /// can offer a meaningful starting list.
+    /// </param>
     /// <param name="skip">Number of results to skip (paging).</param>
     /// <param name="take">Maximum number of results to return.</param>
     /// <param name="includePrerelease">Whether prerelease versions may be resolved.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The matching packages, ordered by the feed's relevance ranking.</returns>
+    /// <returns>The matching ecosystem packages, ordered by the feed's relevance ranking.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="skip"/> or <paramref name="take"/> is negative.
     /// </exception>
