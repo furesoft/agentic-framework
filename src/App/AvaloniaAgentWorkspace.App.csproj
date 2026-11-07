@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
@@ -22,9 +22,9 @@
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageReference Include="PleasantUI" Version="5.2.2" />
+    <PackageReference Include="PleasantUI" Version="5.3.1" />
     <PackageReference Include="PleasantUI.MaterialIcons" Version="5.2.2" />
-    <PackageReference Include="PleasantUI.ToolKit" Version="5.2.2" />
+    <PackageReference Include="PleasantUI.ToolKit" Version="5.3.1" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.14" />
     <!-- Velopack ships the installer/update hook (VelopackApp) and, later, the UpdateManager. -->
