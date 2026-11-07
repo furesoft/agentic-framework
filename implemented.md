@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 6.8 | Startprüfung des LLM-Dienstes: `GET /models` beim App-Start, Chat bei nicht erreichbarem Dienst gesperrt, differenzierte/lokalisierte Diagnose mit „Erneut prüfen“ | ✅ |
 | 2026-11-07 | 6.7 | Marketplace-Suche: Enter startet die Suche, Treffer auf Semantic-Kernel-Pakete und Pakete mit Tag `agentic-framework` begrenzt (`PluginPackageRelevance`) | ✅ |
 | 2026-11-07 | 6.4 | Plugins zur Laufzeit umschalten und deinstallieren: Aktivieren/Deaktivieren im `PluginManagerView`, Deinstallation mit Inline-Bestätigung | ✅ |
 | 2026-11-07 | 6.2 | Install-Button im Marketplace: `LoadAsync` installiert und aktiviert, bei fehlender Freigabe Inline-Consent mit „Freigeben und installieren“ | ✅ |
@@ -68,6 +69,41 @@
 ---
 
 ## Details
+
+### [2026-11-07] 6.8 – Chat bleibt gesperrt, solange der konfigurierte Dienst nicht antwortet
+
+**Status:** ✅
+
+**Dateien:**
+- `src/Core/Models/LlmConnectionResult.cs` (neu: `LlmConnectionFailureKind`, Ergebnis inkl. geprüftem Endpunkt)
+- `src/Core/Interfaces/ILlmConnectionProbe.cs` (neu: Vertrag, wirft bei nicht erreichbarem Endpunkt nicht)
+- `src/Core/Services/LlmConnectionProbe.cs` (neu: `GET {endpoint}/models`, 6 s Deadline, Klassifikation)
+- `src/Core/Models/LlmAvailabilityChangedEventArgs.cs`, `src/Core/Interfaces/ILlmAvailabilityService.cs`, `src/Core/Services/LlmAvailabilityService.cs` (neu: Zustand + Ereignis)
+- `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (Registrierung als Singleton)
+- `src/App/App.axaml.cs` (Start der Prüfung, ohne den Start zu blockieren)
+- `src/App/ViewModels/ChatViewModel.cs` (Bannerzustand, `CanSend` gesperrt, `RetryConnectionCommand`)
+- `src/App/Views/ChatView.axaml` (Banner mit Wiederholen-Button, Eingabe deaktiviert)
+- `src/Core/Localization/Lang/{de,en}.json` (`Chat.ServiceUnavailable.*`, `Chat.RetryConnection`)
+- `tests/AvaloniaAgentWorkspace.Tests/LlmConnectionProbeTests.cs`, `LlmAvailabilityServiceTests.cs` (neu: 22 Tests)
+
+**Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx -c Release` fehler- und warnungsfrei; `dotnet test … -c Release --no-build` 362/362 grün.
+
+**Entscheidungen:**
+- Geprüft wird `GET {endpoint}/models` statt eines Chat-Pings: antwortet ohne Tokenkosten und ohne Modell-Ladezeit. `ISemanticKernelService.TestConnectionAsync` bleibt der teure Volltest in den Einstellungen.
+- Der Chat wird nur gesperrt, wenn eine Prüfung **fehlgeschlagen** ist (`IsAvailable` ist bis zum ersten Ergebnis `true`) – ein unbekannter Zustand darf ein funktionierendes Setup nicht aussperren.
+- Die Prüfung läuft nicht im ViewModel-Konstruktor (Projektregel: kein Netzwerk im ctor), sondern wird in `OnFrameworkInitializationCompleted` gestartet und über `ILlmAvailabilityService.AvailabilityChanged` in die UI gespiegelt.
+- `LlmConnectionResult` trägt den geprüften Endpunkt selbst, damit die Meldung ihn nennen kann, ohne dass `ChatViewModel` zusätzlich `IAppSettingsService` benötigt.
+
+**Gotchas:**
+- `IsChecking` wird **vor** dem Auslösen von `AvailabilityChanged` zurückgesetzt; sonst bliebe der Wiederholen-Button nach dem ersten Lauf dauerhaft deaktiviert.
+- Parallele Prüfungen (Start + Wiederholen) werden über `SemaphoreSlim` serialisiert; der Zustand liegt hinter einem `Lock`.
+- Der eigene `HttpClient` läuft mit `Timeout.InfiniteTimeSpan` – die Deadline kommt ausschließlich aus dem verlinkten `CancellationTokenSource`, sonst überlagern sich zwei Timeouts.
+- Abbruch durch den Aufrufer (App-Shutdown) wird geschluckt und lässt den Zustand unverändert; nur die Probe-Deadline erzeugt `Timeout`.
+- `src/App` nutzt explizite Usings – neue Dateien dort brauchen `System`, `System.Linq`, `System.Threading.Tasks` selbst.
+
+> **Hinweis zu `plan.md`:** Die Diagnose-Logik aus **MP.7** (401/403/404/Timeout/Nicht-erreichbar unterscheidbar, lokalisiert, getestet) ist damit vorhanden. MP.7 bleibt offen, weil seine Abhängigkeiten MP.3/MP.6 fehlen; der Task schrumpft auf die Einbindung in die Provider-Settings-UI.
+
+---
 
 ### [2026-11-07] 6.7 – Marketplace: Suche per Enter und Begrenzung auf das Ökosystem
 

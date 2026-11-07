@@ -31,6 +31,11 @@ public partial class App : Application
 
         ApplyAppearance(_services.GetRequiredService<IAppSettingsService>());
 
+        // Start the reachability check immediately so the chat page already knows whether the
+        // configured service answers. The result is published through the service, so the window
+        // does not have to wait for it.
+        _ = _services.GetRequiredService<ILlmAvailabilityService>().RefreshAsync();
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.MainWindow = _services.GetRequiredService<MainWindow>();

@@ -69,6 +69,25 @@
         </ScrollViewer>
 
         <StackPanel Grid.Row="2" Spacing="8">
+            <pui:PleasantBorder IsVisible="{Binding IsServiceUnavailable}"
+                                BorderBrush="#C05B4D">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="12">
+                    <StackPanel Grid.Column="0" Spacing="4">
+                        <TextBlock Text="{Binding ServiceUnavailableTitle}"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding ServiceUnavailableMessage}"
+                                   Opacity="0.8"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <Button Grid.Column="1"
+                            Content="{Binding RetryConnectionLabel}"
+                            Command="{Binding RetryConnectionCommand}"
+                            VerticalAlignment="Center" />
+                </Grid>
+            </pui:PleasantBorder>
+
             <TextBlock Text="{Binding StatusMessage}"
                        IsVisible="{Binding HasStatus}"
                        Opacity="0.7"
@@ -78,6 +97,7 @@
                 <TextBox Grid.Column="0"
                          Text="{Binding Input, Mode=TwoWay}"
                          PlaceholderText="{Binding InputPlaceholder}"
+                         IsEnabled="{Binding !IsServiceUnavailable}"
                          AcceptsReturn="False">
                     <TextBox.KeyBindings>
                         <KeyBinding Gesture="Enter" Command="{Binding SendCommand}" />

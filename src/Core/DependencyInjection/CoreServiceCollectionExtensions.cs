@@ -69,6 +69,19 @@ public static class CoreServiceCollectionExtensions
             return kernelService;
         });
 
+        // Asks the configured OpenAI-compatible service (LM Studio or OpenRouter) whether it
+        // answers at all. The chat page disables itself when the answer is no.
+        services.AddSingleton<ILlmConnectionProbe>(sp =>
+            new LlmConnectionProbe(
+                sp.GetRequiredService<IAppSettingsService>(),
+                httpClient: null,
+                sp.GetService<ILogger<LlmConnectionProbe>>()));
+
+        services.AddSingleton<ILlmAvailabilityService>(sp =>
+            new LlmAvailabilityService(
+                sp.GetRequiredService<ILlmConnectionProbe>(),
+                sp.GetService<ILogger<LlmAvailabilityService>>()));
+
         services.AddTransient<IMCPServerAdapter>(sp =>
             new LocalMcpAdapter(sp.GetService<ILoggerFactory>()));
 

@@ -22,8 +22,10 @@ public sealed partial class ChatViewModel : ViewModelBase
     private readonly ILocalizationService _localization;
     private readonly ISemanticKernelService _kernel;
     private readonly IAgentConfigStore _agentStore;
+    private readonly ILlmAvailabilityService _availability;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private readonly EventHandler _agentsChangedHandler;
+    private readonly EventHandler<LlmAvailabilityChangedEventArgs> _availabilityHandler;
 
     private CancellationTokenSource? _cancellation;
     private bool _isReloadingAgents;
@@ -32,18 +34,25 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// <param name="localization">Localization service.</param>
     /// <param name="kernel">Kernel service used to stream answers.</param>
     /// <param name="agentStore">Store that supplies the selectable agents.</param>
+    /// <param name="availability">
+    /// Tracks whether the configured service answers. An unreachable service disables the chat
+    /// instead of letting the first message fail.
+    /// </param>
     public ChatViewModel(
         ILocalizationService localization,
         ISemanticKernelService kernel,
-        IAgentConfigStore agentStore)
+        IAgentConfigStore agentStore,
+        ILlmAvailabilityService availability)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(kernel);
         ArgumentNullException.ThrowIfNull(agentStore);
+        ArgumentNullException.ThrowIfNull(availability);
 
         _localization = localization;
         _kernel = kernel;
         _agentStore = agentStore;
+        _availability = availability;
 
         // The localization service keeps culture handlers in a weak-reference list,
         // so a plain lambda/method group would be collected. Holding the delegate here
@@ -53,6 +62,9 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         _agentsChangedHandler = OnAgentsChanged;
         _agentStore.AgentsChanged += _agentsChangedHandler;
+
+        _availabilityHandler = OnAvailabilityChanged;
+        _availability.AvailabilityChanged += _availabilityHandler;
 
         Messages.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
         Agents.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasAgents));
@@ -101,6 +113,40 @@ public sealed partial class ChatViewModel : ViewModelBase
 
     /// <summary>Gets the localized hint shown when no agent exists yet.</summary>
     public string NoAgentsHint => _localization["Chat.NoAgents"];
+
+    /// <summary>Gets a value indicating whether the chat is blocked because the service is down.</summary>
+    public bool IsServiceUnavailable => !_availability.IsAvailable;
+
+    /// <summary>Gets the localized headline of the offline banner.</summary>
+    public string ServiceUnavailableTitle => _localization["Chat.ServiceUnavailable.Title"];
+
+    /// <summary>
+    /// Gets the localized explanation of the offline banner, naming the configured endpoint and the
+    /// concrete reason the check failed.
+    /// </summary>
+    public string ServiceUnavailableMessage => _localization.Get(
+        "Chat.ServiceUnavailable.Message",
+        EndpointDisplay,
+        _localization[FailureReasonKey]);
+
+    /// <summary>Gets the localized label of the button that repeats the check.</summary>
+    public string RetryConnectionLabel => _localization["Chat.RetryConnection"];
+
+    /// <summary>
+    /// Gets the endpoint shown in the offline banner. The address itself is not a secret and helps
+    /// the user spot a wrong port or URL.
+    /// </summary>
+    private string EndpointDisplay => _availability.LastResult?.Endpoint ?? string.Empty;
+
+    /// <summary>Gets the localization key that describes the last failure.</summary>
+    private string FailureReasonKey => _availability.LastResult?.Failure switch
+    {
+        LlmConnectionFailureKind.Unauthorized => "Chat.ServiceUnavailable.Unauthorized",
+        LlmConnectionFailureKind.NotFound => "Chat.ServiceUnavailable.NotFound",
+        LlmConnectionFailureKind.Timeout => "Chat.ServiceUnavailable.Timeout",
+        LlmConnectionFailureKind.Unexpected => "Chat.ServiceUnavailable.Unexpected",
+        _ => "Chat.ServiceUnavailable.NotReachable",
+    };
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
@@ -184,7 +230,26 @@ public sealed partial class ChatViewModel : ViewModelBase
         }
     }
 
-    private bool CanSend() => !IsBusy && !string.IsNullOrWhiteSpace(Input);
+    private bool CanSend() => !IsBusy && _availability.IsAvailable && !string.IsNullOrWhiteSpace(Input);
+
+    /// <summary>Repeats the reachability check after the service came back.</summary>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    [RelayCommand(CanExecute = nameof(CanRetryConnection))]
+    private async Task RetryConnectionAsync()
+    {
+        try
+        {
+            await _availability.RefreshAsync().ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            // The probe reports transport failures as a result; this only surfaces a programming
+            // error in a custom implementation instead of leaving the page silently dead.
+            StatusMessage = _localization.Get("Chat.RetryConnectionFailed", exception.Message);
+        }
+    }
+
+    private bool CanRetryConnection() => !_availability.IsChecking;
 
     /// <summary>Cancels the running streaming request.</summary>
     [RelayCommand(CanExecute = nameof(CanStop))]
@@ -200,6 +265,19 @@ public sealed partial class ChatViewModel : ViewModelBase
         StatusMessage = null;
     }
 
+    /// <summary>
+    /// Mirrors the availability state into the page: the banner appears, the input is disabled and
+    /// the send command falls back to "cannot execute".
+    /// </summary>
+    private void OnAvailabilityChanged(object? sender, LlmAvailabilityChangedEventArgs args)
+    {
+        OnPropertyChanged(nameof(IsServiceUnavailable));
+        OnPropertyChanged(nameof(ServiceUnavailableMessage));
+        OnPropertyChanged(nameof(ServiceUnavailableTitle));
+        SendCommand.NotifyCanExecuteChanged();
+        RetryConnectionCommand.NotifyCanExecuteChanged();
+    }
+
     private void OnCultureChanged(object? sender, CultureChangedEventArgs args)
     {
         OnPropertyChanged(nameof(Title));
@@ -211,6 +289,9 @@ public sealed partial class ChatViewModel : ViewModelBase
         OnPropertyChanged(nameof(AgentLabel));
         OnPropertyChanged(nameof(AgentPlaceholder));
         OnPropertyChanged(nameof(NoAgentsHint));
+        OnPropertyChanged(nameof(ServiceUnavailableTitle));
+        OnPropertyChanged(nameof(ServiceUnavailableMessage));
+        OnPropertyChanged(nameof(RetryConnectionLabel));
 
         foreach (var message in Messages)
         {
