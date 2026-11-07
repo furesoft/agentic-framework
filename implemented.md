@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 4.9 | Prompt-Templates im Prompt Builder (Auswahl belegt das CO-STAR-Formular vor) | ✅ |
 | 2026-11-07 | 4.3.1 | Stil, Tonfall und Antwortformat als `AutoCompleteBox` mit lokalisierten Standardwerten | ✅ |
 | 2026-11-07 | UI.2.3 | Navigationsseiten rendern als View-Instanzen (kein roher Typname mehr) | ✅ |
 | 2026-11-07 | UI.2.2 | Navigationsinhalt wird angezeigt (`SelectedContentTemplate` + Auswahl-Nachziehen) | ✅ |
@@ -49,6 +50,13 @@
 ---
 
 ## Details
+
+### [2026-11-07] 4.9 – Prompt-Templates im Prompt Builder
+- **Status:** ✅
+- **Dateien:** `src/Core/Models/PromptBuilderTemplate.cs` (neu), `src/App/ViewModels/PromptBuilderViewModel.cs`, `src/App/Views/PromptBuilderView.axaml`, `src/Core/Localization/Lang/{de,en}.json`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen) · `dotnet test` ✅ (95/95)
+- **Entscheidungen:** Fünf Vorlagen (Softwareentwicklung, Technische Dokumentation, Datenanalyse, Übersetzung, Lernen) als `PromptBuilderTemplate`-Records in `Core.Models`; die Werte kommen aus Resource-Keys (`Prompts.Template.<Id>.<Field>`), damit sie der aktiven Kultur folgen · Auswahl per `ComboBox` über dem Formular belegt alle sechs CO-STAR-Felder einmalig vor, danach bleibt jedes Feld frei editierbar · `CultureChanged` baut die Vorlagenliste neu und zieht unveränderte Felder mit
+- **Gotchas:** Ohne Gedächtnis der zuletzt angewandten Vorlage würde das Neuerzeugen der Liste (Sprachwechsel) die Nutzereingaben überschreiben – `ApplyTemplate` merkt die Instanz in `_appliedTemplate`, `OnSelectedTemplateChanged` bricht per `ReferenceEquals` ab, und nur `MatchesAppliedTemplate()` entscheidet, ob die Felder beim Sprachwechsel mitgezogen werden · `Reset` muss `SelectedTemplate` **vor** den Feldern leeren, sonst greift die Neu-Anwendung der Vorlage noch einmal
 
 ### [2026-11-07] 4.3.1 – Stil, Tonfall und Antwortformat als `AutoCompleteBox`
 - **Status:** ✅

@@ -207,7 +207,9 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[PleasantUI]** Akzentfarbe: `PleasantSettings.Current.NumericalAccentColor` (uint, **ARGB**) + `PreferUserAccentColor` (`false` = eigene Farbe, `true` = Plattformakzent). Setzen wirkt sofort auf die Ressourcen-Dictionaries; PleasantUI persistiert selbst. `NumericalAccentColor` nicht mit `Color.ToUInt32()` befüllen (liefert BGRA → Rot/Blau vertauscht) – eigene Pack-Hilfe nutzen.
 - **[Avalonia]** Systemakzent: `Application.Current.PlatformSettings.GetColorValues().AccentColor1`; kann plattformabhängig fehlen (`A == 0`) → Fallback-Farbe nötig.
 - **[AXAML]** `ComboBox.ItemTemplate` braucht `x:DataType` (kompilierte Bindings), sonst Compile-Fehler im Template.
+- **[AXAML]** `ComboBox` hat in Avalonia 12 **`PlaceholderText`** (kein `Watermark` – das ist ein `[Obsolete]`-Alias).
 - **[MVVM]** `ComboBox` setzt `SelectedItem` beim Leeren auf `null` → `partial void OnXxxChanged` muss `null` abfangen, bevor gespeichert wird.
+- **[MVVM]** Preset-Auswahl (Vorlage belegt Felder vor): beim Anwenden das gewählte Objekt in einem Feld `_appliedTemplate` merken und in `OnSelectedTemplateChanged` per `ReferenceEquals` abbrechen, wenn das ViewModel die Auswahl selbst neu zuweist – sonst überschreibt ein `CultureChanged` die Nutzereingaben. Neu anwenden nur, solange die Felder noch exakt die Preset-Werte enthalten (`MatchesAppliedTemplate`).
 - **[PleasantUI]** `ContentDialog` hat **kein** `Title` und **keine** Button-Properties → Überschrift in `Content` legen, Buttons in `BottomPanelContent`; Ergebnis mit `ShowAsync<T>()` + `CloseAsync(object)` abholen. `PleasantSnackbar.Show(...)` ist **static** (kein Control instanziieren), `NotificationType` kommt aus `Avalonia.Controls.Notifications`.
 
 ## Offene Fragen / zu verifizieren

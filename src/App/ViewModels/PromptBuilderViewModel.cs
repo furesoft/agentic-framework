@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using AvaloniaAgentWorkspace.Core.Interfaces;
+using AvaloniaAgentWorkspace.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -19,6 +21,8 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
     private IReadOnlyList<string> _styleOptions = [];
     private IReadOnlyList<string> _toneOptions = [];
     private IReadOnlyList<string> _responseOptions = [];
+    private IReadOnlyList<PromptBuilderTemplate> _templateOptions = [];
+    private PromptBuilderTemplate? _appliedTemplate;
 
     /// <summary>Initializes a new instance of the <see cref="PromptBuilderViewModel"/> class.</summary>
     /// <param name="localization">Localization service.</param>
@@ -31,6 +35,7 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
         _localization.CultureChanged += _cultureHandler;
 
         ReloadSuggestionLists();
+        ReloadTemplates();
     }
 
     /// <summary>Gets the localized page title.</summary>
@@ -75,6 +80,12 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
     /// <summary>Gets the localized hint of the response field.</summary>
     public string ResponseHint => _localization["PromptBuilder.ResponseHint"];
 
+    /// <summary>Gets the localized label of the template selector.</summary>
+    public string TemplateLabel => _localization["PromptBuilder.Template"];
+
+    /// <summary>Gets the localized hint of the template selector.</summary>
+    public string TemplateHint => _localization["PromptBuilder.TemplateHint"];
+
     /// <summary>Gets the localized label of the reset button.</summary>
     public string ResetLabel => _localization["PromptBuilder.Reset"];
 
@@ -92,6 +103,9 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
 
     /// <summary>Gets the localized suggestions offered for the response format field.</summary>
     public IReadOnlyList<string> ResponseOptions => _responseOptions;
+
+    /// <summary>Gets the templates that pre-fill all CO-STAR fields.</summary>
+    public IReadOnlyList<PromptBuilderTemplate> TemplateOptions => _templateOptions;
 
     /// <summary>Gets a value indicating whether at least one field has content.</summary>
     public bool HasContent =>
@@ -150,16 +164,162 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(HasContent))]
     private string _response = string.Empty;
 
-    /// <summary>Clears all input fields.</summary>
+    /// <summary>
+    /// Gets or sets the template whose values are currently applied. Selecting a template
+    /// overwrites the fields once; editing them afterwards keeps the edited values.
+    /// </summary>
+    [ObservableProperty]
+    private PromptBuilderTemplate? _selectedTemplate;
+
+    /// <summary>Clears all input fields and the template selection.</summary>
     [RelayCommand]
     private void Reset()
     {
+        SelectedTemplate = null;
         Context = string.Empty;
         Objective = string.Empty;
         Style = string.Empty;
         Tone = string.Empty;
         Audience = string.Empty;
         Response = string.Empty;
+    }
+
+    partial void OnSelectedTemplateChanged(PromptBuilderTemplate? value)
+    {
+        if (value is null)
+        {
+            _appliedTemplate = null;
+            return;
+        }
+
+        // Ignore the reassignment performed by ReloadTemplates after a culture change.
+        if (ReferenceEquals(value, _appliedTemplate))
+        {
+            return;
+        }
+
+        ApplyTemplate(value);
+    }
+
+    private void ApplyTemplate(PromptBuilderTemplate template)
+    {
+        Context = template.Context;
+        Objective = template.Objective;
+        Style = template.Style;
+        Tone = template.Tone;
+        Audience = template.Audience;
+        Response = template.Response;
+
+        _appliedTemplate = template;
+    }
+
+    /// <summary>Checks whether the fields still hold the values of the last applied template.</summary>
+    private bool MatchesAppliedTemplate()
+    {
+        return _appliedTemplate is not null
+            && Context == _appliedTemplate.Context
+            && Objective == _appliedTemplate.Objective
+            && Style == _appliedTemplate.Style
+            && Tone == _appliedTemplate.Tone
+            && Audience == _appliedTemplate.Audience
+            && Response == _appliedTemplate.Response;
+    }
+
+    /// <summary>Rebuilds the templates in the currently selected culture.</summary>
+    private void ReloadTemplates()
+    {
+        _templateOptions = CreateTemplates();
+        OnPropertyChanged(nameof(TemplateOptions));
+
+        if (_appliedTemplate is null)
+        {
+            return;
+        }
+
+        var templateId = _appliedTemplate.Id;
+        var refreshed = _templateOptions.FirstOrDefault(template => template.Id == templateId);
+        if (refreshed is null)
+        {
+            _appliedTemplate = null;
+            SelectedTemplate = null;
+            return;
+        }
+
+        // Untouched fields follow the new culture; edited fields keep the user's input.
+        if (MatchesAppliedTemplate())
+        {
+            Context = refreshed.Context;
+            Objective = refreshed.Objective;
+            Style = refreshed.Style;
+            Tone = refreshed.Tone;
+            Audience = refreshed.Audience;
+            Response = refreshed.Response;
+        }
+
+        _appliedTemplate = refreshed;
+        SelectedTemplate = refreshed;
+    }
+
+    private IReadOnlyList<PromptBuilderTemplate> CreateTemplates()
+    {
+        return
+        [
+            new PromptBuilderTemplate
+            {
+                Id = "SoftwareDevelopment",
+                Name = _localization["Prompts.Template.SoftwareDevelopment.Name"],
+                Context = _localization["Prompts.Template.SoftwareDevelopment.Context"],
+                Objective = _localization["Prompts.Template.SoftwareDevelopment.Objective"],
+                Audience = _localization["Prompts.Template.SoftwareDevelopment.Audience"],
+                Style = _localization["PromptBuilder.StyleOption.Technical"],
+                Tone = _localization["PromptBuilder.ToneOption.Neutral"],
+                Response = _localization["PromptBuilder.ResponseOption.CodeBlock"],
+            },
+            new PromptBuilderTemplate
+            {
+                Id = "TechnicalWriting",
+                Name = _localization["Prompts.Template.TechnicalWriting.Name"],
+                Context = _localization["Prompts.Template.TechnicalWriting.Context"],
+                Objective = _localization["Prompts.Template.TechnicalWriting.Objective"],
+                Audience = _localization["Prompts.Template.TechnicalWriting.Audience"],
+                Style = _localization["PromptBuilder.StyleOption.Detailed"],
+                Tone = _localization["PromptBuilder.ToneOption.Formal"],
+                Response = _localization["PromptBuilder.ResponseOption.Markdown"],
+            },
+            new PromptBuilderTemplate
+            {
+                Id = "DataAnalysis",
+                Name = _localization["Prompts.Template.DataAnalysis.Name"],
+                Context = _localization["Prompts.Template.DataAnalysis.Context"],
+                Objective = _localization["Prompts.Template.DataAnalysis.Objective"],
+                Audience = _localization["Prompts.Template.DataAnalysis.Audience"],
+                Style = _localization["PromptBuilder.StyleOption.Technical"],
+                Tone = _localization["PromptBuilder.ToneOption.Neutral"],
+                Response = _localization["PromptBuilder.ResponseOption.Table"],
+            },
+            new PromptBuilderTemplate
+            {
+                Id = "Translation",
+                Name = _localization["Prompts.Template.Translation.Name"],
+                Context = _localization["Prompts.Template.Translation.Context"],
+                Objective = _localization["Prompts.Template.Translation.Objective"],
+                Audience = _localization["Prompts.Template.Translation.Audience"],
+                Style = _localization["PromptBuilder.StyleOption.Concise"],
+                Tone = _localization["PromptBuilder.ToneOption.Neutral"],
+                Response = _localization["PromptBuilder.ResponseOption.Prose"],
+            },
+            new PromptBuilderTemplate
+            {
+                Id = "LearningTutor",
+                Name = _localization["Prompts.Template.LearningTutor.Name"],
+                Context = _localization["Prompts.Template.LearningTutor.Context"],
+                Objective = _localization["Prompts.Template.LearningTutor.Objective"],
+                Audience = _localization["Prompts.Template.LearningTutor.Audience"],
+                Style = _localization["PromptBuilder.StyleOption.Narrative"],
+                Tone = _localization["PromptBuilder.ToneOption.Friendly"],
+                Response = _localization["PromptBuilder.ResponseOption.StepByStep"],
+            },
+        ];
     }
 
     /// <summary>Rebuilds the suggestion lists in the currently selected culture.</summary>
@@ -240,6 +400,8 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
         OnPropertyChanged(nameof(AudienceHint));
         OnPropertyChanged(nameof(ResponseLabel));
         OnPropertyChanged(nameof(ResponseHint));
+        OnPropertyChanged(nameof(TemplateLabel));
+        OnPropertyChanged(nameof(TemplateHint));
         OnPropertyChanged(nameof(ResetLabel));
         OnPropertyChanged(nameof(PreviewLabel));
         OnPropertyChanged(nameof(EmptyPreview));
@@ -248,6 +410,8 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
         OnPropertyChanged(nameof(StyleOptions));
         OnPropertyChanged(nameof(ToneOptions));
         OnPropertyChanged(nameof(ResponseOptions));
+
+        ReloadTemplates();
 
         OnPropertyChanged(nameof(GeneratedPrompt));
     }
