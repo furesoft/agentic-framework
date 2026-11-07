@@ -90,7 +90,6 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| MP.6 | Settings-UI für Provider (Auswahl, Endpoint, Modell, API-Key, Verbindungstest) | ☐ | P0 | MP.3 | Alle Labels/Meldungen als Keys in `de.json` **und** `en.json` · kein Literal in `.axaml` · Auswahl und Endpoint/Modell persistiert · API-Key wird nur zur Laufzeit gehalten (MP.4 übersprungen) · Verbindungstest zeigt Ergebnis inline · Modell-Dropdown kommt aus `IModelCatalogService` |
 | MP.7 | Differenzierte Verbindungsdiagnose (`ConnectionTestResult` + lokalisierte Fehlermeldungen) | ☐ | P1 | MP.3, MP.6 | 401/403/404/Timeout/Nicht-erreichbar unterscheidbar · Meldungen lokalisiert · Tests grün |
 | MP.8 | Provider pro Agent (Agent-Config referenziert Profil, optionaler Fallback) | ☐ | P2 | MP.3, 4.2 | Agent nutzt sein Profil statt des globalen · Fallback greift bei Provider-Fehler · Tests grün |
 | MP.9 | Lokale Provider automatisch erkennen (LM Studio `:1234`, Ollama `:11434`) | ☐ | P2 | MP.3 | Erreichbare lokale Endpunkte werden im UI vorgeschlagen · App blockiert nicht, wenn keiner läuft |

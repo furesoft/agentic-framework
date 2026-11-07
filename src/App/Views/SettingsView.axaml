@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
              xmlns:theming="using:AvaloniaAgentWorkspace.App.Theming"
+             xmlns:models="using:AvaloniaAgentWorkspace.Core.Models"
              xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -64,13 +65,76 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
-                <TextBlock Text="{Binding EndpointLabel}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding ProviderLabel}" FontWeight="SemiBold" />
+                <ComboBox ItemsSource="{Binding Providers}"
+                          SelectedItem="{Binding SelectedProvider, Mode=TwoWay}"
+                          MinWidth="240">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ProviderOption">
+                            <TextBlock Text="{Binding Name}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+
+                <TextBlock Text="{Binding EndpointLabel}"
+                           FontWeight="SemiBold"
+                           Margin="0,8,0,0" />
                 <TextBox Text="{Binding LlmEndpoint, Mode=TwoWay}" />
+
+                <TextBlock Text="{Binding ModelLabel}"
+                           FontWeight="SemiBold"
+                           Margin="0,8,0,0" />
+                <TextBox Text="{Binding LlmModel, Mode=TwoWay}"
+                         PlaceholderText="{Binding ModelHint}" />
                 <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ComboBox ItemsSource="{Binding Models}"
+                              SelectedItem="{Binding SelectedModel, Mode=TwoWay}"
+                              PlaceholderText="{Binding ModelsPlaceholder}"
+                              MinWidth="240">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:ModelCatalogEntry">
+                                <TextBlock Text="{Binding Caption}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Content="{Binding LoadModelsLabel}"
+                            Command="{Binding LoadModelsCommand}"
+                            IsEnabled="{Binding !IsLoadingModels}"
+                            VerticalAlignment="Center" />
+                    <ProgressBar IsIndeterminate="True"
+                                 IsVisible="{Binding IsLoadingModels}"
+                                 Width="80"
+                                 VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Text="{Binding ModelListStatus}"
+                           IsVisible="{Binding HasModelListStatus}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+
+                <TextBlock Text="{Binding ApiKeyLabel}"
+                           FontWeight="SemiBold"
+                           Margin="0,8,0,0" />
+                <TextBox Text="{Binding ApiKey, Mode=TwoWay}" PasswordChar="●" />
+                <TextBlock Text="{Binding ApiKeyStatus}"
+                           IsVisible="{Binding HasApiKeyStatus}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ApiKeyHint}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+
+                <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
                     <Button Content="{Binding TestConnectionLabel}"
-                            Command="{Binding TestConnectionCommand}" />
+                            Command="{Binding TestConnectionCommand}"
+                            IsEnabled="{Binding !IsTestingConnection}" />
+                    <ProgressBar IsIndeterminate="True"
+                                 IsVisible="{Binding IsTestingConnection}"
+                                 Width="80"
+                                 VerticalAlignment="Center" />
                     <TextBlock Text="{Binding ConnectionStatus}"
+                               IsVisible="{Binding HasConnectionStatus}"
                                VerticalAlignment="Center"
+                               TextWrapping="Wrap"
                                Opacity="0.8" />
                 </StackPanel>
             </StackPanel>

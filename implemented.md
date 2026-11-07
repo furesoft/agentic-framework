@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | MP.6 | Settings-UI für Provider: Anbieterauswahl, Endpoint, Modell (mit Dropdown aus `IModelCatalogService`), API-Key (nur zur Laufzeit) und Verbindungstest mit Inline-Ergebnis | ✅ |
 | 2026-11-07 | MP.5 | Modell-Katalog: `IModelCatalogService` liest `GET {endpoint}/models` tolerant für LM Studio, Ollama und OpenRouter, inkl. Token-Preisen (nur OpenRouter publiziert sie) | ✅ |
 | 2026-11-07 | MP.1–MP.3 | Modell-Provider als Profile: `ModelProviderKind`/`ModelProviderProfile`/`ModelProviderDefaults` + `IModelProviderCatalog`, `AppSettings` migriert das flache Tripel verlustfrei, `SemanticKernelService` baut den Kernel aus dem aktiven Profil inkl. Provider-Header | ✅ |
 | 2026-11-07 | MP.4 | API-Key-Verschlüsselung (DPAPI) – **auf Wunsch übersprungen und zurückgestellt**; Keys bleiben unpersistiert, `ApiKeyProtected` wartet auf einen späteren Task | ⏭ |
@@ -112,6 +113,37 @@
 - OpenRouter sendet Preise als **String** (`"0.000003"`), deshalb `decimal.TryParse` mit `CultureInfo.InvariantCulture`; einige kompatible Server senden Zahlen – beides wird akzeptiert.
 - Kein `InternalsVisibleTo` in Core: der Parser ist `private` und wird ausschließlich über HTTP-Stubs getestet.
 - Der Katalog nutzt denselben Platzhalter-Key wie die Probe; ein fehlender echter Key äußert sich daher als `Unauthorized` (401) und nicht als Client-Fehler.
+
+### [2026-11-07] MP.6 – Settings-UI für Provider
+
+**Status:** ✅
+
+**Dateien:**
+- `src/App/ViewModels/ProviderOption.cs` (neu: Listen-Item mit `Id`, `Profile`, `Name`, `RefreshName` – lokalisiert wie `CultureOption`/`AccentOption`)
+- `src/App/ViewModels/SettingsViewModel.cs` (Provider-Auswahl, Endpoint/Modell-Schreibpfad auf das Profil, API-Key nur im Speicher, `LoadModelsCommand`, `TestConnectionCommand` über `ILlmConnectionProbe`, Status-Keys für Sprachwechsel)
+- `src/App/Views/SettingsView.axaml` (Provider-Bereich: ComboBox, Endpoint, Modell + Katalog-Dropdown + Laden, API-Key mit Status/Hinweis, Verbindungstest mit inline Status)
+- `src/Core/Localization/Lang/de.json` / `en.json` (23 neue Keys: `Settings.Provider`, `Settings.Models.*`, `Settings.ApiKey.*`, `Settings.Connection.*`, `Providers.*.Name`; `Settings.ConnectionOk`/`ConnectionFailed` entfernt)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Fehler, 0 Warnungen
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release` → 468/468 grün
+- `powershell -File tools/Test-Localization.ps1` → „Localization check passed“ (267 Keys je Katalog)
+
+**Entscheidungen:**
+- **Provider-Wechsel aktiviert sofort:** `OnSelectedProviderChanged` ruft `_providers.SetActive(id)` und lädt danach die Modellliste – kein „Übernehmen“-Schritt, weil `SetActive`/`Save` ohnehin `Changed` feuern und den Kernel verwerfen.
+- **`ISemanticKernelService` aus dem SettingsViewModel entfernt:** der frühere `TestConnectionAsync` fragte den Kernel; jetzt prüft `ILlmConnectionProbe.ProbeAsync(profile)` das **ausgewählte** Profil, also auch einen Anbieter, der noch nicht aktiv ist. Ein manuelles `ResetKernel()` ist überflüssig, weil der Katalog es beim Speichern auslöst.
+- **API-Key ohne Persistenz:** `OnApiKeyChanged` schreibt nur in `profile.ApiKey` und ruft `_providers.NotifyChanged()` – kein `Save(profile)`, kein `_settings.Save()`. Der Key wirkt sofort im Kernel, überlebt aber keinen Neustart (MP.4 bleibt übersprungen).
+- **Modell-Dropdown ist optional:** das Freitextfeld bleibt führend (`Settings.LlmModelHint` erklärt den Provider-Standard); die Auswahl schreibt nur `LlmModel`. Ein fehlgeschlagener Katalogabruf blockiert die Seite nicht, sondern zeigt `Settings.Models.Failed` mit lokalisiertem Grund.
+- **Fehlergründe lokalisiert:** `LlmConnectionFailureKind` → `Settings.Connection.Reason.{NotReachable|Timeout|Unauthorized|NotFound|Unexpected}`; dieselbe Zuordnung nutzt der Modell-Katalog.
+- **Statuszeilen überleben den Sprachwechsel:** die VM merkt sich Key + Argumente (`_connectionStatusKey`, `_modelListStatusKey`, `_apiKeyStatusKey`) und rendert sie im `CultureChanged`-Handler neu – analog zu `_updateStatusKey`.
+- **Keine ViewModel-Tests:** `tests/` referenziert nur Core; die Akzeptanzkriterien für MP.6 fordern keine Tests, und ViewModel-Tests würden einen Avalonia-Headless-Stack in die Testprojekt-Referenzen ziehen. Die Logik ist daher bewusst so geschnitten, dass sie in Core-Tests (Probe, Katalog) abgedeckt bleibt.
+
+**Gotchas:**
+- **`ProgressRing` aus PleasantUI hat kein `IsActive`** → `AVLN2000` beim Build. Im Projekt ist überall `ProgressBar IsIndeterminate="True"` das Muster für Beschäftigung; so auch hier.
+- **`Providers.*.Name` fehlten in beiden Katalogen**, obwohl `ModelProviderDescriptor.DisplayNameKey` genau darauf zeigt – `ProviderOption.RefreshName` fällt bei fehlendem Key auf `DisplayNameOrKind` zurück, was den Fehler verdeckt (die UI zeigt dann den Enum-Namen statt „LM Studio“).
+- **Re-Entrancy beim Befüllen:** `ApplyProfileToFields` setzt die Felder unter `_isApplyingProfile`; ohne diese Sperre würde jeder Provider-Wechsel Endpoint/Modell/Key des **neuen** Profils sofort wieder in dieses zurückschreiben (und beim Key unnötig `NotifyChanged` auslösen).
+- **`_selectedProvider` im Konstruktor über das Backing-Feld setzen**, nicht über die Property – sonst feuert `OnSelectedProviderChanged` während der Initialisierung und greift auf noch nicht befüllte Collections zu.
+- **`LlmConnectionFailureKind` liegt in `Core.Models`**, nicht in `Core.Interfaces` – fehlendes `using` äußert sich als CS0246.
 
 ### [2026-11-07] MP.4 – API-Key-Verschlüsselung (übersprungen)
 

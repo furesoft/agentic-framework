@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.App.Theming;
 using AvaloniaAgentWorkspace.Core.Interfaces;
+using AvaloniaAgentWorkspace.Core.Models;
 using AvaloniaAgentWorkspace.Core.Settings;
 using AvaloniaAgentWorkspace.Core.Updates;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -12,30 +13,37 @@ using CommunityToolkit.Mvvm.Input;
 namespace AvaloniaAgentWorkspace.App.ViewModels;
 
 /// <summary>
-/// Settings: language (live switching), theme, accent color, LLM endpoint and data directory.
+/// Settings: language (live switching), theme, accent color, the model provider with endpoint,
+/// model, API key and connection test, and the data directory.
 /// </summary>
 public sealed partial class SettingsViewModel : ViewModelBase
 {
     private readonly ILocalizationService _localization;
     private readonly IAppSettingsService _settings;
     private readonly IModelProviderCatalog _providers;
-    private readonly ISemanticKernelService _kernel;
+    private readonly IModelCatalogService _catalog;
+    private readonly ILlmConnectionProbe _probe;
     private readonly IFilePickerService _filePicker;
     private readonly IUpdateService _updates;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
+
+    /// <summary>Set while the view model copies profile values into its own properties.</summary>
+    private bool _isApplyingProfile;
 
     public SettingsViewModel(
         ILocalizationService localization,
         IAppSettingsService settings,
         IModelProviderCatalog providers,
-        ISemanticKernelService kernel,
+        IModelCatalogService catalog,
+        ILlmConnectionProbe probe,
         IFilePickerService filePicker,
         IUpdateService updates)
     {
         _localization = localization;
         _settings = settings;
         _providers = providers;
-        _kernel = kernel;
+        _catalog = catalog;
+        _probe = probe;
         _filePicker = filePicker;
         _updates = updates;
 
@@ -51,8 +59,18 @@ public sealed partial class SettingsViewModel : ViewModelBase
         AccentOptions = new ObservableCollection<AccentOption>(AccentPalette.Create());
         RefreshAccentNames();
 
+        Providers = new ObservableCollection<ProviderOption>(
+            _providers.Profiles.Select(static profile => new ProviderOption(profile)));
+        RefreshProviderNames();
+
+        // Assigning the backing field keeps the change handlers out of construction; the page
+        // starts on the active profile and only an explicit selection switches providers.
+        _selectedProvider = Providers.FirstOrDefault(option =>
+            string.Equals(option.Profile.Id, _providers.ActiveProfile.Id, StringComparison.Ordinal));
+
+        ApplyProfileToFields(_selectedProvider?.Profile);
+
         _theme = _settings.Current.Theme;
-        _llmEndpoint = _providers.ActiveProfile.Endpoint;
         _dataDirectory = _settings.Current.DataDirectory ?? string.Empty;
 
         _isSystemTheme = _theme is not ("Light" or "Dark");
@@ -60,6 +78,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _isDarkTheme = _theme == "Dark";
 
         _selectedAccent = FindAccent(_settings.Current.AccentColor);
+        RefreshApiKeyStatus();
 
         // The localization service stores culture handlers as weak references, so the
         // delegate needs a strong root here to stay subscribed.
@@ -71,6 +90,15 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public ObservableCollection<AccentOption> AccentOptions { get; }
 
+    /// <summary>Gets the configured model providers, in the order the catalog keeps them.</summary>
+    public ObservableCollection<ProviderOption> Providers { get; }
+
+    /// <summary>
+    /// Gets the models the selected provider reported. Empty until a listing was requested - the
+    /// dropdown is a convenience, the model can always be typed by hand.
+    /// </summary>
+    public ObservableCollection<ModelCatalogEntry> Models { get; } = [];
+
     [ObservableProperty]
     private CultureOption? _selectedCulture;
 
@@ -80,15 +108,64 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private AccentOption _selectedAccent;
 
+    /// <summary>Gets or sets the provider the endpoint, model and key fields belong to.</summary>
     [ObservableProperty]
-    private string _llmEndpoint;
+    private ProviderOption? _selectedProvider;
+
+    /// <summary>Gets or sets the base address of the selected provider.</summary>
+    [ObservableProperty]
+    private string _llmEndpoint = string.Empty;
+
+    /// <summary>Gets or sets the model id; empty means the provider's placeholder is used.</summary>
+    [ObservableProperty]
+    private string _llmModel = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the API key of the selected provider. It is held in memory only: the settings
+    /// file never stores it, so it has to be entered again after a restart.
+    /// </summary>
+    [ObservableProperty]
+    private string _apiKey = string.Empty;
+
+    /// <summary>Gets or sets the model picked from the provider's listing.</summary>
+    [ObservableProperty]
+    private ModelCatalogEntry? _selectedModel;
 
     /// <summary>Configured data directory; empty means the default under <c>%APPDATA%</c>.</summary>
     [ObservableProperty]
     private string _dataDirectory;
 
+    /// <summary>Gets or sets the outcome of the last connection test.</summary>
     [ObservableProperty]
     private string? _connectionStatus;
+
+    /// <summary>Gets or sets a value indicating whether a connection status is shown.</summary>
+    [ObservableProperty]
+    private bool _hasConnectionStatus;
+
+    /// <summary>Gets or sets the outcome of the last model listing request.</summary>
+    [ObservableProperty]
+    private string? _modelListStatus;
+
+    /// <summary>Gets or sets a value indicating whether a model list status is shown.</summary>
+    [ObservableProperty]
+    private bool _hasModelListStatus;
+
+    /// <summary>Gets or sets the localized statement about the selected provider's API key.</summary>
+    [ObservableProperty]
+    private string? _apiKeyStatus;
+
+    /// <summary>Gets or sets a value indicating whether a statement about the API key is shown.</summary>
+    [ObservableProperty]
+    private bool _hasApiKeyStatus;
+
+    /// <summary>Gets or sets a value indicating whether a model listing request is running.</summary>
+    [ObservableProperty]
+    private bool _isLoadingModels;
+
+    /// <summary>Gets or sets a value indicating whether a connection test is running.</summary>
+    [ObservableProperty]
+    private bool _isTestingConnection;
 
     [ObservableProperty]
     private bool _isSystemTheme;
@@ -109,9 +186,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isCheckingForUpdates;
 
-    // The status line is kept as key + arguments so a culture change can re-render it.
+    // The status lines are kept as key + arguments so a culture change can re-render them.
     private string? _updateStatusKey;
     private object?[] _updateStatusArguments = [];
+    private string? _connectionStatusKey;
+    private object?[] _connectionStatusArguments = [];
+    private string? _modelListStatusKey;
+    private object?[] _modelListStatusArguments = [];
+    private string? _apiKeyStatusKey;
 
     public string Title => _localization["Settings.Title"];
 
@@ -123,7 +205,21 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public string AccentLabel => _localization["Settings.Accent"];
 
+    public string ProviderLabel => _localization["Settings.Provider"];
+
     public string EndpointLabel => _localization["Settings.LlmEndpoint"];
+
+    public string ModelLabel => _localization["Settings.LlmModel"];
+
+    public string ModelHint => _localization["Settings.LlmModelHint"];
+
+    public string ModelsPlaceholder => _localization["Settings.Models.Placeholder"];
+
+    public string LoadModelsLabel => _localization["Settings.Models.Load"];
+
+    public string ApiKeyLabel => _localization["Settings.ApiKey"];
+
+    public string ApiKeyHint => _localization["Settings.ApiKeyHint"];
 
     public string TestConnectionLabel => _localization["Settings.TestConnection"];
 
@@ -268,11 +364,84 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
     }
 
-    partial void OnLlmEndpointChanged(string value)
+    partial void OnSelectedProviderChanged(ProviderOption? value)
     {
-        _providers.ActiveProfile.Endpoint = value;
-        _settings.Save();
-        _kernel.ResetKernel();
+        if (value is null || _isApplyingProfile)
+        {
+            return;
+        }
+
+        // Activating persists the choice and announces it, which drops the cached kernel.
+        _providers.SetActive(value.Profile.Id);
+
+        ApplyProfileToFields(value.Profile);
+        RefreshApiKeyStatus();
+        ClearConnectionStatus();
+        LoadModelsCommand.Execute(null);
+    }
+
+    partial void OnLlmEndpointChanged(string value)
+        => SaveSelectedProfile(static (profile, text) => profile.Endpoint = text, value);
+
+    partial void OnLlmModelChanged(string value)
+        => SaveSelectedProfile(static (profile, text) => profile.Model = text, value);
+
+    partial void OnApiKeyChanged(string value)
+    {
+        var profile = SelectedProvider?.Profile;
+
+        if (_isApplyingProfile || profile is null)
+        {
+            return;
+        }
+
+        // Deliberately not persisted: the key only has to reach the running kernel, and the
+        // catalog's change notification is what makes it take effect.
+        profile.ApiKey = value;
+        _providers.NotifyChanged();
+        RefreshApiKeyStatus();
+    }
+
+    partial void OnSelectedModelChanged(ModelCatalogEntry? value)
+    {
+        if (value is not null && !_isApplyingProfile)
+        {
+            LlmModel = value.Id;
+        }
+    }
+
+    private void SaveSelectedProfile(Action<ModelProviderProfile, string> apply, string value)
+    {
+        var profile = SelectedProvider?.Profile;
+
+        if (_isApplyingProfile || profile is null)
+        {
+            return;
+        }
+
+        apply(profile, value);
+
+        // Save persists the profile and announces the change, which invalidates the kernel.
+        _providers.Save(profile);
+    }
+
+    private void ApplyProfileToFields(ModelProviderProfile? profile)
+    {
+        _isApplyingProfile = true;
+
+        try
+        {
+            LlmEndpoint = profile?.Endpoint ?? string.Empty;
+            LlmModel = profile?.Model ?? string.Empty;
+            ApiKey = profile?.ApiKey ?? string.Empty;
+            SelectedModel = null;
+            Models.Clear();
+            ClearModelListStatus();
+        }
+        finally
+        {
+            _isApplyingProfile = false;
+        }
     }
 
     partial void OnDataDirectoryChanged(string value)
@@ -303,22 +472,165 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     private async System.Threading.Tasks.Task TestConnectionAsync()
     {
-        ConnectionStatus = _localization["Common.Loading"];
-        var ok = await _kernel.TestConnectionAsync().ConfigureAwait(true);
-        ConnectionStatus = _localization[ok ? "Settings.ConnectionOk" : "Settings.ConnectionFailed"];
+        var profile = SelectedProvider?.Profile;
+
+        if (profile is null || IsTestingConnection)
+        {
+            return;
+        }
+
+        IsTestingConnection = true;
+        SetConnectionStatus("Settings.Connection.Testing");
+
+        try
+        {
+            // Probing the profile itself means a provider can be tried before it is in use.
+            var result = await _probe.ProbeAsync(profile).ConfigureAwait(true);
+            var endpoint = string.IsNullOrWhiteSpace(result.Endpoint) ? profile.Endpoint : result.Endpoint;
+
+            if (result.IsReachable)
+            {
+                SetConnectionStatus("Settings.Connection.Ok", endpoint);
+            }
+            else
+            {
+                SetConnectionStatus(
+                    "Settings.Connection.Failed",
+                    endpoint,
+                    _localization[FailureReasonKey(result.Failure)]);
+            }
+        }
+        finally
+        {
+            IsTestingConnection = false;
+        }
     }
+
+    /// <summary>Asks the selected provider which models it offers and fills the dropdown.</summary>
+    [RelayCommand]
+    private async System.Threading.Tasks.Task LoadModelsAsync()
+    {
+        var profile = SelectedProvider?.Profile;
+
+        if (profile is null || IsLoadingModels)
+        {
+            return;
+        }
+
+        IsLoadingModels = true;
+        SetModelListStatus("Settings.Models.Loading");
+
+        try
+        {
+            var result = await _catalog.GetModelsAsync(profile).ConfigureAwait(true);
+
+            Models.Clear();
+
+            if (!result.IsSuccess)
+            {
+                // A missing listing must never block the page: the id stays editable by hand.
+                SetModelListStatus("Settings.Models.Failed", _localization[FailureReasonKey(result.Failure)]);
+                return;
+            }
+
+            foreach (var model in result.Models)
+            {
+                Models.Add(model);
+            }
+
+            SetModelListStatus(
+                Models.Count == 0 ? "Settings.Models.Empty" : "Settings.Models.Loaded",
+                Models.Count);
+        }
+        finally
+        {
+            IsLoadingModels = false;
+        }
+    }
+
+    private void SetConnectionStatus(string key, params object?[] arguments)
+    {
+        _connectionStatusKey = key;
+        _connectionStatusArguments = arguments;
+        ConnectionStatus = _localization.Get(key, arguments);
+        HasConnectionStatus = true;
+    }
+
+    private void ClearConnectionStatus()
+    {
+        _connectionStatusKey = null;
+        _connectionStatusArguments = [];
+        ConnectionStatus = null;
+        HasConnectionStatus = false;
+    }
+
+    private void SetModelListStatus(string key, params object?[] arguments)
+    {
+        _modelListStatusKey = key;
+        _modelListStatusArguments = arguments;
+        ModelListStatus = _localization.Get(key, arguments);
+        HasModelListStatus = true;
+    }
+
+    private void ClearModelListStatus()
+    {
+        _modelListStatusKey = null;
+        _modelListStatusArguments = [];
+        ModelListStatus = null;
+        HasModelListStatus = false;
+    }
+
+    private void RefreshApiKeyStatus()
+    {
+        var profile = SelectedProvider?.Profile;
+
+        if (profile is null)
+        {
+            _apiKeyStatusKey = null;
+            ApiKeyStatus = null;
+            HasApiKeyStatus = false;
+            return;
+        }
+
+        _apiKeyStatusKey = profile switch
+        {
+            { HasApiKey: true } => "Settings.ApiKey.Set",
+            { RequiresApiKey: true } => "Settings.ApiKey.Missing",
+            _ => "Settings.ApiKey.Optional",
+        };
+
+        ApiKeyStatus = _localization[_apiKeyStatusKey];
+        HasApiKeyStatus = true;
+    }
+
+    private static string FailureReasonKey(LlmConnectionFailureKind failure) => failure switch
+    {
+        LlmConnectionFailureKind.Unauthorized => "Settings.Connection.Reason.Unauthorized",
+        LlmConnectionFailureKind.NotFound => "Settings.Connection.Reason.NotFound",
+        LlmConnectionFailureKind.Timeout => "Settings.Connection.Reason.Timeout",
+        LlmConnectionFailureKind.Unexpected => "Settings.Connection.Reason.Unexpected",
+        _ => "Settings.Connection.Reason.NotReachable",
+    };
 
     private void OnCultureChanged(object? sender, CultureChangedEventArgs e)
     {
         RefreshCultureNames();
         RefreshAccentNames();
+        RefreshProviderNames();
 
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Description));
         OnPropertyChanged(nameof(LanguageLabel));
         OnPropertyChanged(nameof(ThemeLabel));
         OnPropertyChanged(nameof(AccentLabel));
+        OnPropertyChanged(nameof(ProviderLabel));
         OnPropertyChanged(nameof(EndpointLabel));
+        OnPropertyChanged(nameof(ModelLabel));
+        OnPropertyChanged(nameof(ModelHint));
+        OnPropertyChanged(nameof(ModelsPlaceholder));
+        OnPropertyChanged(nameof(LoadModelsLabel));
+        OnPropertyChanged(nameof(ApiKeyLabel));
+        OnPropertyChanged(nameof(ApiKeyHint));
         OnPropertyChanged(nameof(TestConnectionLabel));
         OnPropertyChanged(nameof(DataDirectoryLabel));
         OnPropertyChanged(nameof(DataDirectoryHint));
@@ -329,10 +641,30 @@ public sealed partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(CheckUpdatesLabel));
         OnPropertyChanged(nameof(UpdateCurrentVersionLabel));
 
-        // Re-render the status line so it follows the language switch as well.
+        // Re-render the status lines so they follow the language switch as well.
         if (_updateStatusKey is not null)
         {
             UpdateStatus = _localization.Get(_updateStatusKey, _updateStatusArguments);
+        }
+
+        if (_connectionStatusKey is not null)
+        {
+            ConnectionStatus = _localization.Get(_connectionStatusKey, _connectionStatusArguments);
+        }
+
+        if (_modelListStatusKey is not null)
+        {
+            ModelListStatus = _localization.Get(_modelListStatusKey, _modelListStatusArguments);
+        }
+
+        RefreshApiKeyStatus();
+    }
+
+    private void RefreshProviderNames()
+    {
+        foreach (var option in Providers)
+        {
+            option.RefreshName(_localization);
         }
     }
 
