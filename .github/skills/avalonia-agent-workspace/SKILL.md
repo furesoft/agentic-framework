@@ -41,8 +41,9 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 ```
 
 - `ISemanticKernelService` kapselt Kernel + Chat-History + Streaming
-- `Plugins/BuiltIn/BuiltInPlugins` liefert die Standard-Plugins `Time`, `FileIO`, `Http`, `SystemInfo` **plus** `UtcpBridge` (Registrierung im DI-Factory-Lambda von `AddCoreServices`)
+- `Plugins/BuiltIn/BuiltInPlugins` liefert die Standard-Plugins `Time`, `FileIO`, `Http`, `SystemInfo`, `WebScraper` **plus** `UtcpBridge` (Registrierung im DI-Factory-Lambda von `AddCoreServices`)
 - `Plugins/BuiltIn/UtcpBridgePlugin` ist eine **JSON-RPC-2.0-Brücke** über alle anderen Plugins (`FromPlugins(...)` wrappt sie) → Methoden `tools/list`, `tools/call`, `rpc.discover` + direkter Toolname; Modelle in `Core/Models/JsonRpc*` und `UtcpToolDescriptor`
+- `Plugins/BuiltIn/WebScraperPlugin` lädt Seiten (`scrape_page` → `WebPageContent`, `scrape_text` → nur Text); HTML-Reduktion in `Plugins/BuiltIn/HtmlTextExtractor` (regex-basiert, **kein** Parser-Paket), URL-Validierung gemeinsam in `Plugins/BuiltIn/HttpUri`
 - `INuGetPluginLoader`/`DynamicPluginLoader` laden Plugins in collectible `AssemblyLoadContext`
 - `IMCPServerAdapter`/`LocalMcpAdapter` übersetzen MCP-Tools in SK-Funktionen (`CreateKernelPlugin`); Transport/Protokoll kommt aus dem `ModelContextProtocol`-SDK 2.4.0
 - `Models/McpServerConfiguration` beschreibt Stdio- (Command/Arguments) und SSE-Server (Url/Headers) in einem JSON-serialisierbaren Objekt
@@ -153,6 +154,11 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[Plugins]** `TimeZoneInfo.FindSystemTimeZoneById` kennt Windows-IDs nur auf Windows und IANA-IDs nur auf Unix → `TryFindSystemTimeZoneById` (.NET 8+) + `TryConvertIanaIdToWindowsId`/`TryConvertWindowsIdToIanaId`; unbekannte Zone/Kultur wirft `ArgumentException` (kein stiller Fallback).
 - **[Plugins]** SK-Plugins lassen sich **ohne LLM** testen: `Kernel.CreateBuilder().Build()` + `Plugins.AddFromObject(plugin, name)` + `InvokeAsync(name, function)`; nur Chat-Aufrufe brauchen einen Endpunkt.
 - **[Plugins]** `SystemInfoPlugin` nutzt nur BCL (`RuntimeInformation`, `Environment`, `GC`) – **kein** WMI/`System.Management`/`PerformanceCounter` (nicht plattformfähig, Zusatzpaket). Rückgaben sind `sealed record`s aus `Core.Models`.
+- **[Scraper]** HTML-Reduktion **ohne** Paket (kein AngleSharp/HtmlAgilityPack): `[GeneratedRegex]` in `internal static partial class`. Reihenfolge ist entscheidend: Kommentare/`head`/`script`/`style` verwerfen → Queltext-Whitespace `[ \t\r\n\f\v\u00A0]+` → `" "` → **dann** Block-Tags → `"\n"` → übrige Tags → `" "` → `HtmlDecode` → normalisieren. Andere Reihenfolge zerlegt Sätze oder frisst aus `&lt;` entstandene Pseudo-Tags.
+- **[Scraper]** `WhitespaceRegex().Replace(...)` muss **vor** dem Block-Tag-Replace laufen — sonst werden Quelltext-Umbrüche zu echten Zeilenumbrüchen im Fließtext.
+- **[Scraper]** Ein-Zeilen-Felder (`title`, `meta description`) mit `keepLineBreaks: false` normalisieren; Fließtext mit `true`.
+- **[Scraper]** Attribut-Parsing über eine Regex mit **drei** Alternativen auf derselben benannten Gruppe `value` (doppelte/einfache Anführungszeichen/unbeschränkt) — `name` steht nicht immer vor `content`.
+- **[Scraper]** Relative Links gegen `response.RequestMessage?.RequestUri` auflösen (finale URL nach Redirects), nicht gegen die angefragte; Fragmente via `GetLeftPart(UriPartial.Query)` entfernen, Duplikate per `HashSet(OrdinalIgnoreCase)`.
 - **[UTCP]** `UtcpBridgePlugin.FromPlugins` muss in `BuiltInPlugins.Create` **zuletzt** laufen – die Bridge wrappt die bereits erzeugten Plugins; sie nach vorne zu ziehen lässt sie leer starten.
 - **[UTCP]** `JsonNode` darf nur **einen** Parent haben → jedes Tool im Manifest mit `DeepClone()` einhängen, sonst wirft der **zweite** `tools/list`-Aufruf eine `InvalidOperationException`.
 - **[UTCP]** `JsonElement`-Werte leben nur innerhalb des `using (JsonDocument)` → Argumente mit `.Clone()` ablösen und die Antwort noch im `using`-Block serialisieren.

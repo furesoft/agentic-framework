@@ -42,7 +42,7 @@ public sealed class HttpPlugin : IDisposable
         [Description("Absolute http or https URL.")] string url,
         CancellationToken cancellationToken = default)
     {
-        var uri = ParseUri(url);
+        var uri = HttpUri.Parse(url);
 
         using var response = await _httpClient
             .GetAsync(uri, cancellationToken)
@@ -63,22 +63,5 @@ public sealed class HttpPlugin : IDisposable
         {
             _httpClient.Dispose();
         }
-    }
-
-    private static Uri ParseUri(string url)
-    {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
-        {
-            throw new ArgumentException($"'{url}' is not an absolute URL.", nameof(url));
-        }
-
-        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
-        {
-            throw new ArgumentException(
-                $"Only http and https URLs are supported, but the scheme was '{uri.Scheme}'.",
-                nameof(url));
-        }
-
-        return uri;
     }
 }

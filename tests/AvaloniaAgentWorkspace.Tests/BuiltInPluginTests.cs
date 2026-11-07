@@ -38,11 +38,12 @@ public sealed class BuiltInPluginTests : IDisposable
 
         var names = plugins.Select(plugin => plugin.Name).ToArray();
 
-        Assert.Equal(5, plugins.Count);
+        Assert.Equal(6, plugins.Count);
         Assert.Contains(BuiltInPlugins.TimePluginName, names);
         Assert.Contains(BuiltInPlugins.FilePluginName, names);
         Assert.Contains(BuiltInPlugins.HttpPluginName, names);
         Assert.Contains(BuiltInPlugins.SystemInfoPluginName, names);
+        Assert.Contains(BuiltInPlugins.WebScraperPluginName, names);
         Assert.Contains(BuiltInPlugins.UtcpBridgePluginName, names);
 
         foreach (var (_, plugin) in plugins)

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 2.4 | `WebScraperPlugin` — Webseiten zu Titel, Beschreibung, Text und Links reduzieren | ✅ |
 | 2026-11-07 | 2.3 | `UtcpBridgePlugin` — JSON-RPC-2.0-Brücke zu den SK-Plugins | ✅ |
 | 2026-11-07 | UI.4 | PleasantUI-Control-Referenz für künftige Views dokumentiert | ✅ |
 | 2026-11-07 | UI.3 | Theme-Umschaltung (Hell/Dunkel/Akzent) an Settings gebunden | ✅ |
@@ -36,6 +37,32 @@
 ---
 
 ## Details
+
+### [2026-11-07] 2.4 – `WebScraperPlugin` (Webseiten zu Modellkontext reduzieren)
+- **Status:** ✅
+- **Dateien:**
+  - `src/Core/Models/WebPageContent.cs` (neu) – `sealed record` mit `Url`, `Title`, `Description`, `Text`, `Links`
+  - `src/Core/Plugins/BuiltIn/HtmlTextExtractor.cs` (neu) – `internal static partial class`, regex-basierte Reduktion (Text, Titel, Description, Links)
+  - `src/Core/Plugins/BuiltIn/HttpUri.cs` (neu) – gemeinsame URL-Validierung (absolut + http/https)
+  - `src/Core/Plugins/BuiltIn/WebScraperPlugin.cs` (neu) – `scrape_page` und `scrape_text`
+  - `src/Core/Plugins/BuiltIn/HttpPlugin.cs` – nutzt `HttpUri.Parse` statt eigener `ParseUri` (Duplikat entfernt)
+  - `src/Core/Plugins/BuiltIn/BuiltInPlugins.cs` – `WebScraperPluginName` + Registrierung vor der Bridge
+  - `tests/AvaloniaAgentWorkspace.Tests/WebScraperPluginTests.cs` (neu) – 13 Tests (Stub-`HttpMessageHandler`)
+  - `tests/AvaloniaAgentWorkspace.Tests/BuiltInPluginTests.cs` – Pluginnamen/-anzahl 5 → 6
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` → 0 Fehler / 0 Warnungen; `dotnet test` → 92/92 grün
+- **Entscheidungen:**
+  - **Kein HTML-Parser-Paket** (AngleSharp/HtmlAgilityPack): benötigt wird nur Fließtext, kein DOM-Traversal → BCL-only mit `[GeneratedRegex]`.
+  - Zwei Kernel-Funktionen: `scrape_page` (strukturiert) und `scrape_text` (nur Text) — das Modell wählt die billigere Variante, wenn Links/Titel irrelevant sind.
+  - Grenzen als `public const`: `MaxTextCharacters = 100_000` (kleiner als `HttpPlugin.MaxCharacters`, weil nur Text übrig bleibt), `MaxLinks = 200`.
+  - Eigener `HttpClient` nur, wenn keiner übergeben wird (`_ownsClient`-Muster wie `HttpPlugin`); Timeout 30 s, User-Agent gesetzt.
+  - Relative Links werden gegen die **finale** URL nach Redirects (`response.RequestMessage?.RequestUri`) aufgelöst, Fragmente entfernt (`GetLeftPart(UriPartial.Query)`).
+  - `head`-Inhalt wird verworfen → `Text` enthält ausschließlich Body-Fließtext; Titel/Description kommen aus dem Original-HTML.
+- **Gotchas:**
+  - Quelltext-Newlines dürfen **nicht** als Zeilenumbrüche durchschlagen: erst `[ \t\r\n\f\v\u00A0]+` → `" "`, dann Block-Tags → `"\n"`. Sonst zerfallen Sätze an der HTML-Formatierung.
+  - Titel und Description werden mit `keepLineBreaks: false` normalisiert (einzeilig); mehrzeilige `<title>`-Inhalte würden sonst Umbrüche behalten.
+  - `WebUtility.HtmlDecode` **nach** dem Tag-Strippen ausführen — sonst entstehen aus `&lt;`/`&gt;` scheinbare Tags, die entfernt würden.
+  - Die Attribut-Regex nutzt drei Alternativen mit derselben benannten Gruppe `value` (doppelte/ einfache Anführungszeichen, unbeschränkt) — .NET erlaubt das; ein einfaches `content="..."`-Muster scheitert an Attributreihenfolge.
+  - Tag-Entfernung durch `" "` (nicht `""`), damit benachbarte Wörter nicht verkleben.
 
 ### [2026-11-07] 2.3 – `UtcpBridgePlugin` (JSON-RPC-2.0-Brücke zu den SK-Plugins)
 - **Status:** ✅

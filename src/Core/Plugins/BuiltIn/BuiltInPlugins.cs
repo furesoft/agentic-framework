@@ -15,6 +15,7 @@ public static class BuiltInPlugins
     public const string FilePluginName = "FileIO";
     public const string HttpPluginName = "Http";
     public const string SystemInfoPluginName = "SystemInfo";
+    public const string WebScraperPluginName = "WebScraper";
     public const string UtcpBridgePluginName = UtcpBridgePlugin.PluginName;
 
     /// <summary>
@@ -34,6 +35,7 @@ public static class BuiltInPlugins
             (FilePluginName, new FileIOPlugin(ResolveWorkspaceDirectory(settings))),
             (HttpPluginName, new HttpPlugin(httpClient)),
             (SystemInfoPluginName, new SystemInfoPlugin()),
+            (WebScraperPluginName, new WebScraperPlugin(httpClient)),
         };
 
         plugins.Add((UtcpBridgePluginName, UtcpBridgePlugin.FromPlugins(plugins)));
