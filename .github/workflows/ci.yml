@@ -1,8 +1,9 @@
 name: CI
 
 # Continuous integration for the Avalonia AI agent workspace.
-# Windows is the primary development platform of this repository, so the workflow starts with a
-# single windows-latest leg. Additional Linux/macOS legs can be added once they are verified.
+# Runs on ubuntu-latest, the only runner label available on the canonical host. The workload is
+# plain managed .NET (the UI is never started in CI), so Linux is sufficient. The localization gate
+# is a PowerShell script and therefore runs through pwsh, which the runner image provides.
 on:
   push:
     branches: [ main ]
@@ -20,13 +21,14 @@ env:
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
+  # Consumed as plain shell variables ($SOLUTION), not as PowerShell $env:X - the job runs on Linux.
   SOLUTION: AvaloniaAgentWorkspace.slnx
   CONFIGURATION: Release
 
 jobs:
   build-test:
     name: Build, test & verify
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
 
     steps:
       # fetch-depth: 0 is mandatory for GitVersion - it needs the full history and all tags.
@@ -45,32 +47,34 @@ jobs:
             10.0.x
 
       - name: Restore
-        run: dotnet restore $env:SOLUTION
+        run: dotnet restore "$SOLUTION"
 
       - name: Build
-        run: dotnet build $env:SOLUTION -c $env:CONFIGURATION --no-restore -warnaserror
+        run: dotnet build "$SOLUTION" -c "$CONFIGURATION" --no-restore -warnaserror
 
       - name: Test
-        run: dotnet test $env:SOLUTION -c $env:CONFIGURATION --no-build --logger "trx;LogFileName=test-results.trx" --results-directory artifacts/test-results
+        run: dotnet test "$SOLUTION" -c "$CONFIGURATION" --no-build --logger "trx;LogFileName=test-results.trx" --results-directory artifacts/test-results
 
       # The unit tests verify catalog parity and empty values; this gate additionally verifies that
-      # every key referenced from XAML/C# actually exists in all catalogs.
+      # every key referenced from XAML/C# actually exists in all catalogs. Needs pwsh on the runner.
       - name: Localization check
         shell: pwsh
         run: ./tools/Test-Localization.ps1
 
+      # Informational only - kept in bash so that the pwsh dependency stays limited to the gate above.
       - name: Show GitVersion result
-        shell: pwsh
+        shell: bash
         run: |
-          $file = 'src/App/obj/gitversion.json'
-          if (Test-Path $file) {
-            $info = Get-Content $file -Raw | ConvertFrom-Json
-            "FullSemVer: $($info.FullSemVer)"
-            "AssemblySemVer: $($info.AssemblySemVer)"
-          }
+          file='src/App/obj/gitversion.json'
+          if [ -f "$file" ]; then
+            echo "FullSemVer: $(sed -n 's/.*"FullSemVer": *"\([^"]*\)".*/\1/p' "$file" | head -n 1)"
+            echo "AssemblySemVer: $(sed -n 's/.*"AssemblySemVer": *"\([^"]*\)".*/\1/p' "$file" | head -n 1)"
+          else
+            echo "::warning::$file not found - GitVersion did not run."
+          fi
 
       - name: Publish application
-        run: dotnet publish src/App/AvaloniaAgentWorkspace.App.csproj -c $env:CONFIGURATION --no-build -o artifacts/publish
+        run: dotnet publish src/App/AvaloniaAgentWorkspace.App.csproj -c "$CONFIGURATION" --no-build -o artifacts/publish
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

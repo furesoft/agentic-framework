@@ -35,10 +35,10 @@ dotnet run   --project src/App/AvaloniaAgentWorkspace.App.csproj
 
 ## CI (`.github/workflows/ci.yml`)
 
-Ein Job, `windows-latest`: Checkout mit `fetch-depth: 0` → .NET **9.0.x + 10.0.x** → `restore` → `build -c Release --no-restore -warnaserror` → `test --no-build` (TRX nach `artifacts/test-results`) → `pwsh tools/Test-Localization.ps1` → `publish` nach `artifacts/publish` → `upload-artifact`.
+Ein Job, **`ubuntu-latest`**: Checkout mit `fetch-depth: 0` → .NET **9.0.x + 10.0.x** → `restore` → `build -c Release --no-restore -warnaserror` → `test --no-build` (TRX nach `artifacts/test-results`) → `pwsh tools/Test-Localization.ps1` → `publish` nach `artifacts/publish` → `upload-artifact`.
 
 - **Zwei SDKs** sind Pflicht: das `.slnx`-Format baut nur das .NET-10-SDK, die Tests laufen aber auf der 9.0-Runtime.
-- **Kein GitHub-Remote:** das Projekt liegt auf `git.furesoft.de` (GitLab-artig) – der Workflow läuft dort erst nach Spiegelung oder Portierung nach GitLab CI.
+- **Nur `ubuntu-latest` existiert:** das Projekt liegt auf `git.furesoft.de` (Forgejo Actions). Ein `windows-latest`-Job bleibt mit „Kein passender Runner online mit Label: windows-latest“ hängen – Jobs müssen also POSIX sein (`"$SOLUTION"`, nicht `$env:SOLUTION`) und dürfen sich nicht auf Windows-Pfade/Tools verlassen.
 - **Localization-Gate:** `tools/Test-Localization.ps1` prüft Katalog-Parität, Duplikate, leere Werte **und** jeden aus XAML/C# referenzierten Schlüssel (`{loc:Localize Key}`, `.Get("Key"`, `.GetLocalized("Key"`, `_localization["Key"]`). Unreferenzierte Schlüssel sind nur `INFO` (dynamisch gebildete Keys wie `Plugins.{id}.Description`).
 
 ## Release (`.github/workflows/release.yml`)
@@ -184,6 +184,7 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 
 <!-- Format: - **[Bereich]** Problem -> Lösung -->
 
+- **[CI]** „Kein passender Runner online mit Label: windows-latest“ (Forgejo Actions) heißt nur, dass es dieses Label auf `git.furesoft.de` nicht gibt – verfügbar ist `ubuntu-latest`. Der Label-Wechsel allein bricht den Job trotzdem, weil die Windows-Fassung PowerShell-Syntax in `run:` nutzt (`$env:SOLUTION`); unter Bash gilt `"$SOLUTION"`, und `shell: pwsh` gehört nur an Schritte, die wirklich ein `.ps1` aufrufen.
 - **[Tray]** `TrayIcon` gehört **nicht** in den visuellen Baum: anlegen im Code und über das attached Property registrieren – `TrayIcon.SetIcons(this, new TrayIcons { trayIcon })` in `OnFrameworkInitializationCompleted`, sonst erscheint kein Symbol. Typen (`TrayIcon`, `TrayIcons`, `NativeMenuItem`, `NativeMenuItemSeparator`, `WindowIcon`) liegen in `Avalonia.Controls`; die `ref/net8.0`-Assemblies geben sie über Reflection nicht preis – `lib/net8.0`-XML-Doku bzw. String-Scan der DLL sind die verlässliche Quelle.
 - **[Tray]** Natives Menü kennt keine Bindings: `ToolTipText` und die `Header` der `NativeMenuItem`s müssen bei `CultureChanged` neu gesetzt werden (`Dispatcher.UIThread.Post`), und `TrayIcon.Dispose()` gehört in `ShutdownRequested` (sonst bleibt ein Geister-Symbol zurück).
 - **[Tray]** Icon-Uri braucht den **Assembly-Namen**: `avares://AvaloniaAgentWorkspace.App/Assets/app.ico` (Projektname `AvaloniaAgentWorkspace.App`, kein `AssemblyName`-Override).

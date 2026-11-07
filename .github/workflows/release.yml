@@ -4,9 +4,9 @@ name: Release
 # including the static update feed (releases.win.json) that the in-app update check reads.
 #
 # Notes:
-# - The canonical repository lives on git.furesoft.de (GitLab-like), where GitHub Actions does not
-#   run. This workflow is the release pipeline for a GitHub mirror and doubles as the reference
-#   implementation for a GitLab CI port.
+# - The canonical repository lives on git.furesoft.de, which runs Forgejo Actions with standard
+#   runner labels. Only `ubuntu-latest` is available there; a `windows-latest` job stays queued with
+#   "no matching runner online", so every job has to stay Linux-compatible.
 # - Packaging runs on ubuntu-latest: vpk is a managed .NET tool and `vpk pack --runtime win-x64`
 #   produces the Windows Setup.exe cross-platform. Only MSI installers require a Windows runner.
 # - The published feed url has to match UpdateFeedSettings.DefaultFeedUrl in the application,
