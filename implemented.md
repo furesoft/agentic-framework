@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 3.5 | MEF-Komposition in collectiblem `AssemblyLoadContext` (`IPluginCompositionService`, `PluginLoadContext`, `ComposedPlugin`, `HostSharedAssemblies`) | ✅ |
 | 2026-11-07 | 3.3 | Download & Extraktion von Plugin-Paketen nach `{DataDirectory}/plugins/{id}/{version}` (`IPluginPackageManager`, atomar über Staging-Verzeichnis) | ✅ |
 | 2026-11-07 | 3.4 | MEF-Kontrakte in Core (`IAgentWorkspacePlugin`, `IAgentPlugin`, `IUiPlugin`, `PluginViewContribution`) – UI-frei, per Reflection-Test abgesichert | ✅ |
 | 2026-11-07 | 3.2 | NuGet-v3-Suche im `DynamicPluginLoader` (Paket- und Versionssuche mit `NuGet.Protocol`, offline-tolerant) | ✅ |
@@ -59,6 +60,37 @@
 ---
 
 ## Details
+
+### [2026-11-07] 3.5 – MEF-Komposition in collectiblem `AssemblyLoadContext`
+
+**Status:** ✅
+
+**Dateien**
+- `src/Core/AvaloniaAgentWorkspace.Core.csproj` — neues Paket `System.ComponentModel.Composition` 10.0.14
+- `src/Core/Plugins/Composition/HostSharedAssemblies.cs` — Allow-List der Assemblies, die das Host-Assembly teilt
+- `src/Core/Plugins/Composition/PluginLoadContext.cs` — collectible ALC mit Probe-Map pro Plugin-Verzeichnis
+- `src/Core/Plugins/Composition/ComposedPlugin.cs` — komponiertes Plugin, `Dispose()` entlädt Container + ALC
+- `src/Core/Interfaces/IPluginCompositionService.cs` — Vertrag `Compose(InstalledPluginPackage)`
+- `src/Core/Plugins/Composition/PluginCompositionService.cs` — MEF-Komposition über `AggregateCatalog`
+- `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` — `IPluginCompositionService` als Singleton registriert
+- `tests/AvaloniaAgentWorkspace.Tests/PluginCompositionTests.cs` — 12 Tests (Sharing-Regeln, Komposition, Isolierung, Fehlerpfade)
+
+**Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` → erfolgreich, 0 Warnungen · `dotnet test` → **250/250 grün**
+
+**Entscheidungen**
+- **MEF1 (`System.ComponentModel.Composition` 10.0.14) statt MEF2 (`System.Composition`).** MEF2 bietet kein `DirectoryCatalog`; MEF1 liefert `CompositionContainer`, `AggregateCatalog`, `DirectoryCatalog` und `ExportFactory` in einem Paket. Neues NuGet-Paket, weil ohne MEF keine `[Export]`-Komposition möglich ist (Begründung nach W-Regel für neue Pakete).
+- **`AssemblyCatalog` pro geladener Datei statt `DirectoryCatalog`.** Die zu ladenden Assemblies sind bereits durch `IPluginPackageManager` bekannt; explizite Kataloge vermeiden, dass versehentlich Fremd-DLLs komponiert werden.
+- **`Compose` ist synchron.** MEF-Komposition ist CPU-gebunden und ohne I/O; asynchron hinzuzufügen würde nur `ValueTask`-Overhead erzeugen. Der Aufrufer (3.6) bleibt asynchron.
+- **`DynamicPluginLoader.LoadAsync` wird hier bewusst noch nicht verdrahtet.** Sein Vertrag verlangt das Registrieren von `[KernelFunction]`s und das Füllen von `FunctionNames` — das ist Task 3.6. Ein frühes Verdrahten hätte die Loader-Tests zweimal umgeschrieben.
+- **Deduplizierung nach `GetType()`.** MEF instanziiert eine Klasse mit mehreren `[Export]`-Attributen einmal **pro Kontrakt**. Ohne Dedupe stünde ein Plugin doppelt in `Plugins`.
+- **`HostSharedAssemblies` ist eine Präfix-Allow-List.** Assembly-Identität muss zwischen Host und Plugin übereinstimmen, sonst ist `IAgentWorkspacePlugin` des Plugins ein anderer Typ als der des Hosts. Ein Plugin, das die Kontrakte selbst mitbringt, ist damit stillschweigend kein Plugin mehr.
+
+**Gotchas**
+- MEF-Kontraktidentität ist der **vollständige Typname des Kontrakts**. Ein Plugin, das nur `IAgentWorkspacePlugin` exportiert, ist über `GetExports<IAgentPlugin>()` **nicht** erreichbar → Fähigkeiten immer per `is`/`OfType<T>` auf der Instanz prüfen, nicht über den Kontrakt.
+- `ArgumentException.ThrowIfNullOrWhiteSpace(pluginDirectory)` muss in `CreateName` stehen: der Basis-Konstruktor `AssemblyLoadContext(string, bool)` läuft **vor** dem Konstruktor-Rumpf, ein Guard dort käme zu spät.
+- NuGet-Abhängigkeiten eines Plugin-Pakets werden von `IPluginPackageManager` **nicht** mit restauriert. Plugins müssen self-contained sein oder ausschließlich Host-geteilte Assemblies nutzen.
+- Hat ein Plugin `[Import]`s, müssen die Host-Services **vor** `Compose` im Container vorhanden sein — der `CompositionContainer` wird pro Plugin neu aufgebaut, nicht geteilt.
+- `ComposedPlugin.Dispose()` ist idempotent (`IsUnloaded`); das ALC-Feld bleibt nach `Unload()` gesetzt, damit `LoadContext` weiter beobachtbar ist.
 
 ### [2026-11-07] 3.3 – Download & Extraktion von Plugin-Paketen
 - **Status:** ✅

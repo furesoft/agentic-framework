@@ -2,6 +2,7 @@ using System;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Localization;
 using AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
+using AvaloniaAgentWorkspace.Core.Plugins.Composition;
 using AvaloniaAgentWorkspace.Core.Plugins.Marketplace;
 using AvaloniaAgentWorkspace.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -89,6 +90,10 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<IAppSettingsService>(),
                 sp.GetRequiredService<ILogger<PluginPackageManager>>()));
 
+        // Loads installed packages into a collectible load context and composes their MEF exports;
+        // the logger stays optional so composition works in hosts without logging.
+        services.AddSingleton<IPluginCompositionService>(sp =>
+            new PluginCompositionService(sp.GetService<ILogger<PluginCompositionService>>()));
 
         services.AddSingleton<IPromptVariableResolver>(sp =>
             new PromptVariableResolver(
