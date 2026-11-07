@@ -1,0 +1,40 @@
+## .NET build artifacts
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+*.suo
+artifacts/
+publish/
+
+## Visual Studio / Rider / VS Code
+.vs/
+.idea/
+*.DotSettings.user
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/tasks.json
+!.vscode/launch.json
+
+## Test & coverage
+TestResults/
+*.trx
+coverage*.json
+coverage*.xml
+coverage*.info
+
+## Velopack / packaging
+Releases/
+*.nupkg
+*.snupkg
+
+## Local runtime data
+appsettings.user.json
+logs/
+*.log
+
+## OS
+Thumbs.db
+.DS_Store
