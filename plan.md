@@ -108,8 +108,7 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 3.1 | Create `INuGetPluginLoader` interface | ☐ | P0 | - | Defines search/load/unload contract |
-| 3.2 | Implement `DynamicPluginLoader` with `NuGet.Protocol` | ☐ | P0 | 3.1 | Searches NuGet v3 API |
+| 3.2 | Implement `DynamicPluginLoader` with `NuGet.Protocol` | ☐ | P0 | - | Searches NuGet v3 API |
 | 3.3 | Download & extract packages to `/plugins/{id}/{version}` | ☐ | P0 | 3.2 | Files on disk, versioned |
 | 3.4 | Load DLLs into isolated `AssemblyLoadContext` (collectible) | ☐ | P0 | 3.3 | Plugins load without polluting main context |
 | 3.5 | Scan for `[KernelFunction]` attributes & register with SK Kernel | ☐ | P0 | 3.4 | Functions invokable via SK |
@@ -143,7 +142,7 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 6.1 | Create `PluginMarketplaceView` + ViewModel | ☐ | P0 | 3.1 | Search NuGet packages |
+| 6.1 | Create `PluginMarketplaceView` + ViewModel | ☐ | P0 | 3.2 | Search NuGet packages |
 | 6.2 | Install button → triggers DynamicPluginLoader | ☐ | P0 | 3.2, 6.1 | One-click install |
 | 6.4 | Enable/Disable/Uninstall plugins | ☐ | P0 | 3.6 | Runtime toggle |
 | 6.5 | Plugin Settings UI (API keys, permissions) | ☐ | P1 | 3.7, 3.8 | Per-plugin config |

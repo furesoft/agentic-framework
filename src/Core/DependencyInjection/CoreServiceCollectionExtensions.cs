@@ -77,6 +77,10 @@ public static class CoreServiceCollectionExtensions
         // provider, while headless hosts keep the no-op implementation.
         services.TryAddSingleton<IFilePickerService, NullFilePickerService>();
 
+        // Same override contract: the dynamic NuGet loader replaces this once the runner can
+        // reach a package feed, while headless hosts keep the inert implementation.
+        services.TryAddSingleton<INuGetPluginLoader, NullNuGetPluginLoader>();
+
         services.AddSingleton<IPromptVariableResolver>(sp =>
             new PromptVariableResolver(
                 sp.GetRequiredService<ISemanticKernelService>(),

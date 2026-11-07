@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 3.1 | `INuGetPluginLoader` (Vertrag für Suche, Laden und Entladen von NuGet-Plugins inkl. Modelle und Headless-Fallback) | ✅ |
 | 2026-11-07 | 6.6 | Settings: Datenverzeichnis wählbar (Ordner-Dialog, Fallback auf `%APPDATA%`, wirkt sofort auf alle Speichervorgänge) | ✅ |
 | 2026-11-07 | 5.5 | Agent-Switcher im Chat (Auswahl des aktiven Agenten steuert Modell, Temperatur, System-Prompt und Plugins pro Anfrage) | ✅ |
 | 2026-11-07 | 4.8 | Agent-Karten exportieren/importieren (`.json`-Karte, `.zip`-Paket mit Manifest, Plugin-Abgleich) | ✅ |
@@ -55,6 +56,23 @@
 ---
 
 ## Details
+
+### [2026-11-07] 3.1 – `INuGetPluginLoader`
+- **Status:** ✅
+- **Dateien:** `src/Core/Interfaces/INuGetPluginLoader.cs` (neu – Vertrag für Suche, Versionen, Laden, Entladen, Deinstallieren), `src/Core/Models/NuGetPluginPackage.cs` (neu – Suchtreffer), `src/Core/Models/LoadedNuGetPlugin.cs` (neu – Laufzeitzustand eines geladenen Plugins), `src/Core/Services/NullNuGetPluginLoader.cs` (neu – Headless-Fallback), `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (`TryAddSingleton<INuGetPluginLoader, NullNuGetPluginLoader>`), `tests/AvaloniaAgentWorkspace.Tests/NullNuGetPluginLoaderTests.cs` (neu, 20 Tests)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen, 0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (159/159 grün, davon 20 neu)
+- **Entscheidungen:**
+  - **Ein Interface für den ganzen Lebenszyklus:** Der Task verlangt „search/load/unload contract“, und die Folge-Tasks 3.2–3.6 implementieren genau diese Stufen. Ein Aufteilen in `INuGetSearchService` und `IPluginHost` hätte einen gemeinsamen Zustand (`LoadedPlugins`) über zwei Verträge verteilt.
+  - **`UnloadAsync` ≠ `UninstallAsync`:** Entladen gibt nur Speicher frei und lässt die Dateien liegen (Weg für „Plugin deaktivieren“), Deinstallieren entlädt und löscht zusätzlich das Verzeichnis. Task 6.4 braucht beide Wege; ein einzelnes `Remove` hätte die UI gezwungen, den Unterschied zu erraten.
+  - **Eigene Modelle statt `PluginMetadata`:** `PluginMetadata` beschreibt Herkunft und Anzeige, `LoadedNuGetPlugin` beschreibt Laufzeit (`PluginName`, `InstallDirectory`, `AssemblyPath`, `FunctionNames`). `PluginMetadata.PackageId` zu erfinden hätte den quellenunabhängigen DTO mit NuGet-Belangen belastet.
+  - **`LoadedPluginsChanged`-Ereignis statt Polling:** Passt zum bestehenden Muster (`AgentsChanged`, `CultureChanged`) und erlaubt Marktplatz- und Manager-Ansicht, ohne erneutes Suchen zu aktualisieren.
+  - **`NullNuGetPluginLoader` über `TryAddSingleton`:** Der Vertrag ist damit ab 3.1 auflösbar (Task 6.1 hängt nur an 3.1), der echte Loader aus 3.2 ersetzt ihn per `AddSingleton`-Überschreibung – dieselbe Konvention wie bei `IClipboardReader` und `IFilePickerService`.
+  - **Kein `NuGet.Protocol` in 3.1:** Das Paket kommt mit dem echten Loader (3.2); ein Paket ohne Implementierung hätte die Begründungspflicht im Repo unnötig früh ausgelöst.
+- **Gotchas:**
+  - **`event` im Null-Objekt braucht explizite Accessoren:** Ein ungenutztes Feld-Ereignis erzeugt `CS0067`; `add { } remove { }` hält den Build warnungsfrei, ohne `#pragma warning disable` zu missbrauchen.
+  - **`ArgumentOutOfRangeException` bei `skip`/`take`:** Beide Werte werden auch im Null-Loader geprüft, damit vertragsbrechende Aufrufer schon dort rot werden und nicht erst gegen den echten Loader.
+  - **`PluginsDirectory` ist im Null-Loader leer:** Ein geratener Pfad hätte in der UI einen Ordner suggeriert, in den nie etwas geschrieben wird.
+  - **`IAsyncDisposable` am Interface, nicht nur an der Implementierung:** Der echte Loader hält `AssemblyLoadContext`-Instanzen; die Freigabe beim Herunterfahren muss über den Vertrag erreichbar sein.
 
 ### [2026-11-07] 6.6 – Settings: Datenverzeichnis wählbar
 - **Status:** ✅
