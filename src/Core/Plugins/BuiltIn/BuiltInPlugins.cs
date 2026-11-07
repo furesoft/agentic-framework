@@ -15,10 +15,12 @@ public static class BuiltInPlugins
     public const string FilePluginName = "FileIO";
     public const string HttpPluginName = "Http";
     public const string SystemInfoPluginName = "SystemInfo";
+    public const string UtcpBridgePluginName = UtcpBridgePlugin.PluginName;
 
     /// <summary>
     /// Builds all default plugins. The file plugin operates exclusively inside
-    /// <c>{data directory}/workspace</c>.
+    /// <c>{data directory}/workspace</c>. The UTCP bridge is appended last because it
+    /// exposes every plugin created above over JSON-RPC.
     /// </summary>
     public static IReadOnlyList<(string Name, object Plugin)> Create(
         IAppSettingsService settings,
@@ -26,13 +28,17 @@ public static class BuiltInPlugins
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        return
-        [
+        var plugins = new List<(string Name, object Plugin)>
+        {
             (TimePluginName, new TimePlugin()),
             (FilePluginName, new FileIOPlugin(ResolveWorkspaceDirectory(settings))),
             (HttpPluginName, new HttpPlugin(httpClient)),
             (SystemInfoPluginName, new SystemInfoPlugin()),
-        ];
+        };
+
+        plugins.Add((UtcpBridgePluginName, UtcpBridgePlugin.FromPlugins(plugins)));
+
+        return plugins;
     }
 
     /// <summary>Working directory of the file plugin (<c>{data directory}/workspace</c>).</summary>

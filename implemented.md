@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 2.3 | `UtcpBridgePlugin` — JSON-RPC-2.0-Brücke zu den SK-Plugins | ✅ |
 | 2026-11-07 | UI.4 | PleasantUI-Control-Referenz für künftige Views dokumentiert | ✅ |
 | 2026-11-07 | UI.3 | Theme-Umschaltung (Hell/Dunkel/Akzent) an Settings gebunden | ✅ |
 | 2026-11-07 | UI.2 | Shell auf `PleasantWindow` + `NavigationView` umgebaut | ✅ |
@@ -35,6 +36,39 @@
 ---
 
 ## Details
+
+### [2026-11-07] 2.3 – `UtcpBridgePlugin` (JSON-RPC-2.0-Brücke zu den SK-Plugins)
+- **Status:** ✅
+- **Dateien:**
+  - `src/Core/Models/JsonRpcErrorCodes.cs` (neu) – Standard-Codes + `ToolExecutionFailed` (-32000)
+  - `src/Core/Models/JsonRpcError.cs` (neu) – `sealed record` mit `code`/`message`
+  - `src/Core/Models/JsonRpcResponse.cs` (neu) – `jsonrpc`/`id`/`result`/`error`, `result`+`error` werden bei `null` nicht serialisiert
+  - `src/Core/Models/UtcpToolDescriptor.cs` (neu) – Tool-Name, Beschreibung, JSON-Schema, Invoke-Delegate
+  - `src/Core/Plugins/BuiltIn/UtcpBridgePlugin.cs` (neu) – Manifest, Dispatch, Batch, Fehlerabbildung
+  - `src/Core/Plugins/BuiltIn/BuiltInPlugins.cs` – `UtcpBridgePluginName` + Bridge als letzter Eintrag
+  - `tests/AvaloniaAgentWorkspace.Tests/UtcpBridgePluginTests.cs` (neu) – 25 Tests
+  - `tests/AvaloniaAgentWorkspace.Tests/BuiltInPluginTests.cs` – erwartete Plugin-Anzahl 4 → 5
+- **Akzeptanzkriterium:** „Handles JSON-RPC requests" → erfüllt.
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen, 0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (76/76 grün, 25 neue Tests)
+- **Entscheidungen:**
+  - UTCP wird pragmatisch als **JSON-RPC-2.0-Transport-Bridge** umgesetzt (so im Plan gefordert: „(JSON-RPC bridge)" / „Handles JSON-RPC requests"). MCP-kompatible Methodennamen `tools/list` / `tools/call` sind die Primärform; `utcp.*`- und Kurzformen (`list_tools`, `call_tool`) sind Aliase.
+  - Drei Methodenfamilien: `tools/list` + `utcp.list_tools` + `list_tools` → Manifest; `tools/call` + `utcp.call_tool` + `call_tool` → Tool-Aufruf; `rpc.discover` + `utcp.describe` + `describe` → Protokoll-Deskriptor. Zusätzlich ist **jeder registrierte Toolname** (`Time.get_current_date`) direkt als Methode aufrufbar.
+  - Zwei Ergebnisformen: `tools/call` liefert den MCP-Envelope `{content:[{type:"text",text}],isError:false}`, ein direkter Methodenaufruf den rohen Output.
+  - Die Bridge wird in `BuiltInPlugins.Create` **zuletzt** gebaut, weil sie die vier anderen Plugins wrappt; dadurch registriert `AddCoreServices` sie automatisch ohne Änderung an der DI-Extension.
+  - `JsonRpcRequest` wurde **bewusst nicht** angelegt – das Parsen erfolgt über `JsonElement`, ein Typ wäre toter Code.
+  - `JsonRpcError` hat **kein** `Data`-Property (Vereinfachung); das Protokoll verlangt es nicht.
+  - Catch-all `catch (Exception)` an der Protokollgrenze ist beabsichtigt: JSON-RPC verlangt ein Fehlerobjekt statt einer fliegenden Exception. `OperationCanceledException` wird durchgereicht, `ArgumentException` wird zu `-32602`.
+  - Tool-Namen sind `{PluginName}.{FunctionName}`; für MCP-Kompatibilität akzeptiert `TryResolveTool` zusätzlich einen **eindeutigen** Kurznamen ohne Punkt.
+  - Das Argument-Schema wird aus `KernelFunctionMetadata.Parameters` abgeleitet (`IsRequired` → `required`), `CancellationToken`-Parameter werden übersprungen.
+  - Notification-Erkennung rein über fehlendes `id` (JSON-RPC-2.0-Semantik); Notifications erzeugen niemals eine Antwort, auch nicht im Batch.
+- **Gotchas:**
+  - `KernelPluginFactory.CreateFromObject` funktioniert mit jedem Objekt, das `[KernelFunction]`-Methoden hat – ein `Kernel` lässt sich ohne AI-Service mit `Kernel.CreateBuilder().Build()` erzeugen; `function.InvokeAsync` braucht keinen Service.
+  - `JsonElement`-Werte sind nur innerhalb der `using (JsonDocument)`-Lebensdauer gültig – `ParseArguments` nutzt daher `.Clone()`, und die Antwort wird noch im `using`-Block serialisiert.
+  - Ein `JsonNode` darf nur **einen** Parent haben → im Manifest wird deshalb `DeepClone()` pro Tool verwendet, sonst wirft das zweite `tools/list` eine `InvalidOperationException`.
+  - `JsonObject["required"]` nur setzen, wenn `required.Count > 0` – ein leeres Array im Schema ist für manche Clients ein Validierungsfehler.
+  - **Reihenfolge in `MapJsonSchemaType` ist kritisch:** `string` **vor** `IEnumerable<char>` prüfen, sonst wird `string` als `array` gemappt.
+  - `result.GetValue<object>()` liefert bei `null`-Rückgabe `null` → auf `string.Empty` normalisieren, sonst enthält der Envelope `text: null`.
+  - `BuiltInPlugins.Create` liefert jetzt 5 statt 4 Tupel – jede künftige Erwartung an die Anzahl muss mitwandern.
 
 ### [2026-11-07] UI.4 – PleasantUI-Control-Referenz für künftige Views dokumentiert
 - **Status:** ✅

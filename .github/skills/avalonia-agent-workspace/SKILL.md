@@ -41,7 +41,8 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 ```
 
 - `ISemanticKernelService` kapselt Kernel + Chat-History + Streaming
-- `Plugins/BuiltIn/BuiltInPlugins` liefert die Standard-Plugins `Time`, `FileIO`, `Http`, `SystemInfo` (Registrierung im DI-Factory-Lambda von `AddCoreServices`)
+- `Plugins/BuiltIn/BuiltInPlugins` liefert die Standard-Plugins `Time`, `FileIO`, `Http`, `SystemInfo` **plus** `UtcpBridge` (Registrierung im DI-Factory-Lambda von `AddCoreServices`)
+- `Plugins/BuiltIn/UtcpBridgePlugin` ist eine **JSON-RPC-2.0-Brücke** über alle anderen Plugins (`FromPlugins(...)` wrappt sie) → Methoden `tools/list`, `tools/call`, `rpc.discover` + direkter Toolname; Modelle in `Core/Models/JsonRpc*` und `UtcpToolDescriptor`
 - `INuGetPluginLoader`/`DynamicPluginLoader` laden Plugins in collectible `AssemblyLoadContext`
 - `IMCPServerAdapter`/`LocalMcpAdapter` übersetzen MCP-Tools in SK-Funktionen (`CreateKernelPlugin`); Transport/Protokoll kommt aus dem `ModelContextProtocol`-SDK 2.4.0
 - `Models/McpServerConfiguration` beschreibt Stdio- (Command/Arguments) und SSE-Server (Url/Headers) in einem JSON-serialisierbaren Objekt
@@ -152,6 +153,15 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[Plugins]** `TimeZoneInfo.FindSystemTimeZoneById` kennt Windows-IDs nur auf Windows und IANA-IDs nur auf Unix → `TryFindSystemTimeZoneById` (.NET 8+) + `TryConvertIanaIdToWindowsId`/`TryConvertWindowsIdToIanaId`; unbekannte Zone/Kultur wirft `ArgumentException` (kein stiller Fallback).
 - **[Plugins]** SK-Plugins lassen sich **ohne LLM** testen: `Kernel.CreateBuilder().Build()` + `Plugins.AddFromObject(plugin, name)` + `InvokeAsync(name, function)`; nur Chat-Aufrufe brauchen einen Endpunkt.
 - **[Plugins]** `SystemInfoPlugin` nutzt nur BCL (`RuntimeInformation`, `Environment`, `GC`) – **kein** WMI/`System.Management`/`PerformanceCounter` (nicht plattformfähig, Zusatzpaket). Rückgaben sind `sealed record`s aus `Core.Models`.
+- **[UTCP]** `UtcpBridgePlugin.FromPlugins` muss in `BuiltInPlugins.Create` **zuletzt** laufen – die Bridge wrappt die bereits erzeugten Plugins; sie nach vorne zu ziehen lässt sie leer starten.
+- **[UTCP]** `JsonNode` darf nur **einen** Parent haben → jedes Tool im Manifest mit `DeepClone()` einhängen, sonst wirft der **zweite** `tools/list`-Aufruf eine `InvalidOperationException`.
+- **[UTCP]** `JsonElement`-Werte leben nur innerhalb des `using (JsonDocument)` → Argumente mit `.Clone()` ablösen und die Antwort noch im `using`-Block serialisieren.
+- **[UTCP]** Notifications = fehlendes `id` → niemals eine Antwort erzeugen (auch nicht im Batch). Ein **leerer** Batch (`[]`) ist laut Spezifikation ungültig und liefert `-32600`.
+- **[UTCP]** An der Protokollgrenze ist `catch (Exception)` **beabsichtigt** (JSON-RPC verlangt ein Fehlerobjekt statt einer fliegenden Exception) → `ArgumentException` → `-32602`, alles andere → `-32000`; `OperationCanceledException` wird durchgereicht.
+- **[UTCP]** `MapJsonSchemaType` muss `string` **vor** `IEnumerable` prüfen – `string` implementiert `IEnumerable<char>` und würde sonst als `array` gemappt.
+- **[UTCP]** Argument-Schema kommt aus `KernelFunctionMetadata.Parameters`; `CancellationToken`-Parameter überspringen und `required` nur setzen, wenn es nicht leer ist.
+- **[UTCP]** `result.GetValue<object>()` liefert bei `null`-Rückgabe `null` → auf `string.Empty` normalisieren, sonst enthält der Content-Envelope `text: null`.
+- **[UTCP]** Werkzeug-Namen sind `{PluginName}.{FunctionName}`; ein Kurzname ohne Punkt wird nur bei **eindeutigem** Treffer aufgelöst (`Take(2)`-Trick statt `SingleOrDefault`).
 - **[C#]** `static`-Lambda darf keine lokalen Variablen capturen (CS8820) – bei `FirstOrDefault(static …)` aufpassen.
 - **[C#]** Primary-Constructor-Parameter, die auch als Property initialisiert werden, erzeugen CS9124 → expliziten Konstruktor verwenden.
 - **[PluginLoader]** Collectible `AssemblyLoadContext` entlädt nur, wenn keine Referenzen mehr existieren → `WeakReference`-Test für Unload.

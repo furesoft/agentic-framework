@@ -72,7 +72,6 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 2.3 | Implement `UtcpBridgePlugin` (JSON-RPC bridge) | ☐ | P1 | - | Handles JSON-RPC requests |
 | 2.4 | Implement `WebScraperPlugin` | ☐ | P1 | - | Extracts web content |
 | 2.7 | MCP Auto-Discovery UI (config path/URL input) | ☐ | P1 | 2.6 | User can add MCP servers, tools auto-discovered |
 
