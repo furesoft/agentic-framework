@@ -106,11 +106,18 @@ AvaloniaAgentWorkspace/
 
 ## ✅ Phase 5: Chat UI & Tool Execution
 
+> **Ausgangslage 5.10 (belegt an einer gespeicherten Antwort in `%APPDATA%\AvaloniaAgentWorkspace\chat-sessions.json`):** Das Modell liefert die Karte als ```` ```json ````-Block mit `"$schema": "https://adaptivecards.net/v1.5/schema/card.json"`, `"type": "card"` und einem zusätzlichen `"title"`. `AdaptiveCardParser.LooksLikeCard` verlangt aber exakt `"type": "AdaptiveCard"` → Karte wird verworfen, der Block bleibt im Markdown und erscheint als JSON-Codeblock.
+> **Ausgangslage 5.9:** `ISemanticKernelService.StreamAsync` liefert nur `chunk.Content`, Reasoning wird verworfen. `Microsoft.SemanticKernel.StreamingReasoningContent` existiert in SK 1.82 (in `Microsoft.SemanticKernel.Abstractions.xml` verifiziert) und kommt über `chunk.Items` – ob der OpenAI-Connector `reasoning_content`/`reasoning` aus LM Studio tatsächlich füllt, ist **vor** der UI-Arbeit zu verifizieren.
+> **Nebenbefund:** `MarkdownContent` wird nur am Stream-Ende von `ApplyAdaptiveCards` gesetzt, `MarkdownView` bindet aber darauf – der wachsende Text ist während des Streams also nicht sichtbar. Beim Umbau von 5.9 mitprüfen.
+> **Vorbild:** VS-Code-Chat klappt den Denk-Bereich live auf und nach Abschluss automatisch zu; die Denk-Dauer steht in der Überschrift.
+
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
 | 5.4 | Tool Execution Logs (expandable accordions per call) | ☐ | P0 | - | Shows function, params, result |
 | 5.6 | Tool Execution Inspector (DevTools panel) | ☐ | P1 | 5.4 | Shows raw JSON payloads |
 | 5.7 | Tray-Ausbau: Global Hotkey (Alt+Space) + Minimieren in den Tray | ☐ | P2 | - | Overlay per Hotkey erreichbar, Fenster-✕ legt die App in den Tray |
+| 5.9 | Reasoning-/Thinking-Anzeige (live, ausklappbar wie in VS Code) | ☐ | P0 | 5.2 | `StreamAsync` liefert Text- **und** Reasoning-Fragmente getrennt (`chunk.Items` → `StreamingReasoningContent`) · Denk-Bereich wächst live über der Antwort, Überschrift lokalisiert („Denkt nach …“) · nach Abschluss automatisch zugeklappt, Dauer in der Überschrift, manuell wieder aufklappbar · Reasoning ist **nicht** Teil von `Content`/`PlainText`/Kopie, sondern eigenes Feld und wird in Sessions mitgespeichert (alte Dateien bleiben ladbar) · Modelle ohne Reasoning zeigen keinen leeren Bereich · Antworttext wächst während des Streams sichtbar · Tests grün |
+| 5.10 | Adaptive Cards: tolerante Erkennung statt JSON-Codeblock | ☐ | P0 | 5.8 | Karte mit `"type": "card"`/`"type": "adaptivecard"` (case-insensitive), falschem oder fehlendem `$schema` und/oder fehlender `version` wird gerendert und der Block aus dem Markdown entfernt · `type` wird vor dem Deserialisieren auf `AdaptiveCard` normalisiert, unbekannte Top-Level-Felder (z. B. `title`) werden ignoriert, fehlende `version` erhält einen Default · Karte wird auch ohne Fence im Fließtext erkannt · mehrere Karten plus Text bleiben in Dokumentreihenfolge · ungültiges JSON bleibt als Codeblock sichtbar (kein stiller Verlust) · der echte Modellfall ist als Regressionstest in `AdaptiveCardParserTests` verankert |
 
 ---
 
