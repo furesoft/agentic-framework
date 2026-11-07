@@ -35,6 +35,9 @@ public partial class App : Application
     // The agent submenu mirrors the agent store; it is rebuilt whenever the store reports a change.
     private IAgentConfigStore? _agentStore;
 
+    // System-wide shortcut for the overlay; null when the platform has none or the key is taken.
+    private GlobalHotkey? _globalHotkey;
+
     // Set when the user really ends the application (tray menu or system shutdown), so the close
     // handler of the main window can tell that request apart from a plain window close.
     private bool _isExiting;
@@ -75,6 +78,7 @@ public partial class App : Application
             mainWindow.Closing += OnMainWindowClosing;
 
             CreateTrayIcon(desktop, localization);
+            RegisterGlobalHotkey();
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -226,6 +230,33 @@ public partial class App : Application
         RebuildAgentMenu();
 
         TrayIcon.SetIcons(this, new TrayIcons { _trayIcon });
+    }
+
+    /// <summary>
+    /// Registers Alt+Space as a system-wide shortcut for the chat overlay. The tray menu stays the
+    /// primary entry point: when the key is already owned by another application the registration
+    /// fails and only a log entry records it.
+    /// </summary>
+    private void RegisterGlobalHotkey()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var hotkey = new GlobalHotkey(ToggleOverlay);
+
+        if (!hotkey.TryStart())
+        {
+            _services?.GetService<ILogger<App>>()?.LogWarning(
+                "The global shortcut Alt+Space could not be registered (Win32 error {Error}).",
+                hotkey.LastError);
+
+            hotkey.Dispose();
+            return;
+        }
+
+        _globalHotkey = hotkey;
     }
 
     private void ToggleOverlay()
@@ -409,6 +440,13 @@ public partial class App : Application
 
     private void OnShutdown()
     {
+        // The system-wide shortcut is bound to a dedicated thread that has to stop with the app.
+        if (_globalHotkey is not null)
+        {
+            _globalHotkey.Dispose();
+            _globalHotkey = null;
+        }
+
         // The notification-area icon owns a native handle, so it is released explicitly.
         if (_localization is not null)
         {

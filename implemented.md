@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 5.7-Hotkey | Globaler Hotkey `Alt+Space` blendet das Chat-Overlay ein und aus: eigener Nachrichten-Thread mit `RegisterHotKey`, Rücksprung auf den UI-Thread, fehlende Registrierung wird nur geloggt | ✅ |
 | 2026-11-07 | 5.9-fix | Denk-Block klappt beim ersten Antwort-Fragment zu, ist auf 180 px begrenzt (scrollbar) und die Tipp-Animation sitzt jetzt in der Antwort-Bubble statt unter der Liste | ✅ |
 | 2026-11-07 | Tray-Autonomie | Chat-Overlay und Tray-Icon überleben das Schließen des Hauptfensters: `ShutdownMode.OnExplicitShutdown`, Fenster-✕ legt die App in den Tray | ✅ |
 | 2026-11-07 | 4.6 | Prompt-Optimierer als eingebaute Agent-Vorlage: Meta-Agent überarbeitet Prompts nach Best Practices (Rolle, Aufgabe, Format, Grenzen, Beispiele) mit Leitplanken gegen erfundene Anforderungen, `Temperature` 0.3 | ✅ |
@@ -95,6 +96,24 @@
 ---
 
 ## Details
+
+### [2026-11-07] 5.7-Hotkey – Globaler Hotkey Alt+Space für das Chat-Overlay
+
+**Status:** ✅ (Build grün ohne neue Warnungen, 538 Tests grün; Tastenkürzel nur manuell prüfbar)
+
+- **Dateien:** `src/App/Services/GlobalHotkey.cs` (neu), `src/App/App.axaml.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler, 34 Warnungen – ausschließlich vorbestehende NU1902/NU1903) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (538/538)
+- **Entscheidungen:**
+  - `RegisterHotKey(IntPtr.Zero, …)` auf einem **eigenen Hintergrund-Thread** statt auf dem Hauptfenster: ein Hotkey gehört dem Thread, der ihn registriert, also müssen Registrierung und `GetMessage`-Schleife dort zusammen laufen. Mit `IntPtr.Zero` kommt `WM_HOTKEY` als **Thread-Nachricht** an – kein `HwndSource`, kein Subclassing, keine Abhängigkeit von Avalonia-Win32-Interna.
+  - `MOD_NOREPEAT` (`0x4000`) unterdrückt die Wiederholungsflut, solange die Tastenkombination gehalten wird.
+  - Der Rückruf wird über `Dispatcher.UIThread.Post` auf den UI-Thread marschiert; die Fensterlogik (`ToggleOverlay`) bleibt unverändert und thread-frei.
+  - Fehlschlag ist **kein** Fehlerfall: schlägt `RegisterHotKey` fehl (z. B. weil eine andere Anwendung Alt+Space belegt), wird der Win32-Fehlercode geloggt, der Thread aufgeräumt und die App läuft ohne Hotkey weiter.
+  - Kein Unit-Test: das Testprojekt referenziert nur `Core`, der Code ist App-lokal und plattformgebunden.
+- **Gotchas:**
+  - **`CS0542`:** die `MSG`-Struktur darf nicht `Message` heißen und gleichzeitig ein Feld `Message` haben – hier heißt sie `NativeMessage` mit Feld `Kind`.
+  - `[SupportedOSPlatform("windows")]` an der Klasse löst **CA1416** an den Aufrufstellen in `App.axaml.cs` aus, weil das Feld `_globalHotkey` plattformneutral typisiert ist. Die Plattformprüfung (`OperatingSystem.IsWindows()`) steht deshalb an der Aufrufstelle, die Klasse selbst trägt nur einen `<remarks>`-Hinweis.
+  - Das Unregister läuft am Ende **desselben** Threads in der Schleife (`GetMessage` endet durch `PostThreadMessage(WM_QUIT)`); aus einem anderen Thread wäre es wirkungslos.
+  - `Alt+Space` ist unter Windows zusätzlich das Fenstermenü-Kürzel – eine globale Registrierung nimmt es allen anderen Anwendungen weg. Das ist bewusst so gewählt (Task-Vorgabe), aber bei Beschwerden der erste Verdächtige.
 
 ### [2026-11-07] 5.9-fix – Denk-Block faltet früh zu, Tipp-Animation in der Bubble
 
