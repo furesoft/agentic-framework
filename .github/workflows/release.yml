@@ -1,0 +1,151 @@
+name: Release
+
+# Builds the Velopack packages for a release tag and publishes them as a GitHub release,
+# including the static update feed (releases.win.json) that the in-app update check reads.
+#
+# Notes:
+# - The canonical repository lives on git.furesoft.de (GitLab-like), where GitHub Actions does not
+#   run. This workflow is the release pipeline for a GitHub mirror and doubles as the reference
+#   implementation for a GitLab CI port.
+# - Packaging runs on ubuntu-latest: vpk is a managed .NET tool and `vpk pack --runtime win-x64`
+#   produces the Windows Setup.exe cross-platform. Only MSI installers require a Windows runner.
+# - The published feed url has to match UpdateFeedSettings.DefaultFeedUrl in the application,
+#   otherwise released builds look for updates on a host that does not serve them (see task 7.5).
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish, e.g. 0.1.0 or 0.1.0-56 (a v<version> tag is created)'
+        required: true
+        type: string
+
+permissions:
+  # Required to create the release and upload its assets.
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
+  SOLUTION: AvaloniaAgentWorkspace.slnx
+  CONFIGURATION: Release
+  PACK_CHANNEL: win
+  RUNTIME: win-x64
+  # Has to match the Velopack version referenced by src/App/AvaloniaAgentWorkspace.App.csproj.
+  VPK_VERSION: '1.2.161'
+
+jobs:
+  release:
+    name: Package & publish
+    runs-on: ubuntu-latest
+
+    steps:
+      # fetch-depth: 0 is mandatory for GitVersion - it needs the full history and all tags.
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The .slnx solution format requires the .NET 10 SDK; the projects target net9.0.
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+
+      - name: Install Velopack CLI
+        run: dotnet tool install --global vpk --version "$VPK_VERSION"
+
+      # The tag is the single source of truth for the release version. A manual run has to supply
+      # it, because github.ref_name is then the branch name instead of a tag.
+      - name: Resolve version
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            version="${{ inputs.version }}"
+            tag="v${version}"
+          else
+            tag="${GITHUB_REF_NAME}"
+            version="${tag#v}"
+          fi
+
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$version' is not a semantic version (expected e.g. 1.2.3 or 1.2.3-rc.1)."
+            exit 1
+          fi
+
+          # Prerelease versions (anything with a '-' suffix) must not be offered to stable clients.
+          if [[ "$version" == *-* ]]; then prerelease='--pre'; else prerelease=''; fi
+
+          {
+            echo "PACK_VERSION=$version"
+            echo "RELEASE_TAG=$tag"
+            echo "PRERELEASE_FLAG=$prerelease"
+          } >> "$GITHUB_ENV"
+
+          echo "Releasing $tag (version $version)"
+
+      - name: Restore
+        run: dotnet restore "$SOLUTION"
+
+      # Fails fast on compiler errors and warnings before the (slower) publish runs.
+      - name: Build
+        run: dotnet build "$SOLUTION" -c "$CONFIGURATION" --no-restore -warnaserror
+
+      # Downloads the currently published release into the output directory that the packaging
+      # script writes to. This is what enables delta packages (vpk diffs against the previous full
+      # package) and what makes the regenerated feed keep the older entries.
+      - name: Download previous release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          vpk download github \
+            --repoUrl "https://github.com/${{ github.repository }}" \
+            --token "$GH_TOKEN" \
+            --channel "$PACK_CHANNEL" \
+            --outputDir artifacts/releases \
+          || echo "::warning::No previous release found - this release will not ship delta packages."
+
+      - name: Create Velopack packages
+        shell: pwsh
+        run: |
+          ./tools/Pack-Release.ps1 `
+            -Configuration $env:CONFIGURATION `
+            -Runtime $env:RUNTIME `
+            -Channel $env:PACK_CHANNEL `
+            -PackVersion $env:PACK_VERSION
+
+      # --merge appends the new assets to the existing release instead of replacing it, which keeps
+      # the remote feed (releases.win.json) a complete list of every downloadable version. Without
+      # it, clients that are behind would never find an update path.
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          vpk upload github \
+            --repoUrl "https://github.com/${{ github.repository }}" \
+            --token "$GH_TOKEN" \
+            --outputDir artifacts/releases \
+            --channel "$PACK_CHANNEL" \
+            --tag "$RELEASE_TAG" \
+            --releaseName "Agentic Framework $RELEASE_TAG" \
+            --publish \
+            --merge \
+            $PRERELEASE_FLAG
+
+      # Keeps the installers retrievable even if the release upload needs to be repeated manually.
+      - name: Upload release assets
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-assets
+          path: artifacts/releases/
+          if-no-files-found: error
+          retention-days: 14

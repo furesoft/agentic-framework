@@ -41,6 +41,17 @@ Ein Job, `windows-latest`: Checkout mit `fetch-depth: 0` → .NET **9.0.x + 10.0
 - **Kein GitHub-Remote:** das Projekt liegt auf `git.furesoft.de` (GitLab-artig) – der Workflow läuft dort erst nach Spiegelung oder Portierung nach GitLab CI.
 - **Localization-Gate:** `tools/Test-Localization.ps1` prüft Katalog-Parität, Duplikate, leere Werte **und** jeden aus XAML/C# referenzierten Schlüssel (`{loc:Localize Key}`, `.Get("Key"`, `.GetLocalized("Key"`, `_localization["Key"]`). Unreferenzierte Schlüssel sind nur `INFO` (dynamisch gebildete Keys wie `Plugins.{id}.Description`).
 
+## Release (`.github/workflows/release.yml`)
+
+Ein Job, **`ubuntu-latest`** (der einzige verfügbare Runner), Trigger `push` auf Tags `v*` plus `workflow_dispatch` mit Pflicht-Input `version`: Checkout mit `fetch-depth: 0` → .NET **9.0.x + 10.0.x** → `dotnet tool install --global vpk --version 1.2.161` → Version auflösen → `restore` → `build -c Release -warnaserror` → `vpk download github` (Vorgänger-Pakete) → `pwsh tools/Pack-Release.ps1` → `vpk upload github --merge --publish` → `upload-artifact` (14 Tage).
+
+- **`ubuntu-latest` ist ausreichend:** `vpk` ist ein .NET-Tool; `vpk pack --runtime win-x64` erzeugt Windows-Pakete (Setup.exe, `*-full.nupkg`) plattformübergreifend. Nur **MSI**-Installer verlangen Windows.
+- **Version kommt aus dem Tag** (nicht aus GitVersion), wird per SemVer-Regex geprüft und als `PACK_VERSION`/`RELEASE_TAG` nach `$GITHUB_ENV` geschrieben; ein `-`-Suffix setzt `--pre` (Pre-Release). Lokal weiterhin GitVersion.
+- **`vpk download github` vor `vpk pack`** liefert die Vorgänger-Pakete nach `artifacts/releases`: nötig für Delta-Pakete und dafür, dass `releases.win.json` **alle** Remote-Pakete spiegelt. Erstes Release → `continue-on-error: true` + Warnung.
+- **`--merge` ist Pflicht**, sobald ein Release existiert; ohne das Flag ersetzt der Upload die Assets und der Feed verliert ältere Einträge.
+- **Feed-Kopplung:** `UpdateFeedSettings.DefaultFeedUrl` muss auf den Host zeigen, auf den der Workflow hochlädt (GitHub-Variante: `https://github.com/{owner}/{repo}/releases/latest/download`).
+- **Kein GitHub-Remote:** der Workflow ist vorbereitet, läuft hier aber nicht (siehe CI-Abschnitt).
+
 ## Packaging (Velopack)
 
 `src/App` referenziert `Velopack` **1.2.161**; `Program.Main` beginnt mit `VelopackApp.Build().Run()` (vor jeder Avalonia-Initialisierung). Paketiert wird über `tools/Pack-Release.ps1`:
@@ -173,6 +184,9 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 
 <!-- Format: - **[Bereich]** Problem -> Lösung -->
 
+- **[Release]** `vpk upload github` ohne `--merge` überschreibt die Assets des Releases, statt sie zu ergänzen – der Feed verliert dann alle älteren Einträge. `vpk pack` ohne vorheriges `vpk download` erzeugt weder Delta-Pakete noch einen vollständigen Feed.
+- **[Release]** Feed-URL und Upload-Ziel sind **eine** Entscheidung: `UpdateFeedSettings.DefaultFeedUrl` (aktuell `git.furesoft.de`) muss zum publizierenden Host passen, sonst prüft die App (Task 7.5) gegen einen toten Feed.
+- **[Velopack]** Paketversion muss beim Upload **höher** sein als die zuletzt veröffentlichte – GitVersion (`0.1.0-56`) erledigt das lokal, im Release-Workflow kommt sie aus dem Tag.
 - **[Localization]** Beim Sprachwechsel muss das UI neu binden; `LocalizeExtension` liefert eine `Binding` auf ein `LocalizedText`-Objekt (INPC), das auf `CultureChanged` hört.
 - **[Localization]** `SetCulture` feuert zusätzlich `PropertyChanged("Item[]")` + `PropertyChanged(nameof(CurrentCulture))` – nötig für Indexer-/`CurrentCulture`-Bindings.
 - **[Localization]** Sprachdateien sind `EmbeddedResource`; Prefix `AvaloniaAgentWorkspace.Core.Localization.Lang.` – neue Sprache = neue JSON-Datei, kein Code-Change.

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 7.4 | Release-Pipeline: `.github/workflows/release.yml` (Tag `v*` → `vpk download` → `tools/Pack-Release.ps1` → `vpk upload github --merge --publish` inkl. Feed), läuft auf `ubuntu-latest` | ✅ |
 | 2026-11-07 | 7.3 | Velopack-Packaging: `Velopack` 1.2.161 in `src/App` inkl. `VelopackApp.Build().Run()`, `tools/Pack-Release.ps1` (Publish → `vpk pack`, Version aus GitVersion), `UpdateFeedSettings` als Update-Feed-Konfiguration | ✅ |
 | 2026-11-07 | 7.2 | CI-Pipeline: `.github/workflows/ci.yml` (restore → build → test → Localization-Check → Publish + Artefakte) und `tools/Test-Localization.ps1` als Gate für referenzierte Schlüssel | ✅ |
 | 2026-11-07 | 7.1 | GitVersion-basierte Versionierung: `GitVersion.yml` (GitHubFlow, Branch-Strategien, Conventional-Commit-Inkremente) + `Directory.Build.props` (`GitVersion.MsBuild` 6.8.2 für alle Projekte), Test `AssemblyVersionTests` | ✅ |
@@ -73,6 +74,32 @@
 ---
 
 ## Details
+
+### [2026-11-07] 7.4 – Release-Pipeline (Tag → Velopack-Paket → GitHub Release + Feed)
+
+**Status:** ✅
+
+**Dateien:**
+- `.github/workflows/release.yml` (neu: Tag-Trigger `v*` plus `workflow_dispatch` mit Versions-Input; Version wird aus dem Tag abgeleitet und validiert)
+- `src/Core/Updates/UpdateFeedSettings.cs` (XML-Doc: `FeedUrl` muss zum publizierenden Host passen)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Warnungen, 0 Fehler
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release --no-build` → 392/392 grün
+- Workflow-YAML mit einem Parser validiert (`npx js-yaml`), Aufbau: Checkout → .NET 9/10 → `vpk` installieren → Version auflösen → Restore → Build → Paketieren → Release
+- **Nicht ausgeführt:** es gibt kein GitHub-Remote (`origin` = `git.furesoft.de`), GitHub Actions läuft dort nicht. Die lokal verifizierte Kette ist der Paketierungsschritt (`tools/Pack-Release.ps1`, siehe 7.3), der im Workflow unverändert aufgerufen wird.
+
+**Entscheidungen:**
+- **`ubuntu-latest` statt `windows-latest`:** `vpk` ist ein reines .NET-Tool und `vpk pack --runtime win-x64` erzeugt die Windows-Pakete plattformübergreifend (nur MSI-Installer brauchen Windows, siehe 7.6). Damit läuft der Release-Job auf dem einzigen Runner, der zur Verfügung steht.
+- **`vpk upload github --merge` statt eigener Upload-Schritte:** Der Feed `releases.win.json` muss laut Velopack-Doku **alle** remote vorhandenen Pakete spiegeln. `--merge` hängt die neuen Assets an das bestehende Release an, statt es zu ersetzen – sonst verlieren ältere Installationen ihren Update-Pfad.
+- **`vpk download github` vor dem Packen:** lädt das zuletzt veröffentlichte Paket nach `artifacts/releases`, damit `vpk pack` Delta-Pakete berechnen kann und der neu erzeugte Feed die Vorgänger-Einträge enthält. Beim ersten Release schlägt der Schritt fehl → `continue-on-error: true` mit Warnung.
+- **`--publish` + `--pre`:** Veröffentlichen statt Draft; Versionen mit `-`-Suffix (z. B. `0.1.0-56` aus GitVersion) werden automatisch als Pre-Release markiert, damit stabile Clients sie nicht angeboten bekommen.
+- **Kein `--targetCommitish`:** Bei einem Tag-Push existiert das Tag bereits; bei `workflow_dispatch` legt GitHub es auf dem Default-Branch an – das ist jeweils das gewünschte Ziel.
+- **Version aus dem Tag, nicht aus GitVersion:** Das Tag ist die verbindliche Release-Version; das Skript erhält sie über `-PackVersion`.
+
+**Gotchas:**
+- **Feed-URL und Upload-Ziel müssen zusammenpassen:** `UpdateFeedSettings.DefaultFeedUrl` zeigt weiterhin auf `git.furesoft.de` (kanonisches Repo). Wird das Projekt als GitHub-Mirror veröffentlicht, muss die Konstante auf `https://github.com/{owner}/{repo}/releases/latest/download` geändert werden, sonst findet die App (Task 7.5) keinen Feed.
+- **Signing bleibt offen:** Ohne Zertifikat warnt `vpk` weiter; Azure Artifact Signing (ab Velopack 1.3 ohne `signtool.exe`, auch unter Linux) ist der automatisierbare Weg für 7.6.
 
 ### [2026-11-07] 7.3 – Velopack-Packaging
 

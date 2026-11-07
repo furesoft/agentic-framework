@@ -15,6 +15,9 @@ public sealed class UpdateFeedSettings
 
     /// <summary>
     /// Base url that hosts the static feed (<c>releases.{channel}.json</c>) next to the packages.
+    /// It has to point at the host that <c>.github/workflows/release.yml</c> uploads to; when the
+    /// project is published as GitHub releases instead, this becomes
+    /// <c>https://github.com/{owner}/{repo}/releases/latest/download</c>.
     /// </summary>
     public const string DefaultFeedUrl =
         "https://git.furesoft.de/filmee24/agentic-framework/-/releases/latest/download";
