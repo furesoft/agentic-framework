@@ -3,9 +3,9 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using AdaptiveCards;
+using AdaptiveCards.Rendering.Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
-using AvaloniaAgentWorkspace.App.Controls;
 using AvaloniaAgentWorkspace.App.ViewModels;
 
 namespace AvaloniaAgentWorkspace.App.Views;
@@ -79,7 +79,7 @@ public partial class ChatView : UserControl
 
     private void OnMessageChanged(object? sender, PropertyChangedEventArgs e) => ScrollToEnd();
 
-    private void OnAdaptiveCardAction(object? sender, AdaptiveCardActionEventArgs e)
+    private void OnAdaptiveCardAction(object? sender, RoutedAdaptiveActionEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
 

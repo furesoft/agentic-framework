@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 5.8 | Adaptive Cards über das NuGet-Paket `Iciclecreek.AdaptiveCards.Rendering.Avalonia`: Ursache der leeren Karten war ein auf 11.1.1 festgenagelter `Avalonia.Markup.Xaml.Loader`, Eigenbau-Renderer gelöscht | ✅ |
 | 2026-11-07 | 6.5 | Plugin-Konfiguration pro Paket: Einstellungs-Panel im Plugin-Manager mit granularen Freigabe-Checkboxen und einer host-verwalteten Schlüssel/Wert-Liste (`IPluginSettingsService`) | ✅ |
 | 2026-11-07 | 8.5c-fix | Kartentexte waren unsichtbar: `Foreground = null` im `TextBlock`-Initializer hebelte die Vererbung aus (Text wurde vermessen, aber nicht gezeichnet) – Farb-Override jetzt nur noch bedingt | ✅ |
 | 2026-11-07 | 8.5c | Adaptive Cards nativ gerendert: `Iciclecreek`-Renderer (Avalonia 11) entfernt, eigener `Controls.AdaptiveCardView` für Avalonia 12, dazu eine Drei-Punkte-Tipp-Animation während der LLM-Antwort | ✅ |
@@ -174,6 +175,42 @@
 
 **Gotcha:**
 - Nie einen `null`-Brush an `Foreground`/`Background` zuweisen, wenn „Standard verwenden“ gemeint ist – Overrides immer an `if (brush is not null)` knüpfen.
+
+### [2026-11-07] 5.8 – Adaptive Cards: NuGet-Renderer statt Eigenbau
+
+**Status:** ✅
+
+**Dateien:**
+- `src/App/AvaloniaAgentWorkspace.App.csproj` (`Iciclecreek.AdaptiveCards.Rendering.Avalonia` 1.0.4 wieder aufgenommen, `Avalonia.Markup.Xaml.Loader` 12.1.5 ergänzt)
+- `src/Core/AvaloniaAgentWorkspace.Core.csproj` (Renderer-Paket entfernt – Core bleibt Avalonia-frei)
+- `src/App/Views/ChatView.axaml` (`ac:AdaptiveCardView` statt `controls:AdaptiveCardView` im Karten-`DataTemplate`)
+- `src/App/Views/ChatView.axaml.cs` (Action-Handler auf `RoutedAdaptiveActionEventArgs` umgestellt)
+- `src/App/Controls/AdaptiveCardView.cs`, `src/App/Controls/AdaptiveCardActionEventArgs.cs` (gelöscht)
+- `plan.md`, `implemented.md`, `.github/skills/avalonia-agent-workspace/SKILL.md`
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Fehler, 12 Warnungen (6× NU1902 + 6× NU1903, siehe Gotchas)
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release` → 507/507 grün
+- Headless-Probe (eigenes Temp-Projekt, Avalonia 12.1.5 + `Avalonia.Headless`): `view.Content = Avalonia.Controls.Grid`, `view.DesiredSize = 261, 135`, Texte `Hallo Karte`, `Status`, `OK` im visuellen Baum
+- `Avalonia.Markup.Xaml.Loader.dll` im Output → `12.1.5.0`
+
+**Ursache des alten Fehlschlags:**
+- Der Renderer baut seine Controls zur Laufzeit über `AvaloniaRuntimeXamlLoader.Parse`. Sein Nuspec verlangt `Avalonia.Markup.Xaml.Loader` **mindestens** 11.1.1; da kein anderes Paket den Loader referenzierte, löste NuGet auf die *niedrigste* passende Version auf – 11.1.1 – während die App Avalonia 12.1.5 fährt.
+- Der Loader kennt die Typen der neueren Avalonia-Assemblys nicht: `RenderCard(card)` warf `XamlTypeSystemException: Unable to resolve type Avalonia.Data.IBinding`, `AdaptiveCardView` fing die Ausnahme und ließ `Content` auf `null`.
+- Mit expliziter Referenz auf `Avalonia.Markup.Xaml.Loader` 12.1.5 rendert dasselbe Paket vollständig. 12.1.5 erfüllt die Mindestanforderung 11.1.1, deshalb entsteht **keine** NU1608-Warnung.
+
+**Entscheidungen:**
+- **NuGet statt Eigenbau:** die Vorgabe aus 5.8 ist erfüllt – der Eigenbau ist gelöscht, nicht nur stillgelegt. Damit sind `TextBlock`, `RichTextBlock`, `FactSet`, `Table`, `ImageSet`, `ActionSet` und Eingabeelemente wieder Sache des Pakets.
+- **Loader-Pin statt Paket-Bump:** die Reparatur ist eine Zeile in der csproj und betrifft nur den Runtime-XAML-Loader; die transparenteren 11.1.0-Reste (`Avalonia.Svg`, `AsyncImageLoader`, `Iciclecreek.Avalonia.Controls.Media`) werden nicht angehoben, solange sie nicht auffallen.
+- **Kein Wrapper nötig:** `AdaptiveCardView` funktioniert direkt im `DataTemplate`; ein eigener `ContentControl` um `AdaptiveCardRenderer.RenderCard` wäre doppelter Code.
+- **`HostConfig` bleibt Standard:** Theme-Angleichung ist ein eigener Kandidat, kein Teil von 5.8.
+
+**Gotchas:**
+- **Der alte „RENDER OK“ war wertlos:** die frühere Probe gab die Statuszeile unbedingt aus. Eine UI-Probe muss `Content`, `DesiredSize` und die tatsächlichen Texte prüfen – nie eine selbst erzeugte Erfolgsmeldung.
+- **Transitive Mindestversionen gewinnen:** fehlt eine direkte Referenz, wählt NuGet die niedrigste erfüllende Version. Bei Laufzeit-XAML-Renderern ist das fast immer die falsche.
+- **`RenderCard` nimmt genau ein Argument:** `RenderCard(card)`, kein `(card, hostConfig)`; das Ergebnis ist `RenderedAdaptiveCard.Control`.
+- **Headless braucht den Dispatcher:** `view.Card = card` allein füllt `Content` nicht; erst `Dispatcher.UIThread.RunJobs()` führt den geposteten Render-Job aus. In der laufenden App erledigt das die Message-Loop.
+- **NU1902/NU1903 und PUILOC bleiben bewusst stehen:** transitive `System.Security.Cryptography.Pkcs` 8.0.1 bzw. der PleasantUI-`.resx`-Analyzer; laut Nutzerentscheidung keine `NoWarn`, keine Paket-Bumps, nur dokumentiert.
 
 ### [2026-11-07] 8.5c – Adaptive Cards nativ rendern + Tipp-Animation
 

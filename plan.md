@@ -112,7 +112,6 @@ AvaloniaAgentWorkspace/
 | 5.4 | Tool Execution Logs (expandable accordions per call) | ☐ | P0 | - | Shows function, params, result |
 | 5.6 | Tool Execution Inspector (DevTools panel) | ☐ | P1 | 5.4 | Shows raw JSON payloads |
 | 5.7 | Tray-Ausbau: Global Hotkey (Alt+Space) + Minimieren in den Tray | ☐ | P2 | - | Overlay per Hotkey erreichbar, Fenster-✕ legt die App in den Tray |
-| 5.8 | Adaptive Cards: NuGet-Renderer erneut evaluieren und den Eigenbau ersetzen | ☐ | P2 | 8.5c | `Iciclecreek.AdaptiveCards.Rendering.Avalonia` (oder ein Avalonia-12-kompatibles Nachfolgepaket) rendert die Karten des Beispiel-Agenten „Karten-Assistent“ vollständig · Build 0 Warnungen · bei Erfolglosigkeit Entscheidung dokumentiert und `Controls.AdaptiveCardView` bleibt |
 
 ---
 

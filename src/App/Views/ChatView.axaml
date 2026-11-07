@@ -4,6 +4,7 @@
              xmlns:models="using:AvaloniaAgentWorkspace.Core.Models"
              xmlns:controls="using:AvaloniaAgentWorkspace.App.Controls"
              xmlns:acards="using:AdaptiveCards"
+             xmlns:ac="using:AdaptiveCards.Rendering.Avalonia"
              xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
              xmlns:pui="using:PleasantUI.Controls"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -144,9 +145,9 @@
                                                   Margin="0,8,0,0">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="acards:AdaptiveCard">
-                                                <controls:AdaptiveCardView Card="{Binding}"
-                                                                           ActionInvoked="OnAdaptiveCardAction"
-                                                                           Margin="0,0,0,8" />
+                                                <ac:AdaptiveCardView Card="{Binding}"
+                                                                     Action="OnAdaptiveCardAction"
+                                                                     Margin="0,0,0,8" />
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>

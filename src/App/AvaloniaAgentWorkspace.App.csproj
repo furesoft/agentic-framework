@@ -22,6 +22,14 @@
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <!-- Renders Adaptive Cards (agent card responses) as Avalonia controls. -->
+    <PackageReference Include="Iciclecreek.AdaptiveCards.Rendering.Avalonia" Version="1.0.4" />
+    <!--
+      The renderer builds its controls at runtime with AvaloniaRuntimeXamlLoader.
+      Its own dependency (min. 11.1.1) would otherwise win, so the loader would not
+      understand Avalonia 12 types and the card would silently stay empty.
+    -->
+    <PackageReference Include="Avalonia.Markup.Xaml.Loader" Version="12.1.5" />
     <PackageReference Include="PleasantUI" Version="5.3.1" />
     <PackageReference Include="PleasantUI.MaterialIcons" Version="5.2.2" />
     <PackageReference Include="PleasantUI.ToolKit" Version="5.3.1" />
