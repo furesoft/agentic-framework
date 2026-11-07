@@ -1,0 +1,33 @@
+namespace AvaloniaAgentWorkspace.Core.Updates;
+
+/// <summary>
+/// Describes where a packaged build looks for releases. The values mirror the ones used by the
+/// packaging script (<c>tools/Pack-Release.ps1</c>), so the released installer and the in-app
+/// update check always agree on pack id and channel.
+/// </summary>
+public sealed class UpdateFeedSettings
+{
+    /// <summary>Velopack pack id; has to match <c>vpk pack --packId</c>.</summary>
+    public const string DefaultPackId = "AvaloniaAgentWorkspace";
+
+    /// <summary>Release channel; has to match <c>vpk pack --channel</c>.</summary>
+    public const string DefaultChannel = "win";
+
+    /// <summary>
+    /// Base url that hosts the static feed (<c>releases.{channel}.json</c>) next to the packages.
+    /// </summary>
+    public const string DefaultFeedUrl =
+        "https://git.furesoft.de/filmee24/agentic-framework/-/releases/latest/download";
+
+    /// <summary>Unique application id used by the installer and the update check.</summary>
+    public string PackId { get; init; } = DefaultPackId;
+
+    /// <summary>Channel whose feed is queried.</summary>
+    public string Channel { get; init; } = DefaultChannel;
+
+    /// <summary>Base url of the release feed.</summary>
+    public string FeedUrl { get; init; } = DefaultFeedUrl;
+
+    /// <summary>Returns the settings a packaged build ships with.</summary>
+    public static UpdateFeedSettings Default => new();
+}

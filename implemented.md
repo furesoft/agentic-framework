@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 7.3 | Velopack-Packaging: `Velopack` 1.2.161 in `src/App` inkl. `VelopackApp.Build().Run()`, `tools/Pack-Release.ps1` (Publish → `vpk pack`, Version aus GitVersion), `UpdateFeedSettings` als Update-Feed-Konfiguration | ✅ |
 | 2026-11-07 | 7.2 | CI-Pipeline: `.github/workflows/ci.yml` (restore → build → test → Localization-Check → Publish + Artefakte) und `tools/Test-Localization.ps1` als Gate für referenzierte Schlüssel | ✅ |
 | 2026-11-07 | 7.1 | GitVersion-basierte Versionierung: `GitVersion.yml` (GitHubFlow, Branch-Strategien, Conventional-Commit-Inkremente) + `Directory.Build.props` (`GitVersion.MsBuild` 6.8.2 für alle Projekte), Test `AssemblyVersionTests` | ✅ |
 | 2026-11-07 | 5.3 | Markdown-Darstellung der Assistenten-Antworten: `MarkdownParser` (Markdig), `SyntaxHighlighter` (ColorCode), `MarkdownView`-Control (Überschriften, Listen, Tabellen, Zitate, Codeblöcke mit Sprachlabel) | ✅ |
@@ -72,6 +73,34 @@
 ---
 
 ## Details
+
+### [2026-11-07] 7.3 – Velopack-Packaging
+
+**Status:** ✅
+
+**Dateien:**
+- `src/App/AvaloniaAgentWorkspace.App.csproj` (neues Paket `Velopack` 1.2.161)
+- `src/App/Program.cs` (`VelopackApp.Build().Run()` als **erste** Anweisung in `Main`)
+- `src/Core/Updates/UpdateFeedSettings.cs` (neu: `PackId`, `Channel`, `FeedUrl` samt Defaults – muss mit dem Pack-Skript übereinstimmen)
+- `tools/Pack-Release.ps1` (neu: Publish für `win-x64` + `vpk pack`, Version aus `src/App/obj/gitversion.json`, Aufräumen des Publish-Ordners, Artefakt-Auflistung)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Warnungen, 0 Fehler
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release --no-build` → 392/392 grün
+- `./tools/Pack-Release.ps1` → `AvaloniaAgentWorkspace-win-Setup.exe`, `AvaloniaAgentWorkspace-0.1.0-56-full.nupkg`, `releases.win.json` und `assets.win.json` erzeugt; `vpk` bestätigt `Verified VelopackApp.Run() in 'System.Void ...Program::Main(System.String)'`
+
+**Entscheidungen:**
+- **`Velopack` als App-Paket, nicht Core**: Der Install-/Update-Hook gehört zum Einstiegspunkt; Core bleibt UI- und Packaging-frei.
+- **Version aus GitVersion (`FullSemVer`)**: Fortlaufende Prerelease-Nummern (`0.1.0-56`) sorgen dafür, dass jeder Commit eine neuere Paketversion ergibt – ohne manuelles Bumpen. `-PackVersion` überschreibt das bei Bedarf.
+- **Self-contained als Default** (`-FrameworkDependent` schaltet um): Der Setup-Installer installiert ohne zusätzliche .NET-Voraussetzung; kleinere Pakete sind per Switch möglich.
+- **Update-Feed-Konfiguration als Code-Konstante** statt Settings-Datei: `UpdateFeedSettings` liefert die Werte, die der in 7.5 folgende `UpdateManager` braucht – eine Einstellungs-UI wäre erst mit 6.5 sinnvoll.
+
+**Gotchas:**
+- **`VelopackApp.Build().Run()` muss vor jeder Avalonia-Initialisierung laufen** – sonst bricht der Installer-Hook (`--veloapp-install` etc.) und `vpk pack` meldet die App als nicht Velopack-fähig.
+- **`vpk pack` ohne `--runtime` warnt und nimmt x86 an** – das ist irreführend, weil das Publish-Ziel `win-x64` ist; das Skript gibt `--runtime` deshalb explizit mit.
+- **Version muss aus dem *Build*-Output gelesen werden** (`src/App/obj/gitversion.json`), nicht aus Git; ohne vorherigen Build existiert die Datei nicht.
+- **Es bleiben `vpk`-Warnungen zu fehlenden Signing-Parametern** – gewollt, Code-Signing ist Task 7.6.
+- **`artifacts/` ist bereits gitignored**, die Pakete gehören nicht ins Repository.
 
 ### [2026-11-07] 7.2 – CI-Pipeline und Localization-Gate
 

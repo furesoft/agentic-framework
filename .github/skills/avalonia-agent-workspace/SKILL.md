@@ -19,7 +19,7 @@ description: 'Architektur-, Build- und Gotcha-Wissen für das Avalonia AI-Agent 
 | i18n | JSON-Resources `Core/Localization/Lang/{de,en}.json` (EmbeddedResource), `{loc:Localize Key}` |
 | Einstellungen | `%APPDATA%\AvaloniaAgentWorkspace\appsettings.user.json` via `IAppSettingsService` |
 | Versionierung | GitVersion (`GitVersion.yml`), ContinuousDeployment |
-| Packaging | Velopack (`vpk pack`), Update-Feed über GitHub Releases |
+| Packaging | Velopack 1.2.161 (`tools/Pack-Release.ps1` → `vpk pack`), Update-Feed als statisches `releases.win.json` |
 | Tests | `tests/AvaloniaAgentWorkspace.Tests` inkl. `LocalizationTests` (Key-Parität, keine leeren Werte) |
 | App-Icon | `src/App/Assets/app.ico`, **generiert** via `tools/New-AppIcon.ps1` – nicht von Hand editieren |
 
@@ -40,6 +40,21 @@ Ein Job, `windows-latest`: Checkout mit `fetch-depth: 0` → .NET **9.0.x + 10.0
 - **Zwei SDKs** sind Pflicht: das `.slnx`-Format baut nur das .NET-10-SDK, die Tests laufen aber auf der 9.0-Runtime.
 - **Kein GitHub-Remote:** das Projekt liegt auf `git.furesoft.de` (GitLab-artig) – der Workflow läuft dort erst nach Spiegelung oder Portierung nach GitLab CI.
 - **Localization-Gate:** `tools/Test-Localization.ps1` prüft Katalog-Parität, Duplikate, leere Werte **und** jeden aus XAML/C# referenzierten Schlüssel (`{loc:Localize Key}`, `.Get("Key"`, `.GetLocalized("Key"`, `_localization["Key"]`). Unreferenzierte Schlüssel sind nur `INFO` (dynamisch gebildete Keys wie `Plugins.{id}.Description`).
+
+## Packaging (Velopack)
+
+`src/App` referenziert `Velopack` **1.2.161**; `Program.Main` beginnt mit `VelopackApp.Build().Run()` (vor jeder Avalonia-Initialisierung). Paketiert wird über `tools/Pack-Release.ps1`:
+
+```powershell
+./tools/Pack-Release.ps1                                   # Publish win-x64 (self-contained) + vpk pack
+./tools/Pack-Release.ps1 -PackVersion 1.0.0                 # Version überschreiben
+./tools/Pack-Release.ps1 -FrameworkDependent -SkipPublish   # kleiner / ohne erneuten Publish
+```
+
+- **Ablauf:** `dotnet publish src/App -c Release -r win-x64 --self-contained true -o artifacts/publish` → `vpk pack --packId AvaloniaAgentWorkspace --packVersion <GitVersion.FullSemVer> --packDir … --mainExe AvaloniaAgentWorkspace.App.exe --runtime win-x64 --channel win --outputDir artifacts/releases`.
+- **Artefakte** (in `artifacts/releases`, gitignored): `AvaloniaAgentWorkspace-<version>-full.nupkg`, `AvaloniaAgentWorkspace-win-Setup.exe`, `releases.win.json`, `assets.win.json`.
+- **Update-Feed:** `src/Core/Updates/UpdateFeedSettings.cs` hält `PackId`, `Channel` (`win`) und `FeedUrl` (statischer Feed, Basis-URL zu `releases.{channel}.json`). Diese Werte **müssen** mit den `vpk`-Argumenten übereinstimmen, sonst sucht die App auf einem nicht existierenden Feed.
+- **Signing** fehlt bewusst noch (Task 7.6) – `vpk` warnt bei jedem Lauf über „No signing parameters provided“.
 
 ## Versionierung (GitVersion)
 
@@ -320,7 +335,13 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[CI]** `ConvertFrom-Json` verwirft doppelte Schlüssel still → Duplikate im Katalog nur per Regex auf dem Rohtext erkennen.
 - **[CI]** GitHub Actions braucht `fetch-depth: 0`, sonst liefert GitVersion `VersionSourceSemVer=0.0.0`.
 
+- **[Velopack]** `VelopackApp.Build().Run()` muss die **erste** Anweisung in `Program.Main` sein (vor `AppBuilder`/DI). Fehlt sie, meldet `vpk pack` die App als nicht Velopack-fähig und die Installer-Hooks (`--veloapp-install`) laufen ins Leere.
+- **[Velopack]** `vpk pack` ohne `--runtime` warnt „defaulting to x86“ und baut dann ein 32-Bit-Paket, obwohl `win-x64` publiziert wurde → `--runtime` immer explizit setzen (macht `tools/Pack-Release.ps1`).
+- **[Velopack]** Die Paketversion muss ein gültiges SemVer sein und **aus dem Build** kommen (`src/App/obj/gitversion.json` → `FullSemVer`); ohne vorherigen `dotnet build` existiert die Datei nicht.
+- **[Velopack]** `--packId`/`--channel` im Skript und `UpdateFeedSettings.PackId`/`Channel` in Core sind **gekoppelt**; eine einseitige Änderung führt zu einem Update-Check gegen einen nicht existierenden Feed.
+- **[Velopack]** Laufzeit ~1 Minute pro Paket (270 Dateien im self-contained Publish) und ohne Signing-Parameter warnt jeder Lauf – erwartet, bis Task 7.6 Signing ergänzt.
+
 ## Offene Fragen / zu verifizieren
 
-- Velopack-Support für Linux/macOS im Ziel-Setup
+- Velopack-Support für Linux/macOS im Ziel-Setup (Windows-Setup + Update-Paket sind verifiziert)
 - Ob MCP-SSE-Transport zusätzliche NuGet-Pakete erfordert
