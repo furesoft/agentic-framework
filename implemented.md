@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 3.2 | NuGet-v3-Suche im `DynamicPluginLoader` (Paket- und Versionssuche mit `NuGet.Protocol`, offline-tolerant) | ✅ |
 | 2026-11-07 | 3.1 | `INuGetPluginLoader` (Vertrag für Suche, Laden und Entladen von NuGet-Plugins inkl. Modelle und Headless-Fallback) | ✅ |
 | 2026-11-07 | 6.6 | Settings: Datenverzeichnis wählbar (Ordner-Dialog, Fallback auf `%APPDATA%`, wirkt sofort auf alle Speichervorgänge) | ✅ |
 | 2026-11-07 | 5.5 | Agent-Switcher im Chat (Auswahl des aktiven Agenten steuert Modell, Temperatur, System-Prompt und Plugins pro Anfrage) | ✅ |
@@ -56,6 +57,21 @@
 ---
 
 ## Details
+
+### [2026-11-07] 3.2 – NuGet-v3-Suche im `DynamicPluginLoader`
+- **Status:** ✅
+- **Dateien:** `src/Core/Plugins/Marketplace/DynamicPluginLoader.cs` (neu – `INuGetPluginLoader`-Implementierung mit Paket- und Versionssuche über NuGet v3), `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (Default jetzt `DynamicPluginLoader`), `src/Core/AvaloniaAgentWorkspace.Core.csproj` (`NuGet.Protocol` 7.9.0), `tests/AvaloniaAgentWorkspace.Tests/DynamicPluginLoaderTests.cs` (neu, 21 Tests), `plan.md` (Phase 3 auf MEF umgestellt), `.github/skills/avalonia-agent-workspace/SKILL.md` (Plugin-Architektur korrigiert)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` → 0 Warnungen, 0 Fehler; `dotnet test AvaloniaAgentWorkspace.slnx` → 180/180 grün (159 + 21 neu).
+- **Neues NuGet-Paket:** `NuGet.Protocol` 7.9.0 – **Begründung:** einzige offizielle, von Microsoft gepflegte Client-Bibliothek für NuGet v3 (`PackageSearchResource`, `FindPackageByIdResource`); eine Eigenimplementierung des v3-Protokolls wäre unverhältnismäßig. Version 2026-08-11 veröffentlicht und gegen `net9.0` gebaut.
+- **Entscheidungen:**
+  - **Ordner/Namespace `Plugins/Marketplace`** statt `Plugins/NuGet`: ein Namespace-Segment `NuGet` würde im eigenen Scope den Bezeichner `NuGet.*` verdecken und `NuGet.Protocol` unauflösbar machen (CS0234).
+  - `LoadAsync`/`UninstallAsync` sind jetzt schon echte Teil-Implementierungen: `LoadAsync` wirft nach Argumentprüfung `NotSupportedException` (Download + MEF-Komposition fehlen noch), `Unload`/`Uninstall` liefern `false` – so bleibt 6.1 (Marktplatz-Suche) unabhängig von 3.3–3.8 nutzbar.
+  - Netzwerkfehler werden geloggt und als leere Trefferliste beantwortet; **`OperationCanceledException` wird durchgereicht**, damit `CancellationToken` korrekt wirkt.
+  - `LoadedPluginsChanged` mit expliziten Accessoren (`add { } remove { }`) – verhindert CS0067, solange noch nichts geladen wird.
+- **Gotchas:**
+  - `SourceRepository.GetResourceAsync<T>()` liefert **nullable** (`T?`) → ohne Null-Prüfung CS8602 (zwei Warnungen).
+  - `NuGet.Common.ILogger` kollidiert mit `Microsoft.Extensions.Logging.ILogger` → `using NuGet.Common` weglassen und `NuGet.Common.NullLogger.Instance` voll qualifizieren.
+  - Eine leere Suche (`take: 0`) kehrt vor jedem Feed-Aufruf zurück – dadurch bleiben die Tests **offline-fähig** (keine Netzabhängigkeit in der Suite).
 
 ### [2026-11-07] 3.1 – `INuGetPluginLoader`
 - **Status:** ✅

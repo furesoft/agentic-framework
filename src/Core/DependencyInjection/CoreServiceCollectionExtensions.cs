@@ -2,6 +2,7 @@ using System;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Localization;
 using AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
+using AvaloniaAgentWorkspace.Core.Plugins.Marketplace;
 using AvaloniaAgentWorkspace.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -77,9 +78,9 @@ public static class CoreServiceCollectionExtensions
         // provider, while headless hosts keep the no-op implementation.
         services.TryAddSingleton<IFilePickerService, NullFilePickerService>();
 
-        // Same override contract: the dynamic NuGet loader replaces this once the runner can
-        // reach a package feed, while headless hosts keep the inert implementation.
-        services.TryAddSingleton<INuGetPluginLoader, NullNuGetPluginLoader>();
+        // The default loader searches the public NuGet feed. Hosts without network access can
+        // still swap in NullNuGetPluginLoader; TryAdd keeps that override regardless of order.
+        services.TryAddSingleton<INuGetPluginLoader, DynamicPluginLoader>();
 
         services.AddSingleton<IPromptVariableResolver>(sp =>
             new PromptVariableResolver(

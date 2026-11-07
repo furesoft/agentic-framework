@@ -44,7 +44,8 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - `Plugins/BuiltIn/BuiltInPlugins` liefert die Standard-Plugins `Time`, `FileIO`, `Http`, `SystemInfo`, `WebScraper` **plus** `UtcpBridge` (Registrierung im DI-Factory-Lambda von `AddCoreServices`)
 - `Plugins/BuiltIn/UtcpBridgePlugin` ist eine **JSON-RPC-2.0-Brücke** über alle anderen Plugins (`FromPlugins(...)` wrappt sie) → Methoden `tools/list`, `tools/call`, `rpc.discover` + direkter Toolname; Modelle in `Core/Models/JsonRpc*` und `UtcpToolDescriptor`
 - `Plugins/BuiltIn/WebScraperPlugin` lädt Seiten (`scrape_page` → `WebPageContent`, `scrape_text` → nur Text); HTML-Reduktion in `Plugins/BuiltIn/HtmlTextExtractor` (regex-basiert, **kein** Parser-Paket), URL-Validierung gemeinsam in `Plugins/BuiltIn/HttpUri`
-- `INuGetPluginLoader`/`DynamicPluginLoader` laden Plugins in collectible `AssemblyLoadContext`
+- **Plugin-System (Entscheidung 2026-11-07):** **MEF** (`System.ComponentModel.Composition`) ist das langfristige Modell – ein Plugin kommt aus NuGet/lokaler DLL und liefert **Agent-Fähigkeiten und/oder UI-Beiträge**. Kontrakte gehören UI-frei nach `Core/Plugins/Contracts`; ein UI-Beitrag übergibt den **ViewModel-`Type`**, aufgelöst über den `ViewLocator` der App (Core bleibt Avalonia-frei). Komposition läuft pro Plugin in einem collectible `AssemblyLoadContext`.
+- `INuGetPluginLoader` (**vorhanden**, `Core/Interfaces`) + `NullNuGetPluginLoader` (Headless-Fallback). `DynamicPluginLoader` (`NuGet.Protocol`) ist **geplant**, noch **nicht** implementiert – bei Architekturfragen nicht als existierend annehmen.
 - `IMCPServerAdapter`/`LocalMcpAdapter` übersetzen MCP-Tools in SK-Funktionen (`CreateKernelPlugin`); Transport/Protokoll kommt aus dem `ModelContextProtocol`-SDK 2.4.0
 - `Models/McpServerConfiguration` beschreibt Stdio- (Command/Arguments) und SSE-Server (Url/Headers) in einem JSON-serialisierbaren Objekt
 
