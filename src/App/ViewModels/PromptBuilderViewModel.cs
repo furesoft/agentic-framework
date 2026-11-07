@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -15,6 +16,10 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
     private readonly ILocalizationService _localization;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
 
+    private IReadOnlyList<string> _styleOptions = [];
+    private IReadOnlyList<string> _toneOptions = [];
+    private IReadOnlyList<string> _responseOptions = [];
+
     /// <summary>Initializes a new instance of the <see cref="PromptBuilderViewModel"/> class.</summary>
     /// <param name="localization">Localization service.</param>
     public PromptBuilderViewModel(ILocalizationService localization)
@@ -24,6 +29,8 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
         _localization = localization;
         _cultureHandler = OnCultureChanged;
         _localization.CultureChanged += _cultureHandler;
+
+        ReloadSuggestionLists();
     }
 
     /// <summary>Gets the localized page title.</summary>
@@ -76,6 +83,15 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
 
     /// <summary>Gets the localized empty-state text of the preview pane.</summary>
     public string EmptyPreview => _localization["PromptBuilder.Empty"];
+
+    /// <summary>Gets the localized suggestions offered for the style field.</summary>
+    public IReadOnlyList<string> StyleOptions => _styleOptions;
+
+    /// <summary>Gets the localized suggestions offered for the tone field.</summary>
+    public IReadOnlyList<string> ToneOptions => _toneOptions;
+
+    /// <summary>Gets the localized suggestions offered for the response format field.</summary>
+    public IReadOnlyList<string> ResponseOptions => _responseOptions;
 
     /// <summary>Gets a value indicating whether at least one field has content.</summary>
     public bool HasContent =>
@@ -146,6 +162,52 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
         Response = string.Empty;
     }
 
+    /// <summary>Rebuilds the suggestion lists in the currently selected culture.</summary>
+    private void ReloadSuggestionLists()
+    {
+        _styleOptions = ResolveOptions(
+        [
+            "PromptBuilder.StyleOption.Concise",
+            "PromptBuilder.StyleOption.Detailed",
+            "PromptBuilder.StyleOption.Narrative",
+            "PromptBuilder.StyleOption.Technical",
+            "PromptBuilder.StyleOption.Academic",
+            "PromptBuilder.StyleOption.Persuasive",
+        ]);
+
+        _toneOptions = ResolveOptions(
+        [
+            "PromptBuilder.ToneOption.Friendly",
+            "PromptBuilder.ToneOption.Formal",
+            "PromptBuilder.ToneOption.Neutral",
+            "PromptBuilder.ToneOption.Empathetic",
+            "PromptBuilder.ToneOption.Assertive",
+            "PromptBuilder.ToneOption.Humorous",
+        ]);
+
+        _responseOptions = ResolveOptions(
+        [
+            "PromptBuilder.ResponseOption.Markdown",
+            "PromptBuilder.ResponseOption.BulletPoints",
+            "PromptBuilder.ResponseOption.Table",
+            "PromptBuilder.ResponseOption.StepByStep",
+            "PromptBuilder.ResponseOption.Prose",
+            "PromptBuilder.ResponseOption.Json",
+            "PromptBuilder.ResponseOption.CodeBlock",
+        ]);
+    }
+
+    private IReadOnlyList<string> ResolveOptions(string[] keys)
+    {
+        var values = new string[keys.Length];
+        for (var index = 0; index < keys.Length; index++)
+        {
+            values[index] = _localization[keys[index]];
+        }
+
+        return values;
+    }
+
     private void AppendSection(StringBuilder builder, string labelKey, string value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -181,6 +243,12 @@ public sealed partial class PromptBuilderViewModel : ViewModelBase
         OnPropertyChanged(nameof(ResetLabel));
         OnPropertyChanged(nameof(PreviewLabel));
         OnPropertyChanged(nameof(EmptyPreview));
+
+        ReloadSuggestionLists();
+        OnPropertyChanged(nameof(StyleOptions));
+        OnPropertyChanged(nameof(ToneOptions));
+        OnPropertyChanged(nameof(ResponseOptions));
+
         OnPropertyChanged(nameof(GeneratedPrompt));
     }
 }

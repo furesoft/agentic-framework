@@ -41,14 +41,22 @@
                     <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="16">
                         <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
                             <TextBlock Text="{Binding StyleLabel}" FontWeight="SemiBold" />
-                            <TextBox Text="{Binding Style, Mode=TwoWay}"
-                                     PlaceholderText="{Binding StyleHint}" />
+                            <AutoCompleteBox Text="{Binding Style, Mode=TwoWay}"
+                                             ItemsSource="{Binding StyleOptions}"
+                                             PlaceholderText="{Binding StyleHint}"
+                                             FilterMode="Contains"
+                                             MinimumPrefixLength="0"
+                                             IsTextCompletionEnabled="True" />
                         </StackPanel>
 
                         <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
                             <TextBlock Text="{Binding ToneLabel}" FontWeight="SemiBold" />
-                            <TextBox Text="{Binding Tone, Mode=TwoWay}"
-                                     PlaceholderText="{Binding ToneHint}" />
+                            <AutoCompleteBox Text="{Binding Tone, Mode=TwoWay}"
+                                             ItemsSource="{Binding ToneOptions}"
+                                             PlaceholderText="{Binding ToneHint}"
+                                             FilterMode="Contains"
+                                             MinimumPrefixLength="0"
+                                             IsTextCompletionEnabled="True" />
                         </StackPanel>
 
                         <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
@@ -59,8 +67,12 @@
 
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
                             <TextBlock Text="{Binding ResponseLabel}" FontWeight="SemiBold" />
-                            <TextBox Text="{Binding Response, Mode=TwoWay}"
-                                     PlaceholderText="{Binding ResponseHint}" />
+                            <AutoCompleteBox Text="{Binding Response, Mode=TwoWay}"
+                                             ItemsSource="{Binding ResponseOptions}"
+                                             PlaceholderText="{Binding ResponseHint}"
+                                             FilterMode="Contains"
+                                             MinimumPrefixLength="0"
+                                             IsTextCompletionEnabled="True" />
                         </StackPanel>
                     </Grid>
 

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 4.3.1 | Stil, Tonfall und Antwortformat als `AutoCompleteBox` mit lokalisierten Standardwerten | ✅ |
 | 2026-11-07 | UI.2.3 | Navigationsseiten rendern als View-Instanzen (kein roher Typname mehr) | ✅ |
 | 2026-11-07 | UI.2.2 | Navigationsinhalt wird angezeigt (`SelectedContentTemplate` + Auswahl-Nachziehen) | ✅ |
 | 2026-11-07 | 6.3 | `PluginManagerView` + `PluginManagerViewModel` (registrierte Plugins mit lokalisierten Beschreibungen) | ✅ |
@@ -48,6 +49,13 @@
 ---
 
 ## Details
+
+### [2026-11-07] 4.3.1 – Stil, Tonfall und Antwortformat als `AutoCompleteBox`
+- **Status:** ✅
+- **Dateien:** `src/App/ViewModels/PromptBuilderViewModel.cs`, `src/App/Views/PromptBuilderView.axaml`, `src/Core/Localization/Lang/{de,en}.json`
+- **Verifikation:** `dotnet build` ✅ (0 Warnungen) · `dotnet test` ✅ (95 Tests)
+- **Entscheidungen:** Die drei Kernfelder sind jetzt `AutoCompleteBox` mit `ItemsSource` an eine `IReadOnlyList<string>` des ViewModels; `MinimumPrefixLength="0"` öffnet die Liste auch bei leerem Feld, `FilterMode="Contains"` filtert culture-abhängig und case-insensitiv, `IsTextCompletionEnabled="True"` ergänzt die Eingabe zur Auswahl · Freitext bleibt erlaubt, das Feld ist also Vorschlag und nicht Auswahlliste · die Listen werden aus Resource-Keys (je Feld sechs bis sieben Werte) aufgebaut und bei `CultureChanged` neu erzeugt
+- **Gotchas:** `Watermark` ist in Avalonia 12 nur ein `[Obsolete]`-Alias und leitet an **`PlaceholderText`** weiter – immer `PlaceholderText` verwenden · `TextBox.VerticalScrollBarVisibility` existiert nicht mehr · `CultureChanged` ist schwach verdrahtet, der Handler muss als Feld gehalten werden, sonst stirbt die Neuauflösung der Vorschläge · neue Optionen brauchen Keys in **allen** Sprachdateien, sonst liefert der Indexer den Key selbst und der Key erscheint in der Auswahl
 
 ### [2026-11-07] UI.2.3 – Navigationsseiten rendern als View-Instanzen
 - **Status:** ✅
