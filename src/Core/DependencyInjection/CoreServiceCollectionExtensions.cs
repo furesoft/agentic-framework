@@ -43,6 +43,11 @@ public static class CoreServiceCollectionExtensions
             return service;
         });
 
+        services.AddSingleton<IAgentConfigStore>(sp =>
+            new JsonAgentConfigStore(
+                sp.GetRequiredService<IAppSettingsService>(),
+                sp.GetService<ILogger<JsonAgentConfigStore>>()));
+
         services.AddSingleton<ISemanticKernelService>(sp =>
         {
             var settingsService = sp.GetRequiredService<IAppSettingsService>();

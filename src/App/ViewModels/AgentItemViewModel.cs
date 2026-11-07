@@ -22,6 +22,9 @@ public sealed partial class AgentItemViewModel : ObservableObject
     /// <summary>Gets the creation timestamp of the underlying agent configuration.</summary>
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 
+    /// <summary>Gets the timestamp of the last persisted edit of the underlying configuration.</summary>
+    public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.UtcNow;
+
     [ObservableProperty]
     private string _name = string.Empty;
 
@@ -54,6 +57,7 @@ public sealed partial class AgentItemViewModel : ObservableObject
         {
             Id = config.Id,
             CreatedAt = config.CreatedAt,
+            UpdatedAt = config.UpdatedAt,
             Name = config.Name,
             Description = config.Description,
             SystemPrompt = config.SystemPrompt,

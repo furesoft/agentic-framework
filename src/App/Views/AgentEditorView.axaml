@@ -35,6 +35,7 @@
                 <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
                     <Button Content="{Binding NewLabel}" Command="{Binding NewCommand}" />
                     <Button Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" />
+                    <Button Content="{Binding ReloadLabel}" Command="{Binding ReloadCommand}" />
                 </StackPanel>
             </Grid>
 
@@ -94,10 +95,17 @@
                                  PlaceholderText="{Binding PluginsHint}" />
                     </StackPanel>
 
-                    <TextBlock Text="{Binding PersistenceHint}"
-                               FontSize="12"
-                               Opacity="0.6"
-                               TextWrapping="Wrap" />
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding StorageHint}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding SaveError}"
+                                   IsVisible="{Binding HasSaveError}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

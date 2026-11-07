@@ -215,6 +215,15 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[Avalonia]** Clipboard gibt es nur am Fenster: `desktop.MainWindow?.Clipboard`; vor dem Anzeigen ist sie `null` → Lesevorgang in `OnLoaded` der View anstoßen, nicht im Konstruktor. Für Core/Test ohne UI: `NullClipboardReader` per `TryAddSingleton<IClipboardReader, …>()`, App überschreibt die Registrierung.
 - **[Prompt]** Laufzeit-Platzhalter (`{{current_date}}` etc.) synchron auflösen und den asynchronen Teil (Clipboard) in `RefreshAsync` **cachen** – nur so bleibt eine Live-Vorschau ohne `async`-Binding möglich. Unbekannte Tokens stehen lassen, sonst zerstört man Platzhalter aus Prompt-Templates.
 - **[C#]** `{{` in einem interpolierten String ist ein Escape für `{` → `$"{{topic}}"` ergibt `{topic}`. Beim Testen von Platzhalter-Texten (z. B. `{{user_name}}`) Erwartungen per Konkatenation bauen.
+- **[Persistenz]** JSON-Dateien immer über `.tmp` + `File.Move(tmp, path, overwrite: true)` schreiben – ein Absturz mitten im Schreiben darf die vorhandene Datei nicht zerstören.
+- **[Persistenz]** Autosave braucht eine **No-Op-Unterdrückung**: serialisiertes JSON mit dem zuletzt geschriebenen String vergleichen und bei Gleichheit nicht schreiben, sonst erzeugt jede Tasteneingabe Schreiblast. Test dafür ohne `Task.Delay`: `File.SetLastWriteTimeUtc` auf ein Fixdatum setzen und prüfen, dass es unverändert bleibt.
+- **[Persistenz]** Laden/Seeding in ein `_isLoading`-Flag kapseln: `ObservableCollection.Clear()`/`Add` lösen sonst sofort einen Speichervorgang aus, der die gerade gelesene Datei überschreibt.
+- **[Persistenz]** Autosave an `CollectionChanged` **und** `PropertyChanged` der Elemente hängen (Abo/Abmelden beim Hinzufügen/Entfernen). Bei `Clear()` ist `e.OldItems` `null` (`Reset`) – dort nie `e.OldItems!` dereferenzieren.
+- **[Persistenz]** JSON-Dokumente versioniert in einem Umschlag (`{ "version": 1, "agents": [ … ] }`) speichern statt als nackte Liste; beim Lesen `null`/fehlende Felder normalisieren (leere Strings, leere Listen, neue `Id`), damit die UI nicht verteidigen muss. `JsonSerializerOptions` einmal statisch halten: camelCase, `WriteIndented`, `WhenWritingNull`, `PropertyNameCaseInsensitive`.
+- **[Persistenz]** Lesen ist fehlertolerant (`IOException`/`JsonException`/`UnauthorizedAccessException` → leere Liste + Log); eine kaputte Datei darf den App-Start nicht verhindern.
+- **[Persistenz]** `AppSettings.DataDirectory` ist die einzige Quelle für den Datenpfad; leer → `AppSettingsService.DefaultDataDirectory` als Fallback verwenden.
+- **[Seeding]** Beispieldaten nur anlegen, wenn Liste leer **und** Datei nicht vorhanden (`StoreExists == false`) – sonst kehrt ein gelöschter Eintrag nach jedem Neustart zurück.
+- **[Avalonia 12]** Es gibt in `Avalonia.Themes.Fluent` 12.1.5 **keine** verifizierbare Fehler-Pinsel-Ressource (kein `*Error*Brush`) → Fehlertexte fett/umbrechend ohne eigenes `Foreground` gestalten statt eine Resource zu erfinden.
 
 ## Offene Fragen / zu verifizieren
 

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 4.2 | Agent-Konfigurationen als JSON persistieren (versioniertes Dokument, Autosave, Toleranz gegen kaputte Dateien) | ✅ |
 | 2026-11-07 | 4.5 | Variablen-Injektion im Prompt Builder (`{{current_date}}`, `{{user_name}}`, `{{clipboard}}`, `{{installed_plugins}}`) | ✅ |
 | 2026-11-07 | 4.9 | Prompt-Templates im Prompt Builder (Auswahl belegt das CO-STAR-Formular vor) | ✅ |
 | 2026-11-07 | 4.3.1 | Stil, Tonfall und Antwortformat als `AutoCompleteBox` mit lokalisierten Standardwerten | ✅ |
@@ -51,6 +52,26 @@
 ---
 
 ## Details
+
+### [2026-11-07] 4.2 – Agent-Konfigurationen als JSON persistieren
+- **Status:** ✅
+- **Dateien:** `src/Core/Models/AgentConfigDocument.cs` (neu), `src/Core/Services/AgentConfigSerializer.cs` (neu), `src/Core/Interfaces/IAgentConfigStore.cs` (neu), `src/Core/Services/JsonAgentConfigStore.cs` (neu), `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/App/ViewModels/AgentItemViewModel.cs`, `src/App/ViewModels/AgentEditorViewModel.cs`, `src/App/Views/AgentEditorView.axaml`, `src/Core/Localization/Lang/{de,en}.json`, `tests/AvaloniaAgentWorkspace.Tests/AgentConfigStoreTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen) · `dotnet test` ✅ (116/116, davon 11 neu)
+- **Entscheidungen:**
+  - Versioniertes Umschlag-Dokument (`AgentConfigDocument` mit `Version = 1`) statt einer nackten Liste – spätere Migrationen bleiben möglich und 4.8 kann dasselbe Format wiederverwenden.
+  - `AgentConfigSerializer` ist eine statische Fassade über festen `JsonSerializerOptions` (**camelCase, `WriteIndented`, `WhenWritingNull`, `PropertyNameCaseInsensitive`**) – die Leserichtung bleibt tolerant, die Schreibrichtung ist stabil und diff-freundlich.
+  - **Normalisierung beim Lesen:** fehlende oder `null`-Werte (`Name`, `SystemPrompt`, `Model`, `EnabledPlugins`) werden auf leere Werte gesetzt und eine leere `Id` wird zu einer neuen GUID – die UI muss nie gegen `null` verteidigen.
+  - `IAppSettingsService.Current.DataDirectory` wird ab jetzt wirklich ausgewertet (das Feld existierte, hatte aber keine Wirkung); fehlt es, greift `AppSettingsService.DefaultDataDirectory`.
+  - `Save` schreibt über eine `.tmp`-Datei plus `File.Move(..., overwrite: true)` – ein Absturz mitten im Schreiben kann die vorhandene `agents.json` nicht zerstören.
+  - **No-Op-Unterdrückung:** entspricht das serialisierte JSON dem zuletzt geschriebenen, wird nicht geschrieben. Autosave bei jeder Tasteneingabe erzeugt so keine Schreiblast.
+  - `Load` ist fehlertolerant (`IOException`/`JsonException`/`UnauthorizedAccessException` → leere Liste + Log): eine kaputte Datei darf die App nicht am Start hindern.
+  - Autosave hängt an `ObservableCollection.CollectionChanged` **und** an `PropertyChanged` jedes Elements (Abo/Abmelden beim Hinzufügen/Entfernen) – kein expliziter Speichern-Button nötig; „Neu laden“ bleibt als manueller Ausweg sichtbar.
+- **Gotchas:**
+  - Beim Laden wird `_isLoading` gesetzt: `Agents.Clear()`/`Add` lösen sonst sofort einen Speichervorgang aus und würden die Datei mit dem gerade gelesenen Zustand überschreiben (und beim Seeding den Beispiel-Agenten persistieren).
+  - Der Beispiel-Agent wird nur erzeugt, wenn die Liste leer **und** `StoreExists == false` ist – sonst käme ein gelöschter Agent nach jedem Neustart zurück.
+  - Ein `Reset`-Ereignis von `Agents.Clear()` liefert `OldItems == null`; die alten Element-VMs werden nicht abgemeldet, sind aber ohne Referenz sammelbar – kein Leak, aber beim Abmelden nie auf `e.OldItems!` verlassen.
+  - Der No-Op-Test darf nicht `Task.Delay`/Zeitvergleich mit `DateTime.Now` nutzen: Datei-Zeitstempel auf ein Fixdatum setzen und prüfen, dass er unverändert bleibt.
+  - Es gibt in `Avalonia.Themes.Fluent` 12.1.5 **keine** verifizierbare Fehler-Pinsel-Ressource → die Fehlerzeile ist fett und umbrechend, aber ohne eigenes `Foreground` gestaltet (kein erfundenes Theme-Resource).
 
 ### [2026-11-07] 4.5 – Variablen-Injektion im Prompt Builder
 - **Status:** ✅
