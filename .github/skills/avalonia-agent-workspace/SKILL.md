@@ -276,6 +276,9 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[Consent]** Es gibt **keinen Dialog-Service** in der App. Einwilligungen deshalb inline im betroffenen Eintrag rendern (Text + „Freigeben und installieren“/„Abbrechen“), Freigabe via `IPluginPermissionService.Grant(id, required)` und danach `LoadAsync` erneut – das Paket ist dann bereits entpackt.
 - **[Consent]** `PluginPermissionDeniedException` (Eigenschaften `Required`/`Granted`/`Missing`) erbt von `InvalidOperationException` → der spezifische `catch` muss **vor** `catch (Exception)` stehen, sonst wird die Einwilligung zum Fehlertext.
 - **[Plugins]** Ein Treffer-ViewModel darf `IsInstalling`/`IsActive` als normale Properties mit einem `RefreshInstallState()`-Helfer führen (statt `[ObservableProperty]`), damit Label, `CanExecute`-Flags und Sichtbarkeiten in einem Zug benachrichtigt werden; `IsActive` initial aus `INuGetPluginLoader.LoadedPlugins` (case-insensitive auf `PackageId`) lesen.
+- **[Aktivierung]** `LoadedPluginsChanged` **nur einmal** in der Seiten-VM abonnieren, nie pro Eintrag: die Liste wird bei jedem Wechsel neu aufgebaut, per-Item-Handler bleiben sonst als Leak zurück. Die Seite ruft `RefreshState()` auf allen Einträgen; der Eintrag liest `IsActive` frisch aus `LoadedPlugins`.
+- **[Plugins]** Deinstallation braucht eine Bestätigung, aber es gibt keinen Dialog-Service → Inline-Zustand im Eintrag (`ShowUninstallConfirm`) mit „Entfernen“/„Abbrechen“, und `IsVisible="{Binding !ShowUninstallConfirm}"` auf dem Auslöser-Button, damit er nicht doppelt erscheint.
+- **[Plugins]** Aktionen zur Laufzeit sperren: ein `IsBusy`-Flag, aus dem `CanToggle`/`CanUninstall` abgeleitet werden, plus `NotifyCanExecuteChanged()` nach **jedem** Lauf (auch im `catch`) – sonst bleibt der Button nach einem Fehler dauerhaft deaktiviert.
 
 ## Offene Fragen / zu verifizieren
 

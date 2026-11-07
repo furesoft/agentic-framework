@@ -142,7 +142,6 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 6.4 | Enable/Disable/Uninstall plugins | ☐ | P0 | 3.8 | Runtime toggle |
 | 6.5 | Plugin Settings UI (permissions; API-Keys folgen mit MP.4) | ☐ | P1 | 3.9 | Per-plugin config |
 
 ---

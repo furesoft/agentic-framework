@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 6.4 | Plugins zur Laufzeit umschalten und deinstallieren: Aktivieren/Deaktivieren im `PluginManagerView`, Deinstallation mit Inline-Bestätigung | ✅ |
 | 2026-11-07 | 6.2 | Install-Button im Marketplace: `LoadAsync` installiert und aktiviert, bei fehlender Freigabe Inline-Consent mit „Freigeben und installieren“ | ✅ |
 | 2026-11-07 | 6.1 | `PluginMarketplaceView` + `PluginMarketplaceViewModel`: NuGet-Suche mit Ergebnisliste, Prerelease-Filter und lokalisierten Paketdetails | ✅ |
 | 2026-11-07 | 3.9 | Plugin-Berechtigungen (FS/Network/System): Deklaration, Einwilligung vor Aktivierung, Freigabe/Widerruf in der Plugin-Verwaltung | ✅ |
@@ -66,6 +67,34 @@
 ---
 
 ## Details
+
+### [2026-11-07] 6.4 – Plugins zur Laufzeit aktivieren, deaktivieren und deinstallieren
+
+**Status:** ✅
+
+**Dateien:**
+- `src/App/ViewModels/InstalledPluginItemViewModel.cs`
+- `src/App/ViewModels/PluginManagerViewModel.cs`
+- `src/App/Views/PluginManagerView.axaml`
+- `src/Core/Localization/Lang/de.json`, `src/Core/Localization/Lang/en.json`
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Warnungen, 0 Fehler
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release` → 319/319 grün (inkl. `LocalizationTests`-Parität de/en)
+
+**Entscheidungen:**
+- Der Loader ist die einzige Wahrheitsquelle: `InstalledPluginItemViewModel` liest den Aktiv-Zustand aus `INuGetPluginLoader.LoadedPlugins` (`IsLoaded()`), statt ihn separat zu führen.
+- Item-VMs abonnieren `LoadedPluginsChanged` **nicht** selbst — die Seite abonniert einmalig und ruft `RefreshState()` auf jedem Eintrag; damit entsteht kein Leak beim Neuaufbau der Liste.
+- Der „Aktivieren“-Befehl ruft `LoadAsync` direkt auf (installiert und aktiviert), der „Deaktivieren“-Befehl `UnloadAsync`. Fehlt die Freigabe, meldet sich `PluginPermissionDeniedException` und die Zeile zeigt einen Hinweis statt eines Consent-Panels.
+- Deinstallation erfordert eine Inline-Bestätigung (kein Dialog-Service im Projekt): `RequestUninstall` → `ShowUninstallConfirm` → `ConfirmUninstall`/`CancelUninstall`.
+- `UninstallAsync` lädt zuerst und löscht dann vom Datenträger; die erteilten Berechtigungen bleiben erhalten.
+- Der Aktiv-Zustand wird in der Kopfzeile des Eintrags als `ActivationText` (Aktiv/Inaktiv) angezeigt, Aktionen sind bei laufender Operation über `CanToggle`/`CanUninstall` gesperrt.
+
+**Gotchas:**
+- `PluginPermissionDeniedException` erbt von `InvalidOperationException` — der spezifische `catch` muss vor `catch (Exception)` stehen.
+- Nach `UninstallAsync` muss die Liste neu aufgebaut und die registrierten Plugins neu geladen werden; das erledigt `PackageRemoved` → `ReloadInstalledPackages()` + `ReloadRegisteredPlugins()` + erneutes Inspizieren.
+- Nach `LoadAsync`/`UnloadAsync` feuert `LoadedPluginsChanged`; ohne `RefreshActivationState()` bliebe die Zeile auf dem alten Aktiv-Text stehen.
+- Fehlertexte dürfen nicht als Literal im Code stehen: `PluginManager.ActivationNeedsApproval`, `PluginManager.ActionFailed`, `PluginManager.UninstallFailed` liegen in beiden Katalogen.
 
 ### [2026-11-07] 6.2 – Install-Button im Marketplace (One-Click-Install)
 

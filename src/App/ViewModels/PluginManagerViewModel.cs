@@ -10,8 +10,8 @@ namespace AvaloniaAgentWorkspace.App.ViewModels;
 
 /// <summary>
 /// Shows the plugins that the Semantic Kernel service has registered and the capabilities the
-/// installed plugin packages require. Registration happens at startup, so the registered list is
-/// read-only until runtime toggling is available; the capability approval is editable here.
+/// installed plugin packages require. Packages can be loaded, unloaded and removed at runtime, so
+/// the registered list is rebuilt whenever the loader reports a change.
 /// </summary>
 public sealed partial class PluginManagerViewModel : ViewModelBase
 {
@@ -21,6 +21,7 @@ public sealed partial class PluginManagerViewModel : ViewModelBase
     private readonly INuGetPluginLoader _loader;
     private readonly ILocalizationService _localization;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
+    private readonly EventHandler _loadedPluginsHandler;
 
     /// <summary>Initializes a new instance of the <see cref="PluginManagerViewModel"/> class.</summary>
     /// <param name="kernel">Semantic Kernel service providing the registered plugins.</param>
@@ -47,7 +48,12 @@ public sealed partial class PluginManagerViewModel : ViewModelBase
         _loader = loader;
         _localization = localization;
         _cultureHandler = OnCultureChanged;
+        _loadedPluginsHandler = OnLoadedPluginsChanged;
         _localization.CultureChanged += _cultureHandler;
+
+        // The loader is the single source of truth for what is active: a marketplace install, a
+        // toggle on this page or a removal all end up here.
+        _loader.LoadedPluginsChanged += _loadedPluginsHandler;
 
         Plugins.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasPlugins));
         InstalledPlugins.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasInstalledPlugins));
@@ -144,10 +150,40 @@ public sealed partial class PluginManagerViewModel : ViewModelBase
 
         foreach (var package in packages)
         {
-            InstalledPlugins.Add(new InstalledPluginItemViewModel(_localization, _permissions, _loader, package));
+            var item = new InstalledPluginItemViewModel(_localization, _permissions, _loader, package);
+            item.PackageRemoved += OnPackageRemoved;
+            InstalledPlugins.Add(item);
         }
 
         OnPropertyChanged(nameof(InstalledCountText));
+    }
+
+    private void OnLoadedPluginsChanged(object? sender, EventArgs args)
+    {
+        ReloadRegisteredPlugins();
+        RefreshActivationState();
+    }
+
+    private void OnPackageRemoved(object? sender, EventArgs args)
+    {
+        if (sender is InstalledPluginItemViewModel item)
+        {
+            item.PackageRemoved -= OnPackageRemoved;
+        }
+
+        ReloadInstalledPackages();
+        ReloadRegisteredPlugins();
+
+        // Every rebuilt entry starts without a known requirement.
+        _ = InspectInstalledPackagesAsync();
+    }
+
+    private void RefreshActivationState()
+    {
+        foreach (var package in InstalledPlugins)
+        {
+            package.RefreshState();
+        }
     }
 
     private void OnCultureChanged(object? sender, CultureChangedEventArgs args)
