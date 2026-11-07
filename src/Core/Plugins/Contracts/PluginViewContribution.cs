@@ -49,4 +49,10 @@ public sealed class PluginViewContribution
 
     /// <summary>Ordering of the entry among all plugin pages; lower values come first.</summary>
     public int SortOrder { get; set; }
+
+    /// <summary>
+    /// Optional factory that creates the view model. Needed when the view model has no public
+    /// parameterless constructor, for example because the plugin injects its own services.
+    /// </summary>
+    public Func<object>? ViewModelFactory { get; set; }
 }

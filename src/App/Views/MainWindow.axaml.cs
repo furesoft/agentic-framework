@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using AvaloniaAgentWorkspace.App.ViewModels;
 using PleasantUI.Controls;
 
@@ -11,6 +14,13 @@ namespace AvaloniaAgentWorkspace.App.Views;
 /// </summary>
 public partial class MainWindow : PleasantWindow
 {
+    // Navigation entries of the loaded plugins, keyed by their navigation key. The entries are
+    // kept so a rebuilt list keeps the page state of the entries that are still there.
+    private readonly Dictionary<string, NavigationViewItem> _pluginItems =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private MainViewModel? _viewModel;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -25,6 +35,10 @@ public partial class MainWindow : PleasantWindow
         // context while they are created and their content bindings resolve right away.
         DataContext = viewModel;
         InitializeComponent();
+
+        _viewModel = viewModel;
+        viewModel.PluginPagesChanged += OnPluginPagesChanged;
+        RebuildPluginNavigation();
     }
 
     /// <inheritdoc />
@@ -43,5 +57,70 @@ public partial class MainWindow : PleasantWindow
 
         MainNavigationView.SelectedItem = null;
         MainNavigationView.SelectedItem = selected;
+    }
+
+    /// <inheritdoc />
+    protected override void OnClosed(EventArgs e)
+    {
+        if (_viewModel is not null)
+        {
+            _viewModel.PluginPagesChanged -= OnPluginPagesChanged;
+            _viewModel = null;
+        }
+
+        base.OnClosed(e);
+    }
+
+    private void OnPluginPagesChanged(object? sender, EventArgs e)
+    {
+        // A plugin load finishes on a background thread; navigation items belong to the UI thread.
+        Dispatcher.UIThread.Post(RebuildPluginNavigation);
+    }
+
+    private void RebuildPluginNavigation()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        var pages = _viewModel.PluginPages;
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var page in pages)
+        {
+            keys.Add(page.NavigationKey);
+
+            if (_pluginItems.TryGetValue(page.NavigationKey, out var existing))
+            {
+                // The plugin may have changed the title of an entry it already contributed.
+                existing.Header = page.Title;
+                existing.Title = page.Title;
+                continue;
+            }
+
+            if (PluginViewFactory.TryCreate(page) is not { } content)
+            {
+                continue;
+            }
+
+            var item = new NavigationViewItem
+            {
+                Header = page.Title,
+                Title = page.Title,
+                Icon = PluginIconResolver.Resolve(page.IconKey),
+                Content = content,
+            };
+
+            _pluginItems.Add(page.NavigationKey, item);
+            MainNavigationView.Items.Add(item);
+        }
+
+        // Entries of plugins that are no longer registered disappear from the navigation.
+        foreach (var key in _pluginItems.Keys.Where(key => !keys.Contains(key)).ToArray())
+        {
+            MainNavigationView.Items.Remove(_pluginItems[key]);
+            _pluginItems.Remove(key);
+        }
     }
 }

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 3.7 | UI-Beiträge in der Navigation (`IUiPlugin` → `IPluginUiRegistry` → `NavigationView`): Plugin-Seite erscheint ohne Neustart | ✅ |
 | 2026-11-07 | 3.6 | Agent-Fähigkeiten registrieren (`IAgentPlugin` → SK-Kernel): Paket installieren, MEF-komponieren, `[KernelFunction]`s registrieren, `FunctionNames` füllen | ✅ |
 | 2026-11-07 | 3.5 | MEF-Komposition in collectiblem `AssemblyLoadContext` (`IPluginCompositionService`, `PluginLoadContext`, `ComposedPlugin`, `HostSharedAssemblies`) | ✅ |
 | 2026-11-07 | 3.3 | Download & Extraktion von Plugin-Paketen nach `{DataDirectory}/plugins/{id}/{version}` (`IPluginPackageManager`, atomar über Staging-Verzeichnis) | ✅ |
@@ -61,6 +62,39 @@
 ---
 
 ## Details
+
+### [2026-11-07] 3.7 – UI-Beiträge einbinden (`IUiPlugin` → Navigation + View-Auflösung)
+
+**Status:** ✅
+
+**Dateien**
+- `src/Core/Plugins/Ui/IPluginUiRegistry.cs`, `PluginUiRegistry.cs`, `PluginPage.cs` — Entkopplung zwischen Loader und Shell: der Loader registriert Beiträge, die Shell baut daraus Navigationseinträge
+- `src/Core/Plugins/Marketplace/DynamicPluginLoader.cs` — `LoadAsync` registriert die `IUiPlugin`-Beiträge der Komposition, `DisposeAsync` leert die Registry
+- `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` — `IPluginUiRegistry` als Singleton
+- `src/App/ViewModels/MainViewModel.cs` — `PluginPages`-Snapshot + `PluginPagesChanged`
+- `src/App/Views/MainWindow.axaml.cs` — baut `NavigationViewItem`s aus den Seiten, `Dispatcher.UIThread.Post` für Hintergrund-Ladevorgänge
+- `src/App/PluginViewFactory.cs` — löst View per `ViewLocator.ResolveViewType` auf und setzt `DataContext`
+- `src/App/PluginIconResolver.cs` — `IconKey` → `MaterialIcons`-Geometrie (Reflection, Fallback `PuzzleOutline`)
+- `tests/AvaloniaAgentWorkspace.Tests/PluginUiRegistryTests.cs` — 12 neue Tests
+- `tests/AvaloniaAgentWorkspace.Tests/DynamicPluginLoaderTests.cs` — `CreateLoader` um die Registry erweitert
+
+**Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` → erfolgreich, 0 Warnungen · `dotnet test` → **270/270 grün** · manuell: offen (braucht ein installiertes UI-Plugin)
+
+**Entscheidungen**
+- **Registry statt direkter Kopplung.** `DynamicPluginLoader` (Core) kennt kein Avalonia; er publiziert `PluginPage`s, die Shell abonniert `PagesChanged`. Damit bleibt Core UI-frei (Architekturentscheidung aus Phase 3).
+- **ViewModel-Typ statt Instanz im Beitrag.** `PluginPage` trägt `ViewModelType` und eine optionale `ViewModelFactory`; die Shell entscheidet, wann sie instanziiert — ein Plugin allokiert keine Seiten, die niemand öffnet.
+- **`PluginViewFactory` umgeht den `ViewLocator` bewusst.** Plugin-ViewModels erben nicht von `ViewModelBase` der App, deshalb löst `ViewLocator` sie per `ResolveViewType` innerhalb der Plugin-Assembly auf, statt über den DataTemplate-Match.
+- **Navigationseinträge werden inkrementell gehalten** (`Dictionary<string, NavigationViewItem>`): ein erneutes Laden aktualisiert Titel, statt Einträge zu duplizieren; verschwundene Plugins fliegen raus.
+- **Icon per Reflection.** `MaterialIcons` ist eine statische Klasse mit hunderten Geometrien; die Zuordnung erfolgt über den Mitgliedsnamen (`IconKey`) mit Fallback auf `PuzzleOutline`.
+- **Kaputtes Plugin bricht die Shell nicht.** `PluginViewFactory.TryCreate` fängt jede Ausnahme und liefert `null`; der Eintrag erscheint dann einfach nicht.
+
+**Gotchas**
+- **Einträge gehören dem UI-Thread.** Ein Ladepfad endet im Hintergrund; `PagesChanged` feuert dort. Ohne `Dispatcher.UIThread.Post` wirft das Hinzufügen zum `Items`-Collection.
+- **`NavigationView.Items` ist keine `ObservableCollection` für diesen Zweck.** Die Einträge werden im Code-behind verwaltet, nicht per Binding — deshalb kein `ItemsSource`.
+- **`NavigationViewItem.Icon` erwartet eine `Geometry`**, obwohl die XML-Doku nur von „icon geometry value“ spricht; der Typ ist `Avalonia.Media.Geometry`.
+- **Test-Fake braucht die Registry.** `DynamicPluginLoader` hat einen zusätzlichen Konstruktorparameter; `CreateLoader` in den Tests muss ihn mitgeben, sonst bricht der Build mit CS7036.
+
+**Folgetasks:** 3.8 (`Unload()` — Registry-Einträge müssen beim Entladen mit verschwinden), 3.9 (Rechteanzeige vor Aktivierung)
 
 ### [2026-11-07] 3.6 – Agent-Fähigkeiten registrieren (`IAgentPlugin` → SK-Kernel)
 

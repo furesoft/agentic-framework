@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 using AvaloniaAgentWorkspace.Core.Plugins.Composition;
+using AvaloniaAgentWorkspace.Core.Plugins.Ui;
 using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.Extensions.Logging;
 using Microsoft.SemanticKernel;
@@ -18,8 +19,9 @@ namespace AvaloniaAgentWorkspace.Core.Plugins.Marketplace;
 
 /// <summary>
 /// Discovers agent-workspace plugins on a NuGet v3 feed and loads the packages the user installs.
-/// Loading installs the package on disk, composes its MEF exports and registers the
-/// <c>[KernelFunction]</c> methods of every agent contributor with the Semantic Kernel.
+/// Loading installs the package on disk, composes its MEF exports, registers the
+/// <c>[KernelFunction]</c> methods of every agent contributor with the Semantic Kernel and hands
+/// the navigation pages of every UI contributor to the <see cref="IPluginUiRegistry"/>.
 /// Unloading is added by the follow-up task of the plugin phase.
 /// </summary>
 public sealed class DynamicPluginLoader : INuGetPluginLoader
@@ -34,6 +36,7 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
     private readonly IPluginPackageManager _packageManager;
     private readonly IPluginCompositionService _compositionService;
     private readonly ISemanticKernelService _kernelService;
+    private readonly IPluginUiRegistry _uiRegistry;
     private readonly ILogger<DynamicPluginLoader> _logger;
     private readonly SourceRepository _repository;
     private readonly Lock _sync = new();
@@ -49,24 +52,28 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
     /// <param name="packageManager">Downloads and extracts the packages.</param>
     /// <param name="compositionService">Composes the package assemblies through MEF.</param>
     /// <param name="kernelService">Receives the <c>[KernelFunction]</c> methods of the plugins.</param>
+    /// <param name="uiRegistry">Receives the navigation pages of the UI plugins.</param>
     /// <param name="logger">Receives diagnostics for failed feed requests and skipped plugins.</param>
     public DynamicPluginLoader(
         IAppSettingsService settingsService,
         IPluginPackageManager packageManager,
         IPluginCompositionService compositionService,
         ISemanticKernelService kernelService,
+        IPluginUiRegistry uiRegistry,
         ILogger<DynamicPluginLoader> logger)
     {
         ArgumentNullException.ThrowIfNull(settingsService);
         ArgumentNullException.ThrowIfNull(packageManager);
         ArgumentNullException.ThrowIfNull(compositionService);
         ArgumentNullException.ThrowIfNull(kernelService);
+        ArgumentNullException.ThrowIfNull(uiRegistry);
         ArgumentNullException.ThrowIfNull(logger);
 
         _settingsService = settingsService;
         _packageManager = packageManager;
         _compositionService = compositionService;
         _kernelService = kernelService;
+        _uiRegistry = uiRegistry;
         _logger = logger;
         _repository = Repository.Factory.GetCoreV3(DefaultSourceUrl);
     }
@@ -313,6 +320,13 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
             _loaded.Add(state);
         }
 
+        // UI contributions become navigation pages. The registry raises its own event, so the
+        // shell can add the entries without waiting for the next load.
+        foreach (var uiPlugin in composition.UiPlugins)
+        {
+            _uiRegistry.Register(uiPlugin);
+        }
+
         _logger.LogInformation(
             "Loaded plugin package '{PackageId}' version '{Version}' with {FunctionCount} kernel function(s): {FunctionNames}.",
             package.PackageId,
@@ -357,6 +371,9 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
         {
             composition.Dispose();
         }
+
+        // The pages reference view model types of unloaded assemblies, so they must go as well.
+        _uiRegistry.Clear();
 
         return ValueTask.CompletedTask;
     }

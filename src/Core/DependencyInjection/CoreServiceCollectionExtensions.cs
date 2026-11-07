@@ -4,6 +4,7 @@ using AvaloniaAgentWorkspace.Core.Localization;
 using AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
 using AvaloniaAgentWorkspace.Core.Plugins.Composition;
 using AvaloniaAgentWorkspace.Core.Plugins.Marketplace;
+using AvaloniaAgentWorkspace.Core.Plugins.Ui;
 using AvaloniaAgentWorkspace.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -79,6 +80,10 @@ public static class CoreServiceCollectionExtensions
         // provider, while headless hosts keep the no-op implementation.
         services.TryAddSingleton<IFilePickerService, NullFilePickerService>();
 
+        // Collects the navigation pages of the loaded UI plugins. The shell subscribes to it and
+        // adds or removes entries while the application runs.
+        services.AddSingleton<IPluginUiRegistry, PluginUiRegistry>();
+
         // The default loader searches the public NuGet feed. Hosts without network access can
         // still swap in NullNuGetPluginLoader; TryAdd keeps that override regardless of order.
         services.TryAddSingleton<INuGetPluginLoader>(sp =>
@@ -87,6 +92,7 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<IPluginPackageManager>(),
                 sp.GetRequiredService<IPluginCompositionService>(),
                 sp.GetRequiredService<ISemanticKernelService>(),
+                sp.GetRequiredService<IPluginUiRegistry>(),
                 sp.GetRequiredService<ILogger<DynamicPluginLoader>>()));
 
         // Owns the on-disk plugin packages; every plugin stage installs through this service so

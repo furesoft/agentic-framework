@@ -11,6 +11,7 @@ using AvaloniaAgentWorkspace.Core.Models;
 using AvaloniaAgentWorkspace.Core.Plugins.Composition;
 using AvaloniaAgentWorkspace.Core.Plugins.Contracts;
 using AvaloniaAgentWorkspace.Core.Plugins.Marketplace;
+using AvaloniaAgentWorkspace.Core.Plugins.Ui;
 using AvaloniaAgentWorkspace.Core.Services;
 using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -321,12 +322,14 @@ public sealed class DynamicPluginLoaderTests
         string? dataDirectory,
         IPluginCompositionService? composition = null,
         IPluginPackageManager? packageManager = null,
-        ISemanticKernelService? kernel = null) =>
+        ISemanticKernelService? kernel = null,
+        IPluginUiRegistry? uiRegistry = null) =>
         new(
             new FakeSettingsService(dataDirectory),
             packageManager ?? new FakePackageManager([typeof(DynamicPluginLoaderTests).Assembly.Location]),
             composition ?? new FakeCompositionService(new KernelFunctionPlugin("tests.sample")),
             kernel ?? new SemanticKernelService(new FakeSettingsService(dataDirectory)),
+            uiRegistry ?? new PluginUiRegistry(),
             NullLogger<DynamicPluginLoader>.Instance);
 
     private sealed class FakeSettingsService(string? dataDirectory) : IAppSettingsService
