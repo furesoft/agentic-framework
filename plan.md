@@ -123,6 +123,7 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
+| 4.9 | Prompt-Templates im Prompt Builder: Auswahl belegt das CO-STAR-Formular vor (Context, Objective, Style, Tone, Audience, Response) | ☐ | P1 | 4.3, 4.4 | Template-Auswahl füllt alle sechs Felder sinnvoll vor · Felder bleiben danach frei editierbar · Templates sind lokalisiert (Keys in `de.json` **und** `en.json`, kein Literal) · Auto-Complete-Vorschläge bleiben nutzbar · „Zurücksetzen" leert Felder **und** Template-Auswahl · Build 0 Warnungen, Tests grün |
 | 4.2 | Implement Agent Config JSON serialization (prompt, temp, plugins) | ☐ | P0 | - | Save/load works |
 | 4.5 | Variable Injection: `{{current_date}}`, `{{user_name}}`, `{{clipboard}}`, `{{installed_plugins}}` | ☐ | P1 | - | Placeholders resolve at runtime |
 | 4.6 | Prompt Optimizer Agent (meta-agent for best practices) | ☐ | P2 | 4.4 | Improves prompts with guardrails, examples |
