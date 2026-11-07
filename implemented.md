@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 8.5c | Adaptive Cards nativ gerendert: `Iciclecreek`-Renderer (Avalonia 11) entfernt, eigener `Controls.AdaptiveCardView` für Avalonia 12, dazu eine Drei-Punkte-Tipp-Animation während der LLM-Antwort | ✅ |
 | 2026-11-07 | 8.5b | Eingebaute Agenten-Vorlagen: `BuiltInAgentCatalog` in Core (Schlüssel statt Texte), Auswahl im Agent-Editor legt eine editierbare Kopie an, Vorlagen „Lokaler Assistent“, „Karten-Assistent“ und neu „Markdown-Assistent“ | ✅ |
 | 2026-11-07 | 8.5 | Adaptive Cards: `AdaptiveCardParser` erkennt `AdaptiveCard`-JSON in Assistenten-Antworten (Fence oder nacktes Objekt), `AdaptiveCardView` rendert sie im Chat, Beispiel-Agent `Karten-Assistent` liefert strukturierte Antworten | ✅ |
 | 2026-11-07 | MP.9 | Lokale Provider automatisch erkennen: `ILocalProviderDiscoveryService` prüft LM Studio `:1234` und Ollama `:11434` parallel über den Modell-Katalog, Settings-UI bietet Treffer zum Übernehmen an | ✅ |
@@ -116,6 +117,38 @@
 - OpenRouter sendet Preise als **String** (`"0.000003"`), deshalb `decimal.TryParse` mit `CultureInfo.InvariantCulture`; einige kompatible Server senden Zahlen – beides wird akzeptiert.
 - Kein `InternalsVisibleTo` in Core: der Parser ist `private` und wird ausschließlich über HTTP-Stubs getestet.
 - Der Katalog nutzt denselben Platzhalter-Key wie die Probe; ein fehlender echter Key äußert sich daher als `Unauthorized` (401) und nicht als Client-Fehler.
+
+### [2026-11-07] 8.5c – Adaptive Cards nativ rendern + Tipp-Animation
+
+**Status:** ✅
+
+**Dateien:**
+- `src/App/Controls/AdaptiveCardView.cs` (neu: eigener Renderer für Avalonia 12 – `TextBlock`, `RichTextBlock`, `FactSet`, `Image`, `ImageSet`, `Container`, `ColumnSet`, `ActionSet`, `Card`-Aktionen, asynchrones Bildladen)
+- `src/App/Controls/AdaptiveCardActionEventArgs.cs` (neu: `Action` + `Handled`)
+- `src/App/AvaloniaAgentWorkspace.App.csproj` (`Iciclecreek.AdaptiveCards.Rendering.Avalonia` 1.0.4 entfernt)
+- `src/App/Views/ChatView.axaml` (eigener `AdaptiveCardView` im Karten-`DataTemplate`, drei pulsierende `Ellipse.typingDot`-Styles, Indikator an `IsBusy`)
+- `src/App/Views/ChatView.axaml.cs` (Action-Handler auf `AdaptiveCardActionEventArgs` umgestellt)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Fehler, 0 Warnungen
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release` → 490/490 grün
+- `powershell -File tools/Test-Localization.ps1` → „Localization check passed“ (284 Keys je Katalog)
+
+**Entscheidungen:**
+- **Paket aufgegeben, Eigenbau:** `Iciclecreek.AdaptiveCards.Rendering.Avalonia` existiert in genau einer Version (1.0.4) und zielt auf Avalonia 11.1.1. Ein Headless-Probe auf Avalonia 12.1.5 zeigte: Karte wird geparst (`CARD_PARSED=True`, `CARD_IS_SET=True`), aber `Content` bleibt `null` – das Control rendert stillschweigend nichts. Es gibt keine Avalonia-12-Variante, also bleibt nur Eigenbau.
+- **Render-Trennung bleibt:** `AdaptiveCards` (Objektmodell + Parsing) liegt weiter in **Core**, gerendert wird ausschließlich in **App** – Core bleibt Avalonia-frei.
+- **`HostConfig` nicht nutzbar:** `AdaptiveCards.HostConfig` existiert in 3.1.0 nicht als öffentlicher Typ (`CS0246`), deshalb bringen die Mapper (`MapFontSize`, `MapTextColor`, …) die Theme-Farben selbst mit.
+- **Animation rein deklarativ:** drei `Ellipse`-Styles mit phasenverschobenen Opacity-Keyframes (1,2 s, `INFINITE`, `SineEaseInOut`), Sichtbarkeit an `IsBusy` – kein Timer, kein Code-Behind, kein neuer i18n-Key (der Indikator hat keinen Text).
+- **Action-Farben über den Namen:** das Paket exponiert keinen benannten Typ für `AdaptiveAction.Style`, deshalb wird `action.Style.ToString()` gegen `Positive`/`Destructive` verglichen.
+
+**Gotchas:**
+- **Enums sind `Adaptive`-präfixiert:** `AdaptiveTextSize`, `AdaptiveTextWeight`, `AdaptiveTextColor`, `AdaptiveContainerStyle`, `AdaptiveHorizontalAlignment`, `AdaptiveActionStyle` — die kurzen Namen (`TextSize`, …) ergeben `CS0246`.
+- **`AdaptiveRichTextBlock` hat `Inlines`, kein `Paragraphs`** – die Absatzschleife muss zu einer einzigen `TextBlock` mit `Run`-Kindern werden.
+- **`AdaptiveTextRun` kennt kein `Bold` und kein `Opacity`:** Fett läuft über `Weight` (`AdaptiveTextWeight.Bolder`), Subtle lässt sich am `Run` nicht abdunkeln (nur am `TextBlock`).
+- **Kein `AdaptiveActionStyle`-Typ:** `using AdaptiveCards` hilft nicht, der Name existiert nicht (`CS0103`).
+- **Statisch vs. Instanz:** `BuildContainer`/`BuildColumnSet` müssen Instanzmethoden sein, sobald `BuildElement` (Instanz, braucht `ActionInvoked`) gerufen wird – `CS0120` sonst.
+- **UI-Bugs mit einer Headless-Probe beweisen, nicht durch XAML-Lesen:** die leere Karte war im Code nicht sichtbar; erst `DESIRED_SIZE=600, 0` + `LOGICAL_CHILDREN=0` haben den Renderer als Ursache belegt.
+- **Paket-APIs aus der XML-Doku greppen, nicht per PowerShell-Reflection:** `Assembly.LoadFrom` + `GetTypes()` wirft auf der `net452`-DLL `ReflectionTypeLoadException`; `Select-String` auf `lib\netstandard2.0\AdaptiveCards.xml` liefert die Typen zuverlässig.
 
 ### [2026-11-07] 8.5b – Eingebaute Agenten-Vorlagen
 

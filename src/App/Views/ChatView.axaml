@@ -3,7 +3,6 @@
              xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
              xmlns:models="using:AvaloniaAgentWorkspace.Core.Models"
              xmlns:controls="using:AvaloniaAgentWorkspace.App.Controls"
-             xmlns:ac="using:AdaptiveCards.Rendering.Avalonia"
              xmlns:acards="using:AdaptiveCards"
              xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
              xmlns:pui="using:PleasantUI.Controls"
@@ -12,6 +11,79 @@
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="AvaloniaAgentWorkspace.App.Views.ChatView"
              x:DataType="vm:ChatViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Ellipse.typingDot">
+            <Setter Property="Width" Value="7" />
+            <Setter Property="Height" Value="7" />
+            <Setter Property="Fill" Value="#99808080" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Opacity" Value="0.2" />
+        </Style>
+
+        <Style Selector="Ellipse.typingDotFirst">
+            <Style.Animations>
+                <Animation Duration="0:0:1.2" IterationCount="INFINITE" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="1" />
+                    </KeyFrame>
+                    <KeyFrame Cue="33%">
+                        <Setter Property="Opacity" Value="0.2" />
+                    </KeyFrame>
+                    <KeyFrame Cue="66%">
+                        <Setter Property="Opacity" Value="0.2" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="1" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <Style Selector="Ellipse.typingDotSecond">
+            <Style.Animations>
+                <Animation Duration="0:0:1.2" IterationCount="INFINITE" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0.2" />
+                    </KeyFrame>
+                    <KeyFrame Cue="17%">
+                        <Setter Property="Opacity" Value="1" />
+                    </KeyFrame>
+                    <KeyFrame Cue="50%">
+                        <Setter Property="Opacity" Value="0.2" />
+                    </KeyFrame>
+                    <KeyFrame Cue="83%">
+                        <Setter Property="Opacity" Value="0.2" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="0.2" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <Style Selector="Ellipse.typingDotThird">
+            <Style.Animations>
+                <Animation Duration="0:0:1.2" IterationCount="INFINITE" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0.2" />
+                    </KeyFrame>
+                    <KeyFrame Cue="33%">
+                        <Setter Property="Opacity" Value="0.2" />
+                    </KeyFrame>
+                    <KeyFrame Cue="50%">
+                        <Setter Property="Opacity" Value="1" />
+                    </KeyFrame>
+                    <KeyFrame Cue="83%">
+                        <Setter Property="Opacity" Value="0.2" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="0.2" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+    </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16" Margin="24,24,24,16">
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
@@ -72,9 +144,9 @@
                                                   Margin="0,8,0,0">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="acards:AdaptiveCard">
-                                                <ac:AdaptiveCardView Card="{Binding}"
-                                                                     Action="OnAdaptiveCardAction"
-                                                                     Margin="0,0,0,8" />
+                                                <controls:AdaptiveCardView Card="{Binding}"
+                                                                           ActionInvoked="OnAdaptiveCardAction"
+                                                                           Margin="0,0,0,8" />
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -83,6 +155,15 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <StackPanel Orientation="Horizontal"
+                            Spacing="6"
+                            Margin="4,4,0,0"
+                            IsVisible="{Binding IsBusy}">
+                    <Ellipse Classes="typingDot typingDotFirst" />
+                    <Ellipse Classes="typingDot typingDotSecond" />
+                    <Ellipse Classes="typingDot typingDotThird" />
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
 
