@@ -8,7 +8,7 @@
              x:Class="AvaloniaAgentWorkspace.App.Views.PlaceholderView"
              x:DataType="vm:PlaceholderViewModel">
 
-    <StackPanel Spacing="12" VerticalAlignment="Top">
+    <StackPanel Margin="24" Spacing="12" VerticalAlignment="Top">
         <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
         <TextBlock Text="{Binding Body}" Opacity="0.7" TextWrapping="Wrap" />
     </StackPanel>

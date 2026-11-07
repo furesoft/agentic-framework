@@ -85,6 +85,14 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[PleasantUI]** Theme-Aktivierung: `PleasantTheme(IServiceProvider serviceProvider = null)` → `<pui:PleasantTheme />` funktioniert direkt in `App.axaml`, `null` ist zulässig. `FluentTheme` **entfernen** (PleasantUI ist ein vollständiges Theme). `PleasantUIToolKit` (`ResourceDictionary`) als `MergedDictionaries`-Eintrag in `Application.Resources`.
 - **[PleasantUI]** Icon-Typ heißt `PleasantUI.MaterialIcons` (Klasse `MaterialIcons` im Namespace `PleasantUI`) → Alias `using Icons = PleasantUI.MaterialIcons;`. `PleasantUI.MaterialIcons.MaterialIcons` gibt es nicht (`CS0426`). ~7450 statische `Geometry`-Felder, keine XAML-Ressourcen → nur `x:Static` oder C#.
 - **[PleasantUI]** Icons in XAML immer als `PathIcon` (erbt `Foreground`, bekommt Theme-Hover/Selection) – **nie** Glyph-Strings mit `SymbolThemeFontFamily` und nie eigene `Fill`-Literale.
+- **[PleasantUI]** Fenster-Root ist `PleasantUI.Controls.PleasantWindow` (`: PleasantWindowBase : Window`) – liefert Titelleiste, Caption-Buttons, `TitleContent`, `Subtitle`, `SplashScreen`, `SnackbarQueueManager`, `ModalWindows`. Ein `PleasantTitleBar`-Control existiert **nicht**; nicht selbst nachbauen.
+- **[PleasantUI]** Navigation: `NavigationView` (`: TreeView`) + `NavigationViewItem` (`: TreeViewItem`) statt `SplitView` + `ListBox`.
+  - `NavigationViewItem` hat **`Title`** (object), **nicht** `Header` – `Header` kommt von `TreeViewItem` und wird nicht gerendert. (master-Version hat `Header` → beim Bump prüfen.)
+  - `NavigationViewItem` nutzt **`IsOpen`**, nicht `IsExpanded`.
+  - `NavigationView` selektiert in `OnLoaded` automatisch das **erste** Item → Item-Reihenfolge bestimmt die Startseite, keine Vorauswahl im ViewModel nötig.
+  - `SelectedContent` hat keinen öffentlichen Setter; das Control setzt es aus `item.Content`. Eigene `Content`-Bindings werden überschrieben → Seiten als Properties am ViewModel exponieren und an `NavigationViewItem.Content` binden.
+  - `NavigationView` bringt **kein Padding** für den Content → Views brauchen eigenes `Margin`/`Padding`.
+  - `BindWindowSettings="True"` koppelt Pane-Breite/-Zustand an die Fenstergröße; `AlwaysOpen`/`IsOpen` steuern die Pane direkt.
 
 ## Offene Fragen / zu verifizieren
 

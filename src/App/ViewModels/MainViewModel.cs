@@ -1,40 +1,42 @@
-using System.Collections.ObjectModel;
+using System;
 using AvaloniaAgentWorkspace.Core.Interfaces;
-using CommunityToolkit.Mvvm.ComponentModel;
-using Icons = PleasantUI.MaterialIcons;
 
 namespace AvaloniaAgentWorkspace.App.ViewModels;
 
 /// <summary>
-/// Shell-ViewModel: hält die Navigationsziele und die aktuell sichtbare Seite.
+/// Shell view model: exposes the pages behind the navigation targets.
+/// Selection and presentation are handled by the PleasantUI <c>NavigationView</c>.
 /// </summary>
-public sealed partial class MainViewModel : ViewModelBase
+public sealed class MainViewModel : ViewModelBase
 {
-    private readonly ILocalizationService _localization;
-
-    public MainViewModel(
-        ILocalizationService localization,
-        SettingsViewModel settings)
+    public MainViewModel(ILocalizationService localization, SettingsViewModel settings)
     {
-        _localization = localization;
+        ArgumentNullException.ThrowIfNull(localization);
+        ArgumentNullException.ThrowIfNull(settings);
 
-        Items =
-        [
-            new NavigationItem(localization, "Nav.Chat", Icons.ChatOutline, new PlaceholderViewModel(localization, "Chat.Title")),
-            new NavigationItem(localization, "Nav.AgentEditor", Icons.RobotOutline, new PlaceholderViewModel(localization, "AgentEditor.Title")),
-            new NavigationItem(localization, "Nav.PromptBuilder", Icons.TextBoxEditOutline, new PlaceholderViewModel(localization, "PromptBuilder.Title")),
-            new NavigationItem(localization, "Nav.Marketplace", Icons.StorefrontOutline, new PlaceholderViewModel(localization, "Marketplace.Title")),
-            new NavigationItem(localization, "Nav.PluginManager", Icons.PuzzleOutline, new PlaceholderViewModel(localization, "PluginManager.Title")),
-            new NavigationItem(localization, "Nav.Settings", Icons.CogOutline, settings),
-        ];
-
-        _selectedItem = Items[0];
+        ChatPage = new PlaceholderViewModel(localization, "Chat.Title");
+        AgentEditorPage = new PlaceholderViewModel(localization, "AgentEditor.Title");
+        PromptBuilderPage = new PlaceholderViewModel(localization, "PromptBuilder.Title");
+        MarketplacePage = new PlaceholderViewModel(localization, "Marketplace.Title");
+        PluginManagerPage = new PlaceholderViewModel(localization, "PluginManager.Title");
+        SettingsPage = settings;
     }
 
-    public ObservableCollection<NavigationItem> Items { get; }
+    /// <summary>Page of the chat area.</summary>
+    public PlaceholderViewModel ChatPage { get; }
 
-    [ObservableProperty]
-    private NavigationItem? _selectedItem;
+    /// <summary>Page of the agent management.</summary>
+    public PlaceholderViewModel AgentEditorPage { get; }
 
-    public string Header => _localization["Nav.Header"];
+    /// <summary>Page of the prompt builder.</summary>
+    public PlaceholderViewModel PromptBuilderPage { get; }
+
+    /// <summary>Page of the marketplace.</summary>
+    public PlaceholderViewModel MarketplacePage { get; }
+
+    /// <summary>Page of the plugin management.</summary>
+    public PlaceholderViewModel PluginManagerPage { get; }
+
+    /// <summary>Page of the settings.</summary>
+    public SettingsViewModel SettingsPage { get; }
 }

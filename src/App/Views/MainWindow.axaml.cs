@@ -1,16 +1,20 @@
-using Avalonia.Controls;
 using AvaloniaAgentWorkspace.App.ViewModels;
+using PleasantUI.Controls;
 
 namespace AvaloniaAgentWorkspace.App.Views;
 
-public partial class MainWindow : Window
+/// <summary>
+/// Main window of the application. <see cref="PleasantWindow"/> provides the
+/// PleasantUI title bar the navigation docks to.
+/// </summary>
+public partial class MainWindow : PleasantWindow
 {
     public MainWindow()
     {
         InitializeComponent();
     }
 
-    // DI-Konstruktor: App.axaml.cs löst das Fenster über den Container auf.
+    // DI constructor: App.axaml.cs resolves the window through the container.
     public MainWindow(MainViewModel viewModel) : this()
     {
         DataContext = viewModel;

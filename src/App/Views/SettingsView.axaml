@@ -8,7 +8,7 @@
              x:Class="AvaloniaAgentWorkspace.App.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
 
-    <ScrollViewer>
+    <ScrollViewer Padding="24">
         <StackPanel Spacing="24" MaxWidth="640" HorizontalAlignment="Left">
             <StackPanel Spacing="4">
                 <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />

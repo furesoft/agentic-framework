@@ -5,7 +5,6 @@
   "Common.Close": "Close",
   "Common.Refresh": "Refresh",
   "Common.Loading": "Loading…",
-  "Nav.Header": "Workspace",
   "Nav.Chat": "Chat",
   "Nav.AgentEditor": "Agents",
   "Nav.PromptBuilder": "Prompt Builder",

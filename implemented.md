@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | UI.2 | Shell auf `PleasantWindow` + `NavigationView` umgebaut | ✅ |
 | 2026-11-07 | UI.1 | PleasantUI-Theme, `MaterialIcons` und `ToolKit` aktiviert | ✅ |
 | 2026-11-07 | 2.6 | `LocalMcpAdapter` (stdio + SSE) + SK-Plugin-Brücke | ✅ |
 | 2026-11-07 | 2.5 | `IMCPServerAdapter` + MCP-Modelle | ✅ |
@@ -32,6 +33,31 @@
 ---
 
 ## Details
+
+### [2026-11-07] UI.2 – Shell auf `PleasantWindow` + `NavigationView` umgebaut
+- **Status:** ✅
+- **Dateien:**
+  - `src/App/Views/MainWindow.axaml` (Root `<Window>` → `<pui:PleasantWindow>`; `<SplitView>` + `ListBox`-Navigation → `<pui:NavigationView>` mit sechs `NavigationViewItem`)
+  - `src/App/Views/MainWindow.axaml.cs` (`Window` → `PleasantWindow`)
+  - `src/App/ViewModels/NavigationItem.cs` (**gelöscht** – PleasantUI übernimmt Auswahl und Darstellung)
+  - `src/App/ViewModels/MainViewModel.cs` (Navigation-Liste → sechs Einzel-Properties `ChatPage` … `SettingsPage`)
+  - `src/App/ViewModels/PlaceholderViewModel.cs` (aus `NavigationItem` extrahiert – Seite mit lokalisiertem Titel und Body)
+  - `src/App/Views/PlaceholderView.axaml`, `src/App/Views/SettingsView.axaml` (`Margin`/`Padding` 24 ergänzt – PleasantUI-Content-Presenter bringt kein Eigen-Padding)
+  - `src/Core/Localization/Lang/de.json` + `en.json` (Key `Nav.Header` entfernt)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen, 0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (51/51 grün) · App startet, alle sechs Navigationsziele schalten die Seite um (manuell)
+- **Entscheidungen:**
+  - **`PleasantWindow` als Fenster-Root:** Liefert die PleasantUI-Titelleiste und das Andocken der Navigation; ein `<Window>` mit eigener Titelleisten-Nachbildung wäre doppelte Arbeit und würde Theme-Farben duplizieren.
+  - **`NavigationView` statt `SplitView` + `ListBox`:** Das Control bringt Auswahl, Hover-/Selection-Farben, Pane-Öffnen/-Schließen und `BindWindowSettings` mit – alles Punkte, die vorher manuell im ViewModel lagen. `NavigationItem` wurde damit überflüssig und entfernt.
+  - **Seiten als einzelne Properties statt `ObservableCollection`:** `NavigationView` verwaltet seine Items selbst; das ViewModel muss nur die Seitenobjekte bereitstellen, an die `NavigationViewItem.Content` bindet.
+  - **`BindWindowSettings="True"`:** Koppelt Pane-Breite und -Zustand an die Fenstergröße (PleasantUI-Verhalten) – kein eigenes `GridLength`-Handling nötig.
+- **Gotchas:**
+  - **`NavigationViewItem` hat `Title`, nicht `Header`** (5.2.2): `Header` ist eine `TreeViewItem`-Property und wird vom Template nicht gerendert. In PleasantUI-master wurde sie in `Header` umbenannt – beim Bump beachten.
+  - **`NavigationViewItem` nutzt `IsOpen`, nicht `IsExpanded`:** Die `TreeViewItem`-Property wird ignoriert.
+  - **`NavigationView` selektiert beim Laden automatisch das erste Item:** `OnLoaded`/`OnAttachedToLogicalTree` rufen die Selektion selbst auf – eine Vorauswahl im ViewModel ist nicht nötig, aber die Reihenfolge der Items bestimmt die Startseite.
+  - **`SelectedContent` hat keinen öffentlichen Setter:** Das Control setzt es in `OnSelectedItemChanged` aus `item.Content`. Ein eigenes `Content`-Binding am `NavigationView` wird überschrieben.
+  - **Kein `PleasantTitleBar`-Control:** `PleasantWindow` bringt Titelleiste, Caption-Buttons und (optional) Splashscreen selbst mit; `TitleContent`/`Subtitle` sind Properties des Fensters.
+  - **`NavigationView` bringt kein Padding für den Content:** `PlaceholderView` und `SettingsView` brauchen ihr eigenes `Margin`/`Padding` (24), sonst klebt der Inhalt am Rand.
+  - **`Nav.Header` ist entfallen:** Ohne `ListBox`-Kopfzeile gibt es keinen Header-Eintrag mehr – der Key wurde aus beiden Katalogen entfernt (Paritäts-Test bleibt grün).
 
 ### [2026-11-07] UI.1 – PleasantUI-Theme, `MaterialIcons` und `ToolKit` aktiviert
 - **Status:** ✅
