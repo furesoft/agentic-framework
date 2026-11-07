@@ -56,7 +56,7 @@
                                 Title="{loc:Localize Nav.Marketplace}"
                                 Icon="{x:Static puiicons:MaterialIcons.StorefrontOutline}">
             <pui:NavigationViewItem.Content>
-                <views:PlaceholderView DataContext="{Binding MarketplacePage}" />
+                <views:PluginMarketplaceView DataContext="{Binding MarketplacePage}" />
             </pui:NavigationViewItem.Content>
         </pui:NavigationViewItem>
 

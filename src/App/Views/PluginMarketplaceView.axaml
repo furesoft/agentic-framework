@@ -1,0 +1,119 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:pui="using:PleasantUI.Controls"
+             xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
+             x:Class="AvaloniaAgentWorkspace.App.Views.PluginMarketplaceView"
+             x:DataType="vm:PluginMarketplaceViewModel">
+
+    <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="16">
+        <StackPanel Grid.Row="0" Spacing="4">
+            <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+            <TextBox Grid.Column="0"
+                     Text="{Binding SearchText}"
+                     PlaceholderText="{Binding SearchHint}"
+                     VerticalAlignment="Center" />
+            <CheckBox Grid.Column="1"
+                      Content="{Binding PrereleaseLabel}"
+                      IsChecked="{Binding IncludePrerelease}"
+                      VerticalAlignment="Center" />
+            <Button Grid.Column="2"
+                    Content="{Binding SearchLabel}"
+                    Command="{Binding SearchCommand}"
+                    IsEnabled="{Binding IsNotBusy}"
+                    VerticalAlignment="Center" />
+        </Grid>
+
+        <StackPanel Grid.Row="2" Spacing="4">
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
+            <TextBlock Text="{Binding SearchingText}"
+                       FontSize="12"
+                       Opacity="0.6"
+                       IsVisible="{Binding IsBusy}" />
+            <TextBlock Text="{Binding ErrorText}"
+                       FontSize="12"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding HasError}" />
+            <TextBlock Text="{Binding ResultCountText}"
+                       FontSize="12"
+                       Opacity="0.6"
+                       IsVisible="{Binding HasResults}" />
+        </StackPanel>
+
+        <Grid Grid.Row="3">
+            <StackPanel VerticalAlignment="Top" Spacing="8">
+                <TextBlock Text="{Binding EmptyState}"
+                           Opacity="0.5"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding ShowEmptyState}" />
+                <TextBlock Text="{Binding NoResultsState}"
+                           Opacity="0.5"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding ShowNoResults}" />
+            </StackPanel>
+
+            <ScrollViewer IsVisible="{Binding HasResults}">
+                <ItemsControl ItemsSource="{Binding Results}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MarketplacePackageItemViewModel">
+                            <pui:PleasantBorder Margin="0,0,0,8">
+                                <StackPanel Margin="12" Spacing="4">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                        <TextBlock Grid.Column="0"
+                                                   Text="{Binding Title}"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <Border Grid.Column="1"
+                                                Background="#33808080"
+                                                CornerRadius="4"
+                                                Padding="6,2"
+                                                IsVisible="{Binding IsPrerelease}">
+                                            <TextBlock Text="{Binding PrereleaseText}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold" />
+                                        </Border>
+                                    </Grid>
+
+                                    <TextBlock Text="{Binding Description}"
+                                               TextWrapping="Wrap"
+                                               FontSize="12"
+                                               Opacity="0.7"
+                                               IsVisible="{Binding HasDescription}" />
+
+                                    <StackPanel Orientation="Horizontal" Spacing="12">
+                                        <TextBlock Text="{Binding PackageId}"
+                                                   FontSize="11"
+                                                   Opacity="0.6" />
+                                        <TextBlock Text="{Binding VersionText}"
+                                                   FontSize="11"
+                                                   Opacity="0.6" />
+                                        <TextBlock Text="{Binding AuthorsText}"
+                                                   FontSize="11"
+                                                   Opacity="0.6"
+                                                   IsVisible="{Binding HasAuthors}" />
+                                        <TextBlock Text="{Binding DownloadsText}"
+                                                   FontSize="11"
+                                                   Opacity="0.6"
+                                                   IsVisible="{Binding HasDownloads}" />
+                                        <TextBlock Text="{Binding PublishedText}"
+                                                   FontSize="11"
+                                                   Opacity="0.6"
+                                                   IsVisible="{Binding HasPublished}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </pui:PleasantBorder>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

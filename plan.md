@@ -109,17 +109,12 @@ AvaloniaAgentWorkspace/
 
 ## ✅ Phase 3: Plugin-System (NuGet + MEF)
 
+> **Abgeschlossen** (3.1–3.9) – Details in [`implemented.md`](./implemented.md).
 > **Architekturentscheidung (2026-11-07): MEF ist das Plugin-Modell** – nicht nur für Agent-Funktionen.
 > - Ein Plugin kommt **aus NuGet**, aus einer **lokalen DLL** oder ist **eingebaut**.
 > - Ein Plugin liefert **Agent-Fähigkeiten** (`[KernelFunction]`), **UI-Beiträge** (eigene Seiten) **oder beides**.
-> - MEF-Paket: `System.ComponentModel.Composition` (`[Export]`/`[Import]`, `DirectoryCatalog`, `AggregateCatalog`, `ExportFactory`).
-> - Die Kontrakte liegen **UI-frei in `Core/Plugins/Contracts`**: UI-Beiträge werden als `Type` (ViewModel) übergeben und
->   vom `ViewLocator` der App aufgelöst, damit **Core Avalonia-frei bleibt**.
-> - Komposition läuft **pro Plugin** in einem eigenen collectible `AssemblyLoadContext` → Entladen ist möglich.
-
-| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
-|---|------|--------|----------|--------------|---------------------|
-| 3.10 | API-Keys pro Plugin verschlüsselt (DPAPI/`ProtectedData`) | ☐ | P1 | 3.9 | Keys verschlüsselt at rest |
+> - MEF-Paket: `System.ComponentModel.Composition` (`[Export]`/`[Import]`, `DirectoryCatalog`, `AggregateCatalog`).
+> - Die Kontrakte liegen **UI-frei in `Core/Plugins/Contracts`**; Komposition läuft **pro Plugin** in einem collectible `AssemblyLoadContext` → Entladen ist möglich.
 
 ---
 
@@ -147,10 +142,9 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 6.1 | Create `PluginMarketplaceView` + ViewModel | ☐ | P0 | 3.2 | Search NuGet packages |
 | 6.2 | Install button → triggers DynamicPluginLoader | ☐ | P0 | 3.3, 3.5, 6.1 | One-click install |
 | 6.4 | Enable/Disable/Uninstall plugins | ☐ | P0 | 3.8 | Runtime toggle |
-| 6.5 | Plugin Settings UI (API keys, permissions) | ☐ | P1 | 3.9, 3.10 | Per-plugin config |
+| 6.5 | Plugin Settings UI (permissions; API-Keys folgen mit MP.4) | ☐ | P1 | 3.9 | Per-plugin config |
 
 ---
 

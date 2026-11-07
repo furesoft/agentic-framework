@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 6.1 | `PluginMarketplaceView` + `PluginMarketplaceViewModel`: NuGet-Suche mit Ergebnisliste, Prerelease-Filter und lokalisierten Paketdetails | ✅ |
 | 2026-11-07 | 3.9 | Plugin-Berechtigungen (FS/Network/System): Deklaration, Einwilligung vor Aktivierung, Freigabe/Widerruf in der Plugin-Verwaltung | ✅ |
 | 2026-11-07 | 3.8 | Plugin entladen (`UnloadAsync`/`UninstallAsync`): Kernel-Funktionen abgemeldet, Navigationsseiten entfernt, ALC entsorgt | ✅ |
 | 2026-11-07 | 3.7 | UI-Beiträge in der Navigation (`IUiPlugin` → `IPluginUiRegistry` → `NavigationView`): Plugin-Seite erscheint ohne Neustart | ✅ |
@@ -64,6 +65,26 @@
 ---
 
 ## Details
+
+### [2026-11-07] 6.1 – Plugin-Marketplace mit NuGet-Suche
+
+**Status:** ✅
+
+- **Dateien:**
+  - App: `src/App/ViewModels/PluginMarketplaceViewModel.cs` (neu), `src/App/ViewModels/MarketplacePackageItemViewModel.cs` (neu), `src/App/Views/PluginMarketplaceView.axaml` + `.axaml.cs` (neu), `src/App/ViewModels/MainViewModel.cs`, `src/App/Views/MainWindow.axaml`, `src/App/App.axaml.cs`
+  - Entfernt: `src/App/ViewModels/PlaceholderViewModel.cs`, `src/App/Views/PlaceholderView.axaml`, `src/App/Views/PlaceholderView.axaml.cs`
+  - Katalog: `src/Core/Localization/Lang/{de,en}.json` (14 neue `Marketplace.*`-Schlüssel, `Placeholder.Body` entfernt)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` → 0 Warnungen / 0 Fehler · `dotnet test AvaloniaAgentWorkspace.slnx` → **319/319 grün** · manuell: Sichtprüfung der Marketplace-Seite offen
+- **Entscheidungen:**
+  - **Kein Netzwerkaufruf im Konstruktor.** Der Marketplace startet offline und zeigt eine Einladung zur Suche; eine leer abgeschickte Suche listet die beliebtesten Pakete (Seitengröße 25).
+  - **Neueste Suche gewinnt.** Jede Suche tauscht ihr `CancellationTokenSource` per `Interlocked.Exchange` und bricht die vorherige ab, ohne sie zu entsorgen; `IsBusy` räumt nur die jeweils aktuelle Suche ab. Kein `Task.Delay`/Polling, kein Flackern bei schnellem Tippen.
+  - **Item-ViewModel statt Model-Bindung:** `MarketplacePackageItemViewModel` hält Formatierung (Downloads mit `CurrentCulture`, Veröffentlichungsdatum als `d`, „von {Authors}“) und rechnet bei `CultureChanged` neu – die View bleibt bindungsfrei von Formatlogik.
+  - **`PlaceholderViewModel`/`PlaceholderView` gelöscht**, nachdem der letzte Nutzer (Marketplace) ersetzt war; der `ILocalizationService`-Parameter in `MainViewModel` fiel damit weg.
+- **Gotchas:**
+  - `CancellationTokenSource.Dispose()` nach `Cancel()` weglassen: ein noch laufendes `await` kann sonst auf einem entsorgten Token laufen (`ObjectDisposedException`).
+  - Drei Zustände brauchen drei Flags – `ShowEmptyState` / `ShowNoResults` / `HasResults`; nur `!HasResults` zeigt nach einer erfolglosen Suche weiter den Suchhinweis. Beide Zusatzflags um `!HasError` einschränken, damit kein Hinweis neben der Fehlermeldung steht.
+  - `PleasantSystemRedBrush`/`PleasantSystemOrangeBrush` existieren nicht verifiziert → Fehler fett ohne `Foreground`, Prerelease-Badge mit Hex-Literal `#33808080`. Ein falscher Ressourcenname fällt erst zur Laufzeit auf.
+  - `LocalizationTests` prüft de/en-Parität: neue Schlüssel **immer** in beiden Katalogen; `Marketplace.ResultCount`/`SearchFailed`/`Version`/`Authors` benutzen `{0}`-Platzhalter über `Get(key, args)`.
 
 ### [2026-11-07] 3.9 – Plugin-Berechtigungen & Einwilligung vor der Aktivierung
 

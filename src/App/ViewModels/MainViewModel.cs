@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Plugins.Ui;
 
 namespace AvaloniaAgentWorkspace.App.ViewModels;
@@ -13,19 +12,20 @@ public sealed class MainViewModel : ViewModelBase
 {
     private readonly IPluginUiRegistry _pluginUiRegistry;
 
+    /// <param name="marketplace">Page of the plugin marketplace.</param>
     public MainViewModel(
-        ILocalizationService localization,
         ChatViewModel chat,
         AgentEditorViewModel agentEditor,
         PromptBuilderViewModel promptBuilder,
+        PluginMarketplaceViewModel marketplace,
         PluginManagerViewModel pluginManager,
         SettingsViewModel settings,
         IPluginUiRegistry pluginUiRegistry)
     {
-        ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(agentEditor);
         ArgumentNullException.ThrowIfNull(promptBuilder);
+        ArgumentNullException.ThrowIfNull(marketplace);
         ArgumentNullException.ThrowIfNull(pluginManager);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(pluginUiRegistry);
@@ -33,7 +33,7 @@ public sealed class MainViewModel : ViewModelBase
         ChatPage = chat;
         AgentEditorPage = agentEditor;
         PromptBuilderPage = promptBuilder;
-        MarketplacePage = new PlaceholderViewModel(localization, "Marketplace.Title");
+        MarketplacePage = marketplace;
         PluginManagerPage = pluginManager;
         SettingsPage = settings;
 
@@ -58,7 +58,7 @@ public sealed class MainViewModel : ViewModelBase
     public PromptBuilderViewModel PromptBuilderPage { get; }
 
     /// <summary>Page of the marketplace.</summary>
-    public PlaceholderViewModel MarketplacePage { get; }
+    public PluginMarketplaceViewModel MarketplacePage { get; }
 
     /// <summary>Page of the plugin management.</summary>
     public PluginManagerViewModel PluginManagerPage { get; }
