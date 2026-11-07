@@ -11,6 +11,8 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | REPO.1 | Fremdänderungen übernommen (ToolKit-Dictionary entfernt, `.fake` ignoriert) | ✅ |
+| 2026-11-07 | UI.2.1 | Navigations-Labels sichtbar (`Header` + `Title` in `NavigationViewItem`) | ✅ |
 | 2026-11-07 | 2.4 | `WebScraperPlugin` — Webseiten zu Titel, Beschreibung, Text und Links reduzieren | ✅ |
 | 2026-11-07 | 2.3 | `UtcpBridgePlugin` — JSON-RPC-2.0-Brücke zu den SK-Plugins | ✅ |
 | 2026-11-07 | UI.4 | PleasantUI-Control-Referenz für künftige Views dokumentiert | ✅ |
@@ -37,6 +39,25 @@
 ---
 
 ## Details
+
+### [2026-11-07] REPO.1 – Fremdänderungen übernommen (ToolKit-Dictionary, `.gitignore`)
+- **Status:** ✅
+- **Dateien:**
+  - `src/App/App.axaml` – `<puikit:PleasantUIToolKit />` aus `Application.Resources` entfernt, dadurch ungenutztes `xmlns:puikit` ebenfalls entfernt
+  - `.gitignore` – Eintrag `.fake` ergänzt (+ abschließendes Zeilenende)
+  - `.github/skills/avalonia-agent-workspace/SKILL.md` – Theme-Bullet: ToolKit-Dictionary ist derzeit **nicht** gemerged
+- **Verifikation:** `dotnet build` → 0 Warnungen / 0 Fehler; `dotnet test` → 92/92 grün
+- **Entscheidungen:** Änderungen stammen **nicht** vom Agenten, wurden aber auf Wunsch des Users übernommen und dokumentiert. Das PleasantUI-ToolKit-Dictionary wird erst beim ersten ToolKit-Control wieder eingebunden (`avares://PleasantUI.ToolKit/PleasantUIToolKit.axaml`).
+- **Gotchas:** Der Wegfall des Dictionarys ist aktuell unsichtbar, weil kein ToolKit-Control verwendet wird — beim ersten Einsatz (z. B. `PleasantSnackbar`-Styles) äußert er sich als still fehlendes Styling, nicht als Compilerfehler.
+
+### [2026-11-07] UI.2.1 – Navigations-Labels sichtbar (`MainWindow`)
+- **Status:** ✅
+- **Dateien:**
+  - `src/App/Views/MainWindow.axaml` – bei allen sechs `NavigationViewItem` zusätzlich `Header="{loc:Localize Nav.*}"` gesetzt; Kommentar erklärt die Rollen von `Header` und `Title`
+  - `.github/skills/avalonia-agent-workspace/SKILL.md` – Property-Tabelle und Gotcha-Block korrigiert
+- **Verifikation:** `dotnet build` → 0 Warnungen / 0 Fehler; `dotnet test` → 92/92 grün; Sichtprüfung: Pane zeigt Labels
+- **Entscheidungen:** `Header` **und** `Title` setzen — `Header` ist das Pane-Label, `Title` die Überschrift im Inhaltsbereich. Keine eigene `HeaderTemplate` nötig.
+- **Gotchas:** Das PleasantUI-ControlTheme bindet `ContentPresenter.Content` an **`Header`**; `Title` landet im Inhaltsbereich. Die XML-Docs der DLL nennen `Header` überhaupt nicht (geerbt von `TreeViewItem`) und sind hier irreführend — maßgeblich ist `src/PleasantUI/Styling/ControlThemes/PleasantControls/NavigationViewItem.axaml` im PleasantUI-Repo. Pane-Label wird über `IsOpen` (nicht `IsExpanded`) gesteuert.
 
 ### [2026-11-07] 2.4 – `WebScraperPlugin` (Webseiten zu Modellkontext reduzieren)
 - **Status:** ✅

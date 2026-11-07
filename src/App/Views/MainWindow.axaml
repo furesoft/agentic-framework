@@ -15,33 +15,41 @@
                     MinWidth="960" MinHeight="640"
                     WindowStartupLocation="CenterScreen">
 
-    <!-- PleasantUI handles selection, pane behavior and docking to the title bar. -->
+    <!-- PleasantUI handles selection, pane behavior and docking to the title bar.
+         Header feeds the label inside the pane (and the tooltip when collapsed),
+         Title is the heading of the selected content area. -->
     <pui:NavigationView x:Name="MainNavigationView"
                         AlwaysOpen="True"
                         IsOpen="True"
                         BindWindowSettings="True">
 
-        <pui:NavigationViewItem Title="{loc:Localize Nav.Chat}"
+        <pui:NavigationViewItem Header="{loc:Localize Nav.Chat}"
+                                Title="{loc:Localize Nav.Chat}"
                                 Icon="{x:Static puiicons:MaterialIcons.ChatOutline}"
                                 Content="{Binding ChatPage}" />
 
-        <pui:NavigationViewItem Title="{loc:Localize Nav.AgentEditor}"
+        <pui:NavigationViewItem Header="{loc:Localize Nav.AgentEditor}"
+                                Title="{loc:Localize Nav.AgentEditor}"
                                 Icon="{x:Static puiicons:MaterialIcons.RobotOutline}"
                                 Content="{Binding AgentEditorPage}" />
 
-        <pui:NavigationViewItem Title="{loc:Localize Nav.PromptBuilder}"
+        <pui:NavigationViewItem Header="{loc:Localize Nav.PromptBuilder}"
+                                Title="{loc:Localize Nav.PromptBuilder}"
                                 Icon="{x:Static puiicons:MaterialIcons.TextBoxEditOutline}"
                                 Content="{Binding PromptBuilderPage}" />
 
-        <pui:NavigationViewItem Title="{loc:Localize Nav.Marketplace}"
+        <pui:NavigationViewItem Header="{loc:Localize Nav.Marketplace}"
+                                Title="{loc:Localize Nav.Marketplace}"
                                 Icon="{x:Static puiicons:MaterialIcons.StorefrontOutline}"
                                 Content="{Binding MarketplacePage}" />
 
-        <pui:NavigationViewItem Title="{loc:Localize Nav.PluginManager}"
+        <pui:NavigationViewItem Header="{loc:Localize Nav.PluginManager}"
+                                Title="{loc:Localize Nav.PluginManager}"
                                 Icon="{x:Static puiicons:MaterialIcons.PuzzleOutline}"
                                 Content="{Binding PluginManagerPage}" />
 
-        <pui:NavigationViewItem Title="{loc:Localize Nav.Settings}"
+        <pui:NavigationViewItem Header="{loc:Localize Nav.Settings}"
+                                Title="{loc:Localize Nav.Settings}"
                                 Icon="{x:Static puiicons:MaterialIcons.CogOutline}"
                                 Content="{Binding SettingsPage}" />
     </pui:NavigationView>
