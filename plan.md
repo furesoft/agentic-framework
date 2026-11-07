@@ -82,7 +82,7 @@ AvaloniaAgentWorkspace/
 
 ## ✅ Phase MP: Modell-Provider (LM Studio, OpenRouter, weitere)
 
-> **Ausgangslage:** Provider sind als **Profile** modelliert (`ModelProviderKind`, `ModelProviderProfile`, `IModelProviderCatalog`, siehe MP.1–MP.3 in `implemented.md`); der Kernel wird aus dem aktiven Profil gebaut. Offen sind Modell-Katalog, Settings-UI, Diagnose und die agent-spezifische Auswahl.
+> **Ausgangslage:** Provider sind als **Profile** modelliert (`ModelProviderKind`, `ModelProviderProfile`, `IModelProviderCatalog`, siehe MP.1–MP.3 in `implemented.md`); der Kernel wird aus dem aktiven Profil gebaut. Offen sind Diagnose, agent-spezifische Auswahl und die Kostenanzeige.
 > **Zurückgestellt (bewusst übersprungen):** **MP.4** (API-Keys per DPAPI verschlüsselt ablegen) → Profil hat bereits `ApiKeyProtected`, `ApiKey` ist `[JsonIgnore]`; Keys werden heute **gar nicht persistiert** und müssen nach jedem Start neu eingegeben werden. Siehe `implemented.md`.
 > **Entscheidung:** Da LM Studio, Ollama und OpenRouter OpenAI-kompatibel sind, bleibt **ein** Connector ausreichend – kein zusätzliches Paket. **Azure OpenAI ist bewusst nicht Teil dieser Phase** (eigener Connector + Deployment-/`ApiVersion`-Semantik → separater Task bei Bedarf).
 > **OpenRouter-Besonderheit:** benötigt echten API-Key; `HTTP-Referer`/`X-Title`-Header sind für die Attribution empfohlen (seit MP.3 automatisch gesetzt).
@@ -92,7 +92,6 @@ AvaloniaAgentWorkspace/
 |---|------|--------|----------|--------------|---------------------|
 | MP.7 | Differenzierte Verbindungsdiagnose (`ConnectionTestResult` + lokalisierte Fehlermeldungen) | ☐ | P1 | MP.3, MP.6 | 401/403/404/Timeout/Nicht-erreichbar unterscheidbar · Meldungen lokalisiert · Tests grün |
 | MP.8 | Provider pro Agent (Agent-Config referenziert Profil, optionaler Fallback) | ☐ | P2 | MP.3, 4.2 | Agent nutzt sein Profil statt des globalen · Fallback greift bei Provider-Fehler · Tests grün |
-| MP.9 | Lokale Provider automatisch erkennen (LM Studio `:1234`, Ollama `:11434`) | ☐ | P2 | MP.3 | Erreichbare lokale Endpunkte werden im UI vorgeschlagen · App blockiert nicht, wenn keiner läuft |
 | MP.10 | Token-Kosten anzeigen und pro Antwort mitschreiben | ☐ | P2 | MP.5 | Modellliste zeigt Preis pro 1 Mio. Tokens, wenn der Provider Preise publiziert · lokale Modelle zeigen „lokal (keine Kostenangabe)“ statt eines Preises · Kosten einer Antwort = `ModelPricing.EstimateCost(prompt, completion)` aus den gemeldeten Token-Zahlen · Summe pro Session in der UI sichtbar · Preise/Schätzung als solche gekennzeichnet · Tests grün |
 
 ---

@@ -76,6 +76,41 @@
                     </ComboBox.ItemTemplate>
                 </ComboBox>
 
+                <TextBlock Text="{Binding DiscoveryLabel}"
+                           FontWeight="SemiBold"
+                           Margin="0,8,0,0" />
+                <TextBlock Text="{Binding DiscoveryHint}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button Content="{Binding DiscoverLocalLabel}"
+                            Command="{Binding DiscoverLocalProvidersCommand}"
+                            IsEnabled="{Binding !IsDiscoveringProviders}"
+                            VerticalAlignment="Center" />
+                    <Button Content="{Binding ApplyDiscoveredLabel}"
+                            Command="{Binding ApplyDiscoveredProviderCommand}"
+                            IsEnabled="{Binding HasSelectedDiscoveredProvider}"
+                            VerticalAlignment="Center" />
+                    <ProgressBar IsIndeterminate="True"
+                                 IsVisible="{Binding IsDiscoveringProviders}"
+                                 Width="80"
+                                 VerticalAlignment="Center" />
+                </StackPanel>
+                <ComboBox ItemsSource="{Binding DiscoveredProviders}"
+                          SelectedItem="{Binding SelectedDiscoveredProvider, Mode=TwoWay}"
+                          PlaceholderText="{Binding DiscoveryPlaceholder}"
+                          MinWidth="240">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LocalProviderOption">
+                            <TextBlock Text="{Binding Summary}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Text="{Binding DiscoveryStatus}"
+                           IsVisible="{Binding HasDiscoveryStatus}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+
                 <TextBlock Text="{Binding EndpointLabel}"
                            FontWeight="SemiBold"
                            Margin="0,8,0,0" />

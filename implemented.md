@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | MP.9 | Lokale Provider automatisch erkennen: `ILocalProviderDiscoveryService` prüft LM Studio `:1234` und Ollama `:11434` parallel über den Modell-Katalog, Settings-UI bietet Treffer zum Übernehmen an | ✅ |
 | 2026-11-07 | MP.6 | Settings-UI für Provider: Anbieterauswahl, Endpoint, Modell (mit Dropdown aus `IModelCatalogService`), API-Key (nur zur Laufzeit) und Verbindungstest mit Inline-Ergebnis | ✅ |
 | 2026-11-07 | MP.5 | Modell-Katalog: `IModelCatalogService` liest `GET {endpoint}/models` tolerant für LM Studio, Ollama und OpenRouter, inkl. Token-Preisen (nur OpenRouter publiziert sie) | ✅ |
 | 2026-11-07 | MP.1–MP.3 | Modell-Provider als Profile: `ModelProviderKind`/`ModelProviderProfile`/`ModelProviderDefaults` + `IModelProviderCatalog`, `AppSettings` migriert das flache Tripel verlustfrei, `SemanticKernelService` baut den Kernel aus dem aktiven Profil inkl. Provider-Header | ✅ |
@@ -113,6 +114,41 @@
 - OpenRouter sendet Preise als **String** (`"0.000003"`), deshalb `decimal.TryParse` mit `CultureInfo.InvariantCulture`; einige kompatible Server senden Zahlen – beides wird akzeptiert.
 - Kein `InternalsVisibleTo` in Core: der Parser ist `private` und wird ausschließlich über HTTP-Stubs getestet.
 - Der Katalog nutzt denselben Platzhalter-Key wie die Probe; ein fehlender echter Key äußert sich daher als `Unauthorized` (401) und nicht als Client-Fehler.
+
+### [2026-11-07] MP.9 – Lokale Provider automatisch erkennen
+
+**Status:** ✅
+
+**Dateien:**
+- `src/Core/Models/LocalProviderSuggestion.cs` (neu: `Kind`, `DisplayNameKey`, `Endpoint`, `ModelCount`, `SuggestedModel`)
+- `src/Core/Interfaces/ILocalProviderDiscoveryService.cs` (neu: `Candidates` + `DiscoverAsync`, dokumentiert als „wirft nie“)
+- `src/Core/Services/LocalProviderDiscoveryService.cs` (neu: prüft alle `IsLocal`-Deskriptoren parallel über `IModelCatalogService`, gemeinsame Deadline `DefaultDiscoveryTimeout = 2 s`)
+- `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (Registrierung des Singletons)
+- `src/App/ViewModels/LocalProviderOption.cs` (neu: Listen-Item mit lokalisiertem `Summary`, `Refresh()` für den Sprachwechsel)
+- `src/App/ViewModels/SettingsViewModel.cs` (`DiscoveredProviders`, `DiscoverLocalProvidersCommand`, `ApplyDiscoveredProviderCommand`, Status-Keys, Start-Suche aus dem Konstruktor)
+- `src/App/Views/SettingsView.axaml` (Abschnitt „Lokale Anbieter“: Suchen/Übernehmen, unbestimmter `ProgressBar`, Treffer-ComboBox, Status)
+- `src/Core/Localization/Lang/de.json` / `en.json` (9 neue Keys `Settings.Discovery.*`)
+- `tests/AvaloniaAgentWorkspace.Tests/LocalProviderDiscoveryServiceTests.cs` (neu: 7 Tests)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Fehler, 0 Warnungen
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release` → 475/475 grün (468 + 7 neue)
+- `powershell -File tools/Test-Localization.ps1` → „Localization check passed“ (276 Keys je Katalog)
+
+**Entscheidungen:**
+- **Neuer Core-Dienst statt Erweiterung von `ILlmAvailabilityService`/`ILlmConnectionProbe`:** beide arbeiten ausschließlich am **aktiven** Profil; für „welche lokalen Endpunkte sind überhaupt da?“ braucht es einen eigenen Vertrag.
+- **Der Modell-Katalog ist die Sonde:** `GetModelsAsync(profile, ct)` ist exakt die Anfrage, die die Settings-Seite später selbst stellt – sie antwortet ohne Modell-Ladevorgang, kostet keine Tokens und liefert die Modell-Ids als Nebeneffekt. Deshalb keine zweite HTTP-Logik.
+- **Nur `IsLocal`-Deskriptoren werden geprüft:** die Kandidatenliste kommt aus `ModelProviderDefaults.All.Where(d => d.IsLocal)`, damit ein künftiger lokaler Anbieter ohne Änderung an der Discovery auftaucht – und ein Cloud-Anbieter nie ohne Key kontaktiert wird.
+- **Antwort ohne Modelle ist ein Treffer:** ein laufendes LM Studio ohne heruntergeladenes Modell ist erreichbar und wird angeboten (`ModelCount = 0`, `SuggestedModel = null`).
+- **Gemeinsame Deadline (2 s):** alle Kandidaten laufen in `Task.WhenAll`; ein abgelehnter Port antwortet sofort, nur ein hängender Server wird von der Deadline gekappt. Der Katalog-Timeout (10 s) wäre für die UI zu lang.
+- **Start-Suche im Konstruktor:** `DiscoverLocalProvidersCommand.Execute(null)` am Ende des VM-Konstruktors – die Seite ist sofort bedienbar, die Treffer erscheinen nachträglich. Kein Blockieren des Starts, wenn kein Dienst läuft.
+- **Reihenfolge beim Übernehmen:** erst `SelectedProvider` (sein Handler ruft `SetActive` + `ApplyProfileToFields` + `LoadModelsCommand`), **dann** `LlmEndpoint` und `LlmModel` – umgekehrt würde `ApplyProfileToFields` die eben gesetzten Werte überschreiben.
+
+**Gotchas:**
+- **`DiscoverAsync` darf nie werfen:** jede Ausnahme einer Sonde wird pro Kandidat gefangen und als „nicht erreichbar“ gewertet; nur die Abbruch-Deadline beendet die Anfrage. Ein kaputter lokaler Server kann die Settings-Seite damit nicht lahmlegen.
+- **Discovery startet beim Erzeugen des ViewModels**, also vor dem ersten Rendern: die Collections `DiscoveredProviders`/`SelectedDiscoveredProvider` müssen beim Start leer sein dürfen (`SelectedDiscoveredProvider = null` → `HasSelectedDiscoveredProvider` bleibt `false`, der Übernehmen-Button ist deaktiviert).
+- **`LocalProviderOption` merkt sich die Lokalisierung**, nicht den fertigen Text – `Refresh()` wird in `OnCultureChanged` über alle Treffer aufgerufen, sonst bliebe die Trefferliste nach einem Sprachwechsel in der alten Sprache stehen.
+- **Die Status-Keys `Settings.Discovery.Searching/Found/None` werden nur als Konstanten übergeben**; der Localization-Check meldet sie deshalb als „defined but never referenced“ (INFO, kein Fehler) – genau wie `Settings.Models.*` und `Settings.Connection.*`.
 
 ### [2026-11-07] MP.6 – Settings-UI für Provider
 

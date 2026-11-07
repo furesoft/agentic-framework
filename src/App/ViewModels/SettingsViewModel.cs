@@ -22,6 +22,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IAppSettingsService _settings;
     private readonly IModelProviderCatalog _providers;
     private readonly IModelCatalogService _catalog;
+    private readonly ILocalProviderDiscoveryService _discovery;
     private readonly ILlmConnectionProbe _probe;
     private readonly IFilePickerService _filePicker;
     private readonly IUpdateService _updates;
@@ -35,6 +36,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         IAppSettingsService settings,
         IModelProviderCatalog providers,
         IModelCatalogService catalog,
+        ILocalProviderDiscoveryService discovery,
         ILlmConnectionProbe probe,
         IFilePickerService filePicker,
         IUpdateService updates)
@@ -43,6 +45,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _settings = settings;
         _providers = providers;
         _catalog = catalog;
+        _discovery = discovery;
         _probe = probe;
         _filePicker = filePicker;
         _updates = updates;
@@ -84,6 +87,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
         // delegate needs a strong root here to stay subscribed.
         _cultureHandler = OnCultureChanged;
         _localization.CultureChanged += _cultureHandler;
+
+        // Runs in the background: the page stays usable while the local endpoints are probed and
+        // simply shows no suggestion when none of them is running.
+        DiscoverLocalProvidersCommand.Execute(null);
     }
 
     public ObservableCollection<CultureOption> Cultures { get; }
@@ -98,6 +105,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
     /// dropdown is a convenience, the model can always be typed by hand.
     /// </summary>
     public ObservableCollection<ModelCatalogEntry> Models { get; } = [];
+
+    /// <summary>
+    /// Gets the local providers that answered during the last discovery run. Empty when none of
+    /// them is running, which is a normal state and not an error.
+    /// </summary>
+    public ObservableCollection<LocalProviderOption> DiscoveredProviders { get; } = [];
 
     [ObservableProperty]
     private CultureOption? _selectedCulture;
@@ -159,6 +172,26 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private bool _hasApiKeyStatus;
 
+    /// <summary>Gets or sets the local provider picked from the discovery dropdown.</summary>
+    [ObservableProperty]
+    private LocalProviderOption? _selectedDiscoveredProvider;
+
+    /// <summary>Gets or sets a value indicating whether a suggestion can be applied.</summary>
+    [ObservableProperty]
+    private bool _hasSelectedDiscoveredProvider;
+
+    /// <summary>Gets or sets the outcome of the last discovery run.</summary>
+    [ObservableProperty]
+    private string? _discoveryStatus;
+
+    /// <summary>Gets or sets a value indicating whether a discovery status is shown.</summary>
+    [ObservableProperty]
+    private bool _hasDiscoveryStatus;
+
+    /// <summary>Gets or sets a value indicating whether local endpoints are being probed.</summary>
+    [ObservableProperty]
+    private bool _isDiscoveringProviders;
+
     /// <summary>Gets or sets a value indicating whether a model listing request is running.</summary>
     [ObservableProperty]
     private bool _isLoadingModels;
@@ -194,6 +227,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private string? _modelListStatusKey;
     private object?[] _modelListStatusArguments = [];
     private string? _apiKeyStatusKey;
+    private string? _discoveryStatusKey;
+    private object?[] _discoveryStatusArguments = [];
 
     public string Title => _localization["Settings.Title"];
 
@@ -206,6 +241,16 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public string AccentLabel => _localization["Settings.Accent"];
 
     public string ProviderLabel => _localization["Settings.Provider"];
+
+    public string DiscoveryLabel => _localization["Settings.Discovery.Label"];
+
+    public string DiscoveryHint => _localization["Settings.Discovery.Hint"];
+
+    public string DiscoveryPlaceholder => _localization["Settings.Discovery.Placeholder"];
+
+    public string DiscoverLocalLabel => _localization["Settings.Discovery.Search"];
+
+    public string ApplyDiscoveredLabel => _localization["Settings.Discovery.Apply"];
 
     public string EndpointLabel => _localization["Settings.LlmEndpoint"];
 
@@ -548,6 +593,87 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// Asks the well-known local endpoints whether a provider is running and offers what answered.
+    /// Runs in the background: a machine without LM Studio or Ollama ends with an empty list and a
+    /// short note, never with a blocking page.
+    /// </summary>
+    [RelayCommand]
+    private async Task DiscoverLocalProvidersAsync()
+    {
+        if (IsDiscoveringProviders)
+        {
+            return;
+        }
+
+        IsDiscoveringProviders = true;
+        SetDiscoveryStatus("Settings.Discovery.Searching");
+
+        try
+        {
+            var found = await _discovery.DiscoverAsync().ConfigureAwait(true);
+
+            DiscoveredProviders.Clear();
+
+            foreach (var suggestion in found)
+            {
+                DiscoveredProviders.Add(new LocalProviderOption(suggestion, _localization));
+            }
+
+            SelectedDiscoveredProvider = DiscoveredProviders.FirstOrDefault();
+
+            SetDiscoveryStatus(
+                DiscoveredProviders.Count == 0 ? "Settings.Discovery.None" : "Settings.Discovery.Found",
+                DiscoveredProviders.Count);
+        }
+        finally
+        {
+            IsDiscoveringProviders = false;
+        }
+    }
+
+    /// <summary>
+    /// Applies a discovered provider: its kind selects the profile, its endpoint and model fill the
+    /// fields. The order matters - switching the provider first replaces the fields with that
+    /// profile's own values, so endpoint and model are written afterwards.
+    /// </summary>
+    [RelayCommand]
+    private void ApplyDiscoveredProvider()
+    {
+        var suggestion = SelectedDiscoveredProvider?.Suggestion;
+
+        if (suggestion is null)
+        {
+            return;
+        }
+
+        var option = Providers.FirstOrDefault(candidate => candidate.Profile.Kind == suggestion.Kind);
+
+        if (option is null)
+        {
+            return;
+        }
+
+        SelectedProvider = option;
+        LlmEndpoint = suggestion.Endpoint;
+
+        if (!string.IsNullOrWhiteSpace(suggestion.SuggestedModel))
+        {
+            LlmModel = suggestion.SuggestedModel;
+        }
+    }
+
+    partial void OnSelectedDiscoveredProviderChanged(LocalProviderOption? value)
+        => HasSelectedDiscoveredProvider = value is not null;
+
+    private void SetDiscoveryStatus(string key, params object?[] arguments)
+    {
+        _discoveryStatusKey = key;
+        _discoveryStatusArguments = arguments;
+        DiscoveryStatus = _localization.Get(key, arguments);
+        HasDiscoveryStatus = true;
+    }
+
     private void SetConnectionStatus(string key, params object?[] arguments)
     {
         _connectionStatusKey = key;
@@ -555,7 +681,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ConnectionStatus = _localization.Get(key, arguments);
         HasConnectionStatus = true;
     }
-
     private void ClearConnectionStatus()
     {
         _connectionStatusKey = null;
@@ -618,12 +743,22 @@ public sealed partial class SettingsViewModel : ViewModelBase
         RefreshAccentNames();
         RefreshProviderNames();
 
+        foreach (var option in DiscoveredProviders)
+        {
+            option.Refresh();
+        }
+
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Description));
         OnPropertyChanged(nameof(LanguageLabel));
         OnPropertyChanged(nameof(ThemeLabel));
         OnPropertyChanged(nameof(AccentLabel));
         OnPropertyChanged(nameof(ProviderLabel));
+        OnPropertyChanged(nameof(DiscoveryLabel));
+        OnPropertyChanged(nameof(DiscoveryHint));
+        OnPropertyChanged(nameof(DiscoveryPlaceholder));
+        OnPropertyChanged(nameof(DiscoverLocalLabel));
+        OnPropertyChanged(nameof(ApplyDiscoveredLabel));
         OnPropertyChanged(nameof(EndpointLabel));
         OnPropertyChanged(nameof(ModelLabel));
         OnPropertyChanged(nameof(ModelHint));
@@ -655,6 +790,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
         if (_modelListStatusKey is not null)
         {
             ModelListStatus = _localization.Get(_modelListStatusKey, _modelListStatusArguments);
+        }
+
+        if (_discoveryStatusKey is not null)
+        {
+            DiscoveryStatus = _localization.Get(_discoveryStatusKey, _discoveryStatusArguments);
         }
 
         RefreshApiKeyStatus();

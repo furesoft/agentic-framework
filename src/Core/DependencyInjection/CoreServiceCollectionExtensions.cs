@@ -99,6 +99,13 @@ public static class CoreServiceCollectionExtensions
                 httpClient: null,
                 sp.GetService<ILogger<ModelCatalogService>>()));
 
+        // Finds providers that run on this machine, so the settings page can offer a running
+        // LM Studio or Ollama instead of expecting its address to be typed from memory.
+        services.AddSingleton<ILocalProviderDiscoveryService>(sp =>
+            new LocalProviderDiscoveryService(
+                sp.GetRequiredService<IModelCatalogService>(),
+                sp.GetService<ILogger<LocalProviderDiscoveryService>>()));
+
         services.AddTransient<IMCPServerAdapter>(sp =>
             new LocalMcpAdapter(sp.GetService<ILoggerFactory>()));
 
