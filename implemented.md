@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 1.12 | App-Icon + finale Startgröße | ✅ |
 | 2026-11-07 | 1.9 | `LocalizeExtension` + Live-Sprachwechsel | ✅ |
 | 2026-11-07 | 1.11 | `LocalizationTests` (Vollständigkeit & Fallback) | ✅ |
 | 2026-11-07 | 1.6 | Shell (`MainWindow` mit SplitView) | ✅ |
@@ -27,9 +28,30 @@
 
 ## Details
 
-### [2026-11-07] 1.3/1.6/1.7/1.9/1.10/1.11 – App-Shell, Navigation, i18n im UI
+### [2026-11-07] 1.12 – App-Icon + finale Startgröße
 - **Status:** ✅
 - **Dateien:**
+  - `tools/New-AppIcon.ps1` (neu – reproduzierbarer ICO-Generator, GDI+)
+  - `src/App/Assets/app.ico` (neu – 9 Auflösungen: 16/20/24/32/40/48/64/128/256)
+  - `src/App/Assets/avalonia-logo.ico` (gelöscht – Template-Asset)
+  - `src/App/Views/MainWindow.axaml` (`Icon="/Assets/app.ico"`, Startgröße 1280×800, `MinWidth`/`MinHeight`, `WindowStartupLocation`)
+  - `src/App/AvaloniaAgentWorkspace.App.csproj` (`<ApplicationIcon>Assets\app.ico</ApplicationIcon>`)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen, 0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (11/11 grün) · ICO-Container programmatisch geprüft (9 Einträge, alle `bpp=32`, alle PNG-codiert) · 256-px-Frame visuell geprüft
+- **Entscheidungen:**
+  - **Icon als Skript, nicht als Design-Datei:** `tools/New-AppIcon.ps1` erzeugt das ICO aus Code – dadurch versionskontrollierbar, ohne Farbverlaufs-Editor reproduzierbar und ohne binäre Fremdquelle.
+  - **Design:** abgerundete Platte mit Indigo→Violett-Verlauf (Indigo 600 → Violet 500), darauf ein weißes Hub-and-Spoke-Glyph (Kern + 3 Satelliten) als Symbol für Agent-Verknüpfung.
+  - **Zwei Icon-Ebenen:** `Icon=` am `Window` (Titelleiste/Taskleiste zur Laufzeit) **und** `<ApplicationIcon>` in der `.csproj` (Icon der `.exe` im Explorer) – beides nötig, sie bedingen einander nicht.
+  - **Startgröße 1280×800** (statt 1100×700) bei `MinWidth=960`/`MinHeight=640` und `WindowStartupLocation="CenterScreen"` – passt zum SplitView-Layout (220 px Pane + Inhaltsbereich) und bleibt auf 1366×768-Displays vollständig sichtbar.
+- **Gotchas:**
+  - **PowerShell 5.1:** `$PSScriptRoot` ist **leer**, während Parameter-Defaults ausgewertet werden → Default-Pfade im Skriptrumpf auflösen, nicht im `param()`-Block.
+  - **`System.Drawing.Icon.ToBitmap()` wirft `ArgumentOutOfRangeException`** bei PNG-codierten 256-px-ICO-Einträgen (GDI+-Limitierung). Zum Prüfen/Vorschau den ICO-Container manuell mit `BitConverter` parsen und die PNG-Bytes des Frames in eine temporäre Datei schreiben.
+  - **ICO-Format:** Einträge ≥ 256 px müssen im Dimensions-Byte `0` tragen (nicht `256`); Einträge als PNG zu speichern ist ab Vista erlaubt und spart deutlich Größe (18 KB für 9 Auflösungen).
+  - **Optische Zentrierung:** Ein Glyph mit 1 Knoten oben und 2 unten wirkt nach oben verschoben – der Bounding-Box-Schwerpunkt liegt `0.25 × orbit` über der Plattenmitte, daher `centerY = center + orbit * 0.25`.
+- **Neue Pakete:** keine
+
+### [2026-11-07] 1.3/1.6/1.7/1.9/1.10/1.11 – App-Shell, Navigation, i18n im UI
+- **Status:** ✅
+- **Dateien:** → erledigt am 2026-11-07
   - `src/App/App.axaml.cs` (DI-Container, `LocalizationLocator`-Init, Theme-Anwendung)
   - `src/App/Localization/LocalizeExtension.cs` (`{loc:Localize …}` + `LocalizedText`)
   - `src/App/ViewModels/MainViewModel.cs`, `NavigationItem.cs` (inkl. `PlaceholderViewModel`), `SettingsViewModel.cs`

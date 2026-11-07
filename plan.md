@@ -29,7 +29,7 @@
 | `.github/instructions/csharp-avalonia.instructions.md` | C#/AXAML-Konventionen (`**/*.cs`, `**/*.axaml`) |
 | `.github/instructions/localization.instructions.md` | i18n-Regeln (Keys, neue Sprache hinzufügen) |
 | `.github/skills/plan-tracking/SKILL.md` | Prozedur: Task abschließen → plan.md → implemented.md |
-| `.github/skills/avalonia-agent-workspace/SKILL.md` | Architektur-, Build- & Gotcha-Wissen (wird ab Phase 1 gefüllt) |
+| `.github/skills/avalonia-agent-workspace/SKILL.md` | Architektur-, Build- & Gotcha-Wissen (laufend gefüllt) |
 | `implemented.md` | Historie aller erledigten Tasks |
 
 ---
@@ -67,23 +67,15 @@ AvaloniaAgentWorkspace/
 
 ---
 
-## ✅ Phase 1: Core Setup & Infrastructure
-
-| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
-|---|------|--------|----------|--------------|---------------------|
-| 1.12 | App-Icon/Fenster-Icon + Startgröße final festlegen (Assets) | ☐ | P2 | - | Fenster zeigt finales Icon statt Template-Asset |
-
----
-
 ## ✅ Phase 2: Native Plugins & MCP Adapter
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 2.1 | Integrate SK Core Plugins: FileIO, Time, Http | ☐ | P0 | 1.4 | Functions callable from SK |
-| 2.2 | Implement `SystemInfoPlugin` (RAM, CPU, OS) | ☐ | P0 | 1.5 | Returns system info via `[KernelFunction]` |
-| 2.3 | Implement `UtcpBridgePlugin` (JSON-RPC bridge) | ☐ | P1 | 1.5 | Handles JSON-RPC requests |
-| 2.4 | Implement `WebScraperPlugin` | ☐ | P1 | 1.5 | Extracts web content |
-| 2.5 | Create `IMCPServerAdapter` interface | ☐ | P0 | 1.4 | Defines contract |
+| 2.1 | Integrate SK Core Plugins: FileIO, Time, Http | ☐ | P0 | - | Functions callable from SK |
+| 2.2 | Implement `SystemInfoPlugin` (RAM, CPU, OS) | ☐ | P0 | - | Returns system info via `[KernelFunction]` |
+| 2.3 | Implement `UtcpBridgePlugin` (JSON-RPC bridge) | ☐ | P1 | - | Handles JSON-RPC requests |
+| 2.4 | Implement `WebScraperPlugin` | ☐ | P1 | - | Extracts web content |
+| 2.5 | Create `IMCPServerAdapter` interface | ☐ | P0 | - | Defines contract |
 | 2.6 | Implement `LocalMcpAdapter` (stdio + SSE transport) | ☐ | P0 | 2.5 | Discovers tools, maps to SK functions |
 | 2.7 | MCP Auto-Discovery UI (config path/URL input) | ☐ | P1 | 2.6 | User can add MCP servers, tools auto-discovered |
 
@@ -93,7 +85,7 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 3.1 | Create `INuGetPluginLoader` interface | ☐ | P0 | 1.4 | Defines search/load/unload contract |
+| 3.1 | Create `INuGetPluginLoader` interface | ☐ | P0 | - | Defines search/load/unload contract |
 | 3.2 | Implement `DynamicPluginLoader` with `NuGet.Protocol` | ☐ | P0 | 3.1 | Searches NuGet v3 API |
 | 3.3 | Download & extract packages to `/plugins/{id}/{version}` | ☐ | P0 | 3.2 | Files on disk, versioned |
 | 3.4 | Load DLLs into isolated `AssemblyLoadContext` (collectible) | ☐ | P0 | 3.3 | Plugins load without polluting main context |
@@ -108,9 +100,9 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 4.1 | Create `AgentEditorView` + `AgentEditorViewModel` | ☐ | P0 | 1.6 | CRUD for agent configs |
-| 4.2 | Implement Agent Config JSON serialization (prompt, temp, plugins) | ☐ | P0 | 1.5, 4.1 | Save/load works |
-| 4.3 | Create `PromptBuilderView` + `PromptBuilderViewModel` | ☐ | P0 | 1.6 | CO-STAR framework UI |
+| 4.1 | Create `AgentEditorView` + `AgentEditorViewModel` | ☐ | P0 | - | CRUD for agent configs |
+| 4.2 | Implement Agent Config JSON serialization (prompt, temp, plugins) | ☐ | P0 | 4.1 | Save/load works |
+| 4.3 | Create `PromptBuilderView` + `PromptBuilderViewModel` | ☐ | P0 | - | CO-STAR framework UI |
 | 4.4 | Implement CO-STAR Prompt Generator (Context, Objective, Style, Tone, Audience, Response) | ☐ | P0 | 4.3 | Generates structured prompts |
 | 4.5 | Variable Injection: `{{current_date}}`, `{{user_name}}`, `{{clipboard}}`, `{{installed_plugins}}` | ☐ | P1 | 4.4 | Placeholders resolve at runtime |
 | 4.6 | Prompt Optimizer Agent (meta-agent for best practices) | ☐ | P2 | 4.4 | Improves prompts with guardrails, examples |
@@ -123,10 +115,10 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 5.1 | Create `ChatView` + `ChatViewModel` | ☐ | P0 | 1.6 | Basic chat UI renders |
-| 5.2 | Real-time streaming from LM Studio | ☐ | P0 | 1.4, 5.1 | Tokens appear as generated |
+| 5.1 | Create `ChatView` + `ChatViewModel` | ☐ | P0 | - | Basic chat UI renders |
+| 5.2 | Real-time streaming from LM Studio | ☐ | P0 | 5.1 | Tokens appear as generated |
 | 5.3 | Markdown rendering with syntax highlighting | ☐ | P0 | 5.1 | Code blocks, tables render |
-| 5.4 | Tool Execution Logs (expandable accordions per call) | ☐ | P0 | 1.4, 5.1 | Shows function, params, result |
+| 5.4 | Tool Execution Logs (expandable accordions per call) | ☐ | P0 | 5.1 | Shows function, params, result |
 | 5.5 | Agent Switcher in Chat (dropdown to change active agent) | ☐ | P0 | 4.2, 5.1 | Switches config mid-session |
 | 5.6 | Tool Execution Inspector (DevTools panel) | ☐ | P1 | 5.4 | Shows raw JSON payloads |
 | 5.7 | System Tray + Global Hotkey (Alt+Space overlay) | ☐ | P2 | 5.1 | App hides to tray, opens overlay |
@@ -142,7 +134,7 @@ AvaloniaAgentWorkspace/
 | 6.3 | Create `PluginManagerView` + ViewModel | ☐ | P0 | 3.5 | List loaded plugins |
 | 6.4 | Enable/Disable/Uninstall plugins | ☐ | P0 | 3.6, 6.3 | Runtime toggle |
 | 6.5 | Plugin Settings UI (API keys, permissions) | ☐ | P1 | 3.7, 3.8 | Per-plugin config |
-| 6.6 | `SettingsView` + ViewModel: Sprache, Theme, LM-Studio-Endpoint, Datenverzeichnis | ☐ | P0 | 1.9, 1.10 | Einstellungen werden persistiert & sofort angewendet |
+| 6.6 | `SettingsView` + ViewModel: Sprache, Theme, LM-Studio-Endpoint, Datenverzeichnis | ☐ | P0 | - | Einstellungen werden persistiert & sofort angewendet |
 
 ---
 
@@ -150,7 +142,7 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 7.1 | `GitVersion.yml` + `GitVersion.MsBuild` (ContinuousDeployment, Branch-Config) | ☐ | P0 | 1.1 | SemVer in AssemblyInfo & Build-Artefakten |
+| 7.1 | `GitVersion.yml` + `GitVersion.MsBuild` (ContinuousDeployment, Branch-Config) | ☐ | P0 | - | SemVer in AssemblyInfo & Build-Artefakten |
 | 7.2 | `.github/workflows/ci.yml`: restore → build → test → Localization-Check → Artefakte | ☐ | P0 | 7.1 | Workflow grün auf PR & main |
 | 7.3 | Velopack-Setup: `vpk`-Tool, `vpk pack`, Update-Feed-Konfiguration | ☐ | P0 | 7.2 | Setup-Installer + Update-Pakete erzeugt |
 | 7.4 | `.github/workflows/release.yml`: Tag → Velopack-Paket → GitHub Release + Feed | ☐ | P0 | 7.3 | Neues Release installierbar, Update erkannt |

@@ -21,6 +21,7 @@ description: 'Architektur-, Build- und Gotcha-Wissen für das Avalonia AI-Agent 
 | Versionierung | GitVersion (`GitVersion.yml`), ContinuousDeployment |
 | Packaging | Velopack (`vpk pack`), Update-Feed über GitHub Releases |
 | Tests | `tests/AvaloniaAgentWorkspace.Tests` inkl. `LocalizationCompletenessTests` |
+| App-Icon | `src/App/Assets/app.ico`, **generiert** via `tools/New-AppIcon.ps1` – nicht von Hand editieren |
 
 ## Build & Verifikation
 
@@ -63,6 +64,10 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[C#]** Primary-Constructor-Parameter, die auch als Property initialisiert werden, erzeugen CS9124 → expliziten Konstruktor verwenden.
 - **[PluginLoader]** Collectible `AssemblyLoadContext` entlädt nur, wenn keine Referenzen mehr existieren → `WeakReference`-Test für Unload.
 - **[AXAML]** Views ohne `x:DataType` erzeugen Laufzeit-Bindungsfehler → kompilierte Bindings erzwingen.
+- **[Assets]** App-Icon braucht **zwei** Stellen: `Icon="/Assets/app.ico"` am `Window` (Titelleiste/Taskleiste) **und** `<ApplicationIcon>Assets\app.ico</ApplicationIcon>` in der `.csproj` (Icon der `.exe`) – das eine ersetzt das andere nicht.
+- **[Assets]** ICO generieren statt malen: `powershell -File tools/New-AppIcon.ps1`; Einträge ≥ 256 px brauchen Dimensions-Byte `0`, PNG-Codierung ist ab Vista erlaubt (9 Auflösungen ≈ 18 KB).
+- **[Assets]** `System.Drawing.Icon.ToBitmap()` wirft bei PNG-codierten 256-px-Einträgen `ArgumentOutOfRangeException` → zur Vorschau den ICO-Container manuell parsen und den PNG-Frame extrahieren.
+- **[PowerShell 5.1]** `$PSScriptRoot` ist leer, solange `param()`-Defaults ausgewertet werden → Default-Pfade im Skriptrumpf auflösen.
 
 ## Offene Fragen / zu verifizieren
 
