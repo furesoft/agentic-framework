@@ -69,7 +69,7 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 
 | Control | Wofür | Wichtige Properties |
 |---------|-------|---------------------|
-| `NavigationView` | Hauptnavigation (`: TreeView`) | `TopItems`, `BottomItems`, `SelectedContent`, `ShowBackButton`, `BackButtonCommand`, `IsOpen`, `AlwaysOpen`, `CompactPaneLength`, `OpenPaneLength`, `Position`, `DynamicDisplayMode`, `BindWindowSettings`, `ItemsAsStrings`, `TransitionAnimation` |
+| `NavigationView` | Hauptnavigation (`: TreeView`) | `TopItems`, `BottomItems`, `SelectedContent` (**read-only**), `SelectedContentTemplate` (**immer setzen**), `ShowBackButton`, `BackButtonCommand`, `IsOpen`, `AlwaysOpen`, `CompactPaneLength`, `OpenPaneLength`, `Position`, `DynamicDisplayMode`, `BindWindowSettings`, `ItemsAsStrings`, `TransitionAnimation` |
 | `NavigationViewItem` | Ein Navigationspunkt | `Header` (**Pane-Label** + Tooltip bei geschlossener Pane), `Title` (Überschrift im Inhaltsbereich), `Icon` (Geometry), `Content`, `IsOpen` (**nicht** `IsExpanded`), `IsSubMenuOpen`, `ClickMode`, `SelectOnClose` |
 | `NavigationViewSubMenuControl` | Untermenü-Container | – |
 | `BreadcrumbBar` / `BreadcrumbBarItem` | Pfad-/Hierarchie-Navigation | `IsLastItemClickEnabled`; Item: `BreadcrumbBarItemClickedEventArgs` |
@@ -150,6 +150,10 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[AXAML]** Symbol-Glyphen (Segoe Fluent Icons) brauchen `FontFamily="{StaticResource SymbolThemeFontFamily}"`.
 - **[MVVM]** Seiten-Views werden vom `ViewLocator` per Namenskonvention erzeugt (`XxxViewModel` → `Views.XxxView`) → Views brauchen parameterlose Konstruktoren.
 - **[MVVM]** `ViewLocator.Build` darf **kein** Literal rendern (Regel W6): Fallback über `LocalizationLocator.Current.Get("Errors.ViewNotFound", typeName)`; im Designer (`Current == null`) bleibt der Typname.
+- **[MVVM]** `ViewLocator.Match` prüft `data is ViewModelBase` → **jede** Seite, die der Locator rendern soll, muss von `ViewModelBase` erben (nicht direkt `ObservableObject`), sonst bleibt der Inhaltsbereich leer.
+- **[Navigation]** `NavigationView` ist ein `TreeView`: `SelectedContent` wird **nur** beim Wechsel von `SelectedItem` aus `NavigationViewItem.Content` neu aufgelöst. Beim Attach ans Logical Tree wird `Items[0]` automatisch selektiert – ist `Content` da noch `null` (DataContext fehlt), bricht `ChangeNavigationContent` ab und der Inhalt bleibt dauerhaft leer. Lösung: `DataContext` **vor** `InitializeComponent()` setzen **und** in `OnLoaded` die Auswahl einmal neu setzen (`SelectedItem = null` → zurück), wenn `SelectedContent` noch `null` ist.
+- **[Navigation]** `SelectedContent` ist eine **read-only** `DirectProperty` (kein Setter, kein `SetValue`), `SelectedContentTemplate` hat keinen Default → explizit auf einen `IDataTemplate` zeigen (`{StaticResource PageViewLocator}`, als Ressource registriert), sonst hängt das Rendering allein an der impliziten `Application.DataTemplates`-Suche.
+- **[Navigation]** `NavigationViewItem.Content` erwartet ein **VM-Objekt**, kein `Control`; das in der PleasantUI-Doku gezeigte `Content="{x:Type views:HomeView}"` funktioniert nicht (im Control gibt es kein `Activator`/`is Type`).
 - **[DI]** `ServiceProvider` beim Beenden disposen: `desktop.ShutdownRequested += (_, _) => _services?.Dispose();`
 - **[SemanticKernel]** `Kernel` ist teuer → lazy bauen und bei Settings-Änderung `ResetKernel()`.
 - **[Plugins]** Kein `Microsoft.SemanticKernel.Plugins.Core`-Paket verwenden (experimentell/archiviert; `FileIOPlugin` dort hat **keine** Sandbox) → eigene Plugins unter `src/Core/Plugins/BuiltIn/` mit `[KernelFunction]`.

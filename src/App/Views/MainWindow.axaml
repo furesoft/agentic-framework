@@ -17,11 +17,13 @@
 
     <!-- PleasantUI handles selection, pane behavior and docking to the title bar.
          Header feeds the label inside the pane (and the tooltip when collapsed),
-         Title is the heading of the selected content area. -->
+         Title is the heading of the selected content area, Content the page view model
+         that the ViewLocator turns into the matching view. -->
     <pui:NavigationView x:Name="MainNavigationView"
                         AlwaysOpen="True"
                         IsOpen="True"
-                        BindWindowSettings="True">
+                        BindWindowSettings="True"
+                        SelectedContentTemplate="{StaticResource PageViewLocator}">
 
         <pui:NavigationViewItem Header="{loc:Localize Nav.Chat}"
                                 Title="{loc:Localize Nav.Chat}"

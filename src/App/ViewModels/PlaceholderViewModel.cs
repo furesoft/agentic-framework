@@ -1,13 +1,13 @@
 using System;
 using AvaloniaAgentWorkspace.Core.Interfaces;
-using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AvaloniaAgentWorkspace.App.ViewModels;
 
 /// <summary>
-/// Placeholder for areas implemented in later phases.
+/// Placeholder for areas implemented in later phases. Derives from <see cref="ViewModelBase"/>
+/// so the view locator resolves it like any other page view model.
 /// </summary>
-public sealed class PlaceholderViewModel : ObservableObject
+public sealed class PlaceholderViewModel : ViewModelBase
 {
     private readonly ILocalizationService _localization;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;

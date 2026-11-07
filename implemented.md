@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | UI.2.2 | Navigationsinhalt wird angezeigt (`SelectedContentTemplate` + Auswahl-Nachziehen) | ✅ |
 | 2026-11-07 | 6.3 | `PluginManagerView` + `PluginManagerViewModel` (registrierte Plugins mit lokalisierten Beschreibungen) | ✅ |
 | 2026-11-07 | 4.3 | `PromptBuilderView` + `PromptBuilderViewModel` (CO-STAR-Formular mit Live-Vorschau) | ✅ |
 | 2026-11-07 | 4.4 | CO-STAR Prompt-Generator (Context, Objective, Style, Tone, Audience, Response) | ✅ |
@@ -46,6 +47,13 @@
 ---
 
 ## Details
+
+### [2026-11-07] UI.2.2 – Navigationsinhalt wird angezeigt
+- **Status:** ✅
+- **Dateien:** `src/App/App.axaml`, `src/App/Views/MainWindow.axaml`, `src/App/Views/MainWindow.axaml.cs`, `src/App/ViewModels/PlaceholderViewModel.cs`, `.github/skills/avalonia-agent-workspace/SKILL.md`
+- **Verifikation:** `dotnet build` ✅ (0 Warnungen) · `dotnet test` ✅ (95 Tests) · manuell: offen (Sichtprüfung durch Nutzer)
+- **Entscheidungen:** `ViewLocator` zusätzlich als benannte Ressource `PageViewLocator` registriert und in `SelectedContentTemplate` gesetzt, statt sich auf die implizite `Application.DataTemplates`-Suche zu verlassen · `DataContext` wird **vor** `InitializeComponent()` zugewiesen, damit die `Content`-Bindings der Navigationspunkte beim ersten Selektieren bereits einen Wert haben · `PlaceholderViewModel` erbt jetzt von `ViewModelBase`, sonst greift `ViewLocator.Match` nicht
+- **Gotchas:** `NavigationView` (ein `TreeView`) selektiert beim Anhängen ans Logical Tree automatisch `Items[0]`; ist `NavigationViewItem.Content` zu dem Zeitpunkt `null`, bricht `ChangeNavigationContent(null)` ab und `SelectedContent` bleibt dauerhaft leer, weil sich die Auswahl danach nie mehr ändert. Sicherheitsnetz: in `OnLoaded` die Auswahl einmal neu setzen (`SelectedItem = null` → zurück), wenn `SelectedContent` noch `null` ist · `SelectedContent` ist eine **read-only** `DirectProperty`, `SelectedContentTemplate` hat keinen Default
 
 ### [2026-11-07] 6.3 – `PluginManagerView` + `PluginManagerViewModel`
 - **Status:** ✅

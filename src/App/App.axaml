@@ -10,6 +10,12 @@
         <local:ViewLocator />
     </Application.DataTemplates>
 
+    <Application.Resources>
+        <!-- Kept as a keyed resource so controls that host their content through an explicit
+             data template (for example the PleasantUI NavigationView) can reference it. -->
+        <local:ViewLocator x:Key="PageViewLocator" />
+    </Application.Resources>
+
 
     <Application.Styles>
         <!-- PleasantUI fully replaces the Fluent theme (including control templates). -->
