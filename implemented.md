@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | UI.2.3 | Navigationsseiten rendern als View-Instanzen (kein roher Typname mehr) | ✅ |
 | 2026-11-07 | UI.2.2 | Navigationsinhalt wird angezeigt (`SelectedContentTemplate` + Auswahl-Nachziehen) | ✅ |
 | 2026-11-07 | 6.3 | `PluginManagerView` + `PluginManagerViewModel` (registrierte Plugins mit lokalisierten Beschreibungen) | ✅ |
 | 2026-11-07 | 4.3 | `PromptBuilderView` + `PromptBuilderViewModel` (CO-STAR-Formular mit Live-Vorschau) | ✅ |
@@ -47,6 +48,14 @@
 ---
 
 ## Details
+
+### [2026-11-07] UI.2.3 – Navigationsseiten rendern als View-Instanzen
+- **Status:** ✅
+- **Problem:** Nach UI.2.2 wurde im Inhaltsbereich statt der Seite der rohe Typname `Avalonia.Controls.Border` angezeigt.
+- **Dateien:** `src/App/App.axaml`, `src/App/Views/MainWindow.axaml`, `.github/skills/avalonia-agent-workspace/SKILL.md`
+- **Verifikation:** `dotnet build` ✅ (0 Warnungen) · `dotnet test` ✅ (95 Tests)
+- **Entscheidungen:** `NavigationViewItem.Content` enthält jetzt direkt die **View-Instanz** (`<views:ChatView DataContext="{Binding ChatPage}" />`) statt des ViewModels; `SelectedContentTemplate` wird nicht mehr gesetzt · die benannte Ressource `PageViewLocator` in `App.axaml` ist entfallen, der implizite `Application.DataTemplates`-Eintrag bleibt
+- **Gotchas:** `NavigationView.OnSelectedItemChanged` → `FindContentInHierarchy` reicht `item.Content` **unverändert** an den `PART_SelectedContentPresenter` weiter. Ist dieser Inhalt bereits ein `Control`, baut ein gesetztes `SelectedContentTemplate` (z. B. der `ViewLocator`) daraus per Namenskonvention ein **neues** View ohne `DataContext`; für Framework-Typen wie `Border` greift der `Errors.ViewNotFound`-Fallback – genau dieser Fallback-Text war sichtbar. View-Instanz + `DataContext`-Binding ist der stabile Weg; `SelectedContentTemplate` nur für VM-Inhalte
 
 ### [2026-11-07] UI.2.2 – Navigationsinhalt wird angezeigt
 - **Status:** ✅

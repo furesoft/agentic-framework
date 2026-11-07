@@ -6,16 +6,10 @@
              RequestedThemeVariant="Default">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
 
+    <!-- Implicit template: any view model placed in a content control is mapped to its view. -->
     <Application.DataTemplates>
         <local:ViewLocator />
     </Application.DataTemplates>
-
-    <Application.Resources>
-        <!-- Kept as a keyed resource so controls that host their content through an explicit
-             data template (for example the PleasantUI NavigationView) can reference it. -->
-        <local:ViewLocator x:Key="PageViewLocator" />
-    </Application.Resources>
-
 
     <Application.Styles>
         <!-- PleasantUI fully replaces the Fluent theme (including control templates). -->
