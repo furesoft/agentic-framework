@@ -47,11 +47,20 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 
 <!-- Format: - **[Bereich]** Problem -> Lösung -->
 
-- **[Localization]** Beim Sprachwechsel muss das UI neu binden; `LocalizeExtension` allein aktualisiert statische Texte nicht → Bindung an Culture-Property nötig.
-- **[Localization]** `SetCulture` feuert `PropertyChanged("Item[]")` – nur dann werten Avalonia-Indexer-Bindings (`{loc:Localize …}`) neu aus.
+- **[Localization]** Beim Sprachwechsel muss das UI neu binden; `LocalizeExtension` liefert eine `Binding` auf ein `LocalizedText`-Objekt (INPC), das auf `CultureChanged` hört.
+- **[Localization]** `SetCulture` feuert zusätzlich `PropertyChanged("Item[]")` + `PropertyChanged(nameof(CurrentCulture))` – nötig für Indexer-/`CurrentCulture`-Bindings.
 - **[Localization]** Sprachdateien sind `EmbeddedResource`; Prefix `AvaloniaAgentWorkspace.Core.Localization.Lang.` – neue Sprache = neue JSON-Datei, kein Code-Change.
+- **[Localization]** `CultureChanged` ist ein **schwaches Event** (`WeakReference`-Liste) – sonst halten View-Instanzen am Singleton-Dienst fest (Leak). Beim Testen beachten: Handler ohne starke Referenz können wegfallen.
+- **[Localization]** `LocalizationService.GetCatalog(culture)` liefert die Rohdaten einer Sprache (Tests, CSV-Export) – im Interface absichtlich nicht enthalten.
+- **[Avalonia 12]** `IBinding`, `InstancedBinding`, `IAvaloniaObject` und `[MarkupExtensionReturnType]` existieren **nicht mehr** → MarkupExtension gibt `Avalonia.Data.Binding` (mit `Source`/`Mode`) zurück, kein eigenes `IBinding`.
+- **[AXAML]** MarkupExtensions können keinen DI-Container auflösen → `LocalizationLocator.Current` (static, beim App-Start gesetzt, `null` im Designer ⇒ Key wird als Text angezeigt).
+- **[AXAML]** `Design.DataContext` nur bei parameterlosen VM-Konstruktoren; DI-VMs (z. B. `MainViewModel`) dürfen dort nicht stehen.
+- **[AXAML]** Symbol-Glyphen (Segoe Fluent Icons) brauchen `FontFamily="{StaticResource SymbolThemeFontFamily}"`.
+- **[MVVM]** Seiten-Views werden vom `ViewLocator` per Namenskonvention erzeugt (`XxxViewModel` → `Views.XxxView`) → Views brauchen parameterlose Konstruktoren.
+- **[DI]** `ServiceProvider` beim Beenden disposen: `desktop.ShutdownRequested += (_, _) => _services?.Dispose();`
 - **[SemanticKernel]** `Kernel` ist teuer → lazy bauen und bei Settings-Änderung `ResetKernel()`.
 - **[C#]** `static`-Lambda darf keine lokalen Variablen capturen (CS8820) – bei `FirstOrDefault(static …)` aufpassen.
+- **[C#]** Primary-Constructor-Parameter, die auch als Property initialisiert werden, erzeugen CS9124 → expliziten Konstruktor verwenden.
 - **[PluginLoader]** Collectible `AssemblyLoadContext` entlädt nur, wenn keine Referenzen mehr existieren → `WeakReference`-Test für Unload.
 - **[AXAML]** Views ohne `x:DataType` erzeugen Laufzeit-Bindungsfehler → kompilierte Bindings erzwingen.
 

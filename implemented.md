@@ -11,6 +11,12 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 1.9 | `LocalizeExtension` + Live-Sprachwechsel | ✅ |
+| 2026-11-07 | 1.11 | `LocalizationTests` (Vollständigkeit & Fallback) | ✅ |
+| 2026-11-07 | 1.6 | Shell (`MainWindow` mit SplitView) | ✅ |
+| 2026-11-07 | 1.7 | `MainViewModel` + Navigation | ✅ |
+| 2026-11-07 | 1.10 | Settings-UI (Sprache, Theme, Endpunkt) an Persistenz gebunden | ✅ |
+| 2026-11-07 | 1.3 | DI-Container in `App.axaml.cs` | ✅ |
 | 2026-11-07 | 1.8 | Lokalisierungs-Grundgerüst (JSON-Resources, Culture-Erkennung) | ✅ |
 | 2026-11-07 | 1.5 | Core-Modelle | ✅ |
 | 2026-11-07 | 1.4 | `ISemanticKernelService` + LM-Studio-Anbindung | 🧪 |
@@ -20,6 +26,31 @@
 ---
 
 ## Details
+
+### [2026-11-07] 1.3/1.6/1.7/1.9/1.10/1.11 – App-Shell, Navigation, i18n im UI
+- **Status:** ✅
+- **Dateien:**
+  - `src/App/App.axaml.cs` (DI-Container, `LocalizationLocator`-Init, Theme-Anwendung)
+  - `src/App/Localization/LocalizeExtension.cs` (`{loc:Localize …}` + `LocalizedText`)
+  - `src/App/ViewModels/MainViewModel.cs`, `NavigationItem.cs` (inkl. `PlaceholderViewModel`), `SettingsViewModel.cs`
+  - `src/App/Views/MainWindow.axaml(.cs)`, `PlaceholderView.axaml(.cs)`, `SettingsView.axaml(.cs)`
+  - `src/Core/Localization/LocalizationService.cs` (weak `CultureChanged`, `GetCatalog`)
+  - `src/Core/Localization/Lang/{en,de}.json` (Theme-Keys)
+  - `tests/AvaloniaAgentWorkspace.Tests/LocalizationTests.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen, 0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (11/11 grün)
+- **Entscheidungen:**
+  - **Kein Service-Locator im UI:** `MainWindow` hat einen DI-Konstruktor; `MainViewModel`/`SettingsViewModel` sind Singletons im Container.
+  - **MarkupExtension + DI:** MarkupExtensions können keinen Container auflösen → statischer `LocalizationLocator.Current`, gesetzt beim App-Start, `null` im Designer (dann Fallback: Key als Text).
+  - **Live-Sprachwechsel:** `LocalizeExtension.ProvideValue` liefert eine `Binding` auf ein `LocalizedText`-Objekt (INPC). Ein `IObservable`/`IBinding`-Ansatz ist in **Avalonia 12 nicht mehr möglich** (siehe Gotchas).
+  - **`CultureChanged` als schwaches Event** (Liste von `WeakReference`): verhindert, dass pro View-Instanz Handler im Singleton-Dienst hängen bleiben.
+  - **Settings-UI** schaltet Sprache (ComboBox) und Theme (RadioButtons) sofort um und persistiert in `appsettings.user.json`.
+  - Platzhalter-Bereiche teilen sich `PlaceholderViewModel` + `PlaceholderView`; `ViewLocator` löst per Namenskonvention auf.
+- **Gotchas:**
+  - `IBinding`, `InstancedBinding`, `IAvaloniaObject` und `MarkupExtensionReturnTypeAttribute` existieren in Avalonia 12 **nicht** mehr → MarkupExtension muss ein `Binding` (Namespace `Avalonia.Data`) zurückgeben.
+  - `Design.DataContext` nur nutzen, wenn das VM einen parameterlosen Konstruktor hat – bei DI-VMs entfällt es (sonst Compilerfehler im XAML-Compiler).
+  - `IClassicDesktopStyleApplicationLifetime.ShutdownRequested` zum `Dispose()` des `ServiceProvider`.
+  - Symbol-Glyphen brauchen `FontFamily="{StaticResource SymbolThemeFontFamily}"`, sonst rendert nichts.
+- **Folgetasks:** 1.12 (finales App-Icon) neu in `plan.md` aufgenommen.
 
 ### [2026-11-07] 1.1 – Solution + Projekte
 - **Status:** ✅

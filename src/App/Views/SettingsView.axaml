@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+             x:Class="AvaloniaAgentWorkspace.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+
+    <ScrollViewer>
+        <StackPanel Spacing="24" MaxWidth="640" HorizontalAlignment="Left">
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="{Binding LanguageLabel}" FontWeight="SemiBold" />
+                <ComboBox ItemsSource="{Binding Cultures}"
+                          SelectedItem="{Binding SelectedCulture, Mode=TwoWay}"
+                          MinWidth="240">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding DisplayName}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="{Binding ThemeLabel}" FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <RadioButton GroupName="Theme"
+                                 Content="{loc:Localize Settings.ThemeSystem}"
+                                 IsChecked="{Binding IsSystemTheme, Mode=TwoWay}" />
+                    <RadioButton GroupName="Theme"
+                                 Content="{loc:Localize Settings.ThemeLight}"
+                                 IsChecked="{Binding IsLightTheme, Mode=TwoWay}" />
+                    <RadioButton GroupName="Theme"
+                                 Content="{loc:Localize Settings.ThemeDark}"
+                                 IsChecked="{Binding IsDarkTheme, Mode=TwoWay}" />
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="{Binding EndpointLabel}" FontWeight="SemiBold" />
+                <TextBox Text="{Binding LlmEndpoint, Mode=TwoWay}" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button Content="{Binding TestConnectionLabel}"
+                            Command="{Binding TestConnectionCommand}" />
+                    <TextBlock Text="{Binding ConnectionStatus}"
+                               VerticalAlignment="Center"
+                               Opacity="0.8" />
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

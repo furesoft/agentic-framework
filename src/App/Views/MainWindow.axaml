@@ -1,22 +1,50 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+        xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="700"
         x:Class="AvaloniaAgentWorkspace.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/avalonia-logo.ico"
-        Title="AvaloniaAgentWorkspace.App">
+        Title="{loc:Localize App.Title}"
+        Width="1100" Height="700"
+        MinWidth="800" MinHeight="500">
 
-    <Design.DataContext>
-        <!-- This only sets the DataContext for the previewer in an IDE,
-             to set the actual DataContext for runtime, set the DataContext property in code (look at App.axaml.cs) -->
-        <vm:MainViewModel />
-    </Design.DataContext>
+    <SplitView IsPaneOpen="True"
+               DisplayMode="Inline"
+               OpenPaneLength="220"
+               PanePlacement="Left">
+        <SplitView.Pane>
+            <DockPanel Margin="0,16,0,16" LastChildFill="True">
+                <TextBlock DockPanel.Dock="Top"
+                           Margin="16,0,16,16"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Opacity="0.6"
+                           Text="{Binding Header}" />
 
-    <TextBox Text="{Binding Greeting}"
-             HorizontalAlignment="Center"
-             VerticalAlignment="Center" />
+                <ListBox ItemsSource="{Binding Items}"
+                         SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                         Background="Transparent"
+                         BorderThickness="0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:NavigationItem">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock Text="{Binding Glyph}"
+                                           FontFamily="{StaticResource SymbolThemeFontFamily}"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </SplitView.Pane>
 
+        <Border Padding="24">
+            <ContentControl Content="{Binding SelectedItem.Content}" />
+        </Border>
+    </SplitView>
 </Window>

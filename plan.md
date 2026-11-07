@@ -41,7 +41,8 @@ AvaloniaAgentWorkspace/
 │   ├── Core/                     # Bibliothek (UI-frei)
 │   │   ├── Models/               # AgentConfig, PluginMetadata, ChatMessageModel, PromptTemplate
 │   │   ├── Interfaces/           # ISemanticKernelService, INuGetPluginLoader, IMCPServerAdapter, ILocalizationService
-│   │   ├── Localization/         # LocalizationService, LocalizeExtension, Lang/{de,en}.json
+│   │   ├── Localization/         # LocalizationService, LocalizationLocator, Lang/{de,en}.json
+│   │   ├── Settings/             # AppSettings + AppSettingsService
 │   │   ├── Services/
 │   │   └── Plugins/
 │   │       ├── BuiltIn/          # SystemInfo, UtcpBridge, WebScraper
@@ -49,6 +50,7 @@ AvaloniaAgentWorkspace/
 │   └── App/                      # Avalonia UI-Host
 │       ├── App.axaml(.cs)
 │       ├── Program.cs
+│       ├── Localization/         # LocalizeExtension ({loc:Localize …})
 │       ├── ViewModels/
 │       └── Views/
 ├── tests/
@@ -59,7 +61,7 @@ AvaloniaAgentWorkspace/
 │   ├── instructions/
 │   └── skills/
 ├── GitVersion.yml
-└── AvaloniaAgentWorkspace.sln
+└── AvaloniaAgentWorkspace.slnx
 ```
 
 ---
@@ -68,12 +70,7 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 1.3 | Configure DI Container in `App.axaml.cs` | ☐ | P0 | - | Services resolvable |
-| 1.6 | Create `MainWindow.axaml` with SplitView navigation shell | ☐ | P0 | - | Shell renders, navigation placeholders exist |
-| 1.7 | Implement base ViewModels: `MainViewModel`, `ViewModelBase` | ☐ | P0 | 1.3 | Navigation works between placeholder views |
-| 1.9 | `LocalizeExtension` (MarkupExtension) für AXAML + Sprachwechsel zur Laufzeit ohne Neustart | ☐ | P0 | - | `{loc:Localize Nav.Chat}` rendert; Culture-Switch aktualisiert UI live |
-| 1.10 | Shell/Navigation an Resource-Keys binden + Settings-Persistenz (`appsettings.user.json`) im UI verankern | ☐ | P0 | 1.9 | Keine hardcodierten Strings in der Shell |
-| 1.11 | `LocalizationCompletenessTests`: alle Keys existieren in allen Sprachen, keine Waisen | ☐ | P1 | - | Test schlägt bei fehlendem/überzähligem Key fehl |
+| 1.12 | App-Icon/Fenster-Icon + Startgröße final festlegen (Assets) | ☐ | P2 | - | Fenster zeigt finales Icon statt Template-Asset |
 
 ---
 

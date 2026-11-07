@@ -41,7 +41,61 @@ public sealed class LocalizationService : ILocalizationService
 
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
 
-    public event EventHandler<CultureChangedEventArgs>? CultureChanged;
+    private readonly List<WeakReference<EventHandler<CultureChangedEventArgs>>> _cultureHandlers = [];
+
+    /// <summary>
+    /// Schwaches Event: verhindert, dass Views/Controls nach dem Entladen im Speicher bleiben,
+    /// nur weil sie sich für Sprachwechsel registriert haben.
+    /// </summary>
+    public event EventHandler<CultureChangedEventArgs>? CultureChanged
+    {
+        add
+        {
+            if (value is null)
+            {
+                return;
+            }
+
+            lock (_cultureHandlers)
+            {
+                _cultureHandlers.RemoveAll(static reference => !reference.TryGetTarget(out _));
+                _cultureHandlers.Add(new WeakReference<EventHandler<CultureChangedEventArgs>>(value));
+            }
+        }
+
+        remove
+        {
+            if (value is null)
+            {
+                return;
+            }
+
+            lock (_cultureHandlers)
+            {
+                _cultureHandlers.RemoveAll(reference =>
+                    !reference.TryGetTarget(out var target) || target == value);
+            }
+        }
+    }
+
+    private void RaiseCultureChanged()
+    {
+        EventHandler<CultureChangedEventArgs>[] handlers;
+        lock (_cultureHandlers)
+        {
+            _cultureHandlers.RemoveAll(static reference => !reference.TryGetTarget(out _));
+            handlers = _cultureHandlers
+                .Select(static reference => reference.TryGetTarget(out var target) ? target : null)
+                .Where(static target => target is not null)
+                .ToArray()!;
+        }
+
+        var args = new CultureChangedEventArgs(_currentCulture);
+        foreach (var handler in handlers)
+        {
+            handler?.Invoke(this, args);
+        }
+    }
 
     public string this[string key] => Get(key);
 
@@ -81,7 +135,7 @@ public sealed class LocalizationService : ILocalizationService
         // "Item[]" ist der Indexer-Name, auf den Avalonia-Bindings hören.
         PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs("Item[]"));
         PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(CurrentCulture)));
-        CultureChanged?.Invoke(this, new CultureChangedEventArgs(_currentCulture));
+        RaiseCultureChanged();
     }
 
     public string Get(string key)
@@ -103,6 +157,17 @@ public sealed class LocalizationService : ILocalizationService
     {
         var template = Get(key);
         return arguments.Length == 0 ? template : string.Format(_currentCulture, template, arguments);
+    }
+
+    /// <summary>
+    /// Liefert alle Key-Value-Paare einer Sprache (für Tests, CSV-Export und Tools).
+    /// </summary>
+    public IReadOnlyDictionary<string, string> GetCatalog(string cultureName)
+    {
+        var match = FindCatalogName(cultureName);
+        return match is null
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : new Dictionary<string, string>(_catalogs[match], StringComparer.Ordinal);
     }
 
     /// <summary>
