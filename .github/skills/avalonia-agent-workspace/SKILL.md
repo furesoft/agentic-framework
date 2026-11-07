@@ -288,6 +288,10 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[LLM-Check]** `IsAvailable` ist `true`, solange **kein** Ergebnis vorliegt – ein unbekannter Zustand darf das Chat-Fenster nicht sperren. Gesperrt wird nur bei einem fehlgeschlagenen Ergebnis.
 - **[LLM-Check]** `IsChecking` **vor** dem Auslösen von `AvailabilityChanged` zurücksetzen: Subscriber rufen dort `NotifyCanExecuteChanged()` auf, und ein noch gesetztes Flag würde den Wiederholen-Button dauerhaft deaktivieren. Parallele Prüfungen (Start + Wiederholen) per `SemaphoreSlim` serialisieren.
 - **[LLM-Check]** `LlmConnectionResult` trägt den geprüften `Endpoint` selbst – so kann die Fehlermeldung die Adresse nennen, ohne dass das ViewModel zusätzlich `IAppSettingsService` bekommt. `src/App` hat explizite Usings: `LlmConnectionFailureKind` kommt aus `AvaloniaAgentWorkspace.Core.Models`.
+- **[Markdown]** Markdig statt Handparser: Im Namespace `AvaloniaAgentWorkspace.Core.Markdown` löst `Markdown.Parse` auf den **Namespace** auf → immer `Markdig.Markdown.Parse(...)` schreiben. Der Autolink-Typ heißt `AutolinkInline` (kleines `l`).
+- **[Markdown]** ColorCodes `ScopeName`-Member sind `static readonly`-Felder, keine `const` → taugen nicht als `case`-Muster; Mapping über ein `Dictionary<string, SyntaxTokenKind>` mit Indexer-Initialisierung.
+- **[Markdown]** `TextBlock.Inlines`/`Span.Inlines` sind nullable (`InlineCollection?`) → Helfer mit nullable Parameter + Null-Guard, sonst CS8604/CS8602. Und: ein `Control`-Rückgabetyp verhindert `TextAlignment`/`FontWeight` am Ergebnis, deshalb liefert der Textblock-Builder `SelectableTextBlock`.
+- **[Markdown]** Rendering liegt in `src/App/Controls/MarkdownView.cs` (Code-only `ContentControl`, kein XAML): Token-Farben sind Mid-Tone-Hex-Literale, weil im Projekt **keine** Theme-Brush-Keys verifiziert sind; Codeblöcke bleiben ohne Hintergrund (nur 1px-Rahmen), damit sie in Hell und Dunkel lesbar sind.
 
 ## Offene Fragen / zu verifizieren
 

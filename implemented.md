@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 5.3 | Markdown-Darstellung der Assistenten-Antworten: `MarkdownParser` (Markdig), `SyntaxHighlighter` (ColorCode), `MarkdownView`-Control (Überschriften, Listen, Tabellen, Zitate, Codeblöcke mit Sprachlabel) | ✅ |
 | 2026-11-07 | 6.8 | Startprüfung des LLM-Dienstes: `GET /models` beim App-Start, Chat bei nicht erreichbarem Dienst gesperrt, differenzierte/lokalisierte Diagnose mit „Erneut prüfen“ | ✅ |
 | 2026-11-07 | 6.7 | Marketplace-Suche: Enter startet die Suche, Treffer auf Semantic-Kernel-Pakete und Pakete mit Tag `agentic-framework` begrenzt (`PluginPackageRelevance`) | ✅ |
 | 2026-11-07 | 6.4 | Plugins zur Laufzeit umschalten und deinstallieren: Aktivieren/Deaktivieren im `PluginManagerView`, Deinstallation mit Inline-Bestätigung | ✅ |
@@ -69,6 +70,40 @@
 ---
 
 ## Details
+
+### [2026-11-07] 5.3 – Markdown-Darstellung mit Syntax-Highlighting
+
+**Status:** ✅
+
+**Dateien:**
+- `src/Core/Markdown/{MarkdownBlock,MarkdownInline,MarkdownParser}.cs` (neu: UI-freies Block-/Inline-Modell + Markdig-Mapping)
+- `src/Core/Markdown/{SyntaxTokenKind,SyntaxHighlightSpan,SyntaxHighlighter}.cs` (neu: ColorCode-basiertes Highlighting)
+- `src/App/Controls/MarkdownView.cs` (neu: Code-only-Control, baut den visuellen Baum aus dem Modell)
+- `src/App/Views/ChatView.axaml` (`controls:MarkdownView` für Assistenten-Antworten, `SelectableTextBlock` nur noch für Nutzer-Nachrichten)
+- `src/App/ViewModels/ChatMessageItemViewModel.cs` (`IsAssistant`)
+- `src/Core/AvaloniaAgentWorkspace.Core.csproj` (`Markdig` 1.6.0, `ColorCode.Core` 2.0.15)
+- `tests/AvaloniaAgentWorkspace.Tests/{MarkdownParserTests,SyntaxHighlighterTests}.cs` (neu, 26 Tests)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` ✅ (0 Warnungen)
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release --no-build` ✅ 388/388
+- Neue Tests decken Überschriften, Absätze mit Inline-Formatierung (strong/emphasis/strikethrough/code/link), harten Zeilenumbruch, Fenced- und eingerückte Codeblöcke, Listen (verschachtelt und nummeriert), Zitate, Trennlinien, Tabellen (Ausrichtungen, Zeilen-Auffüllung) sowie die Highlighting-Garantie (Span-Texte ergeben exakt das Original) ab.
+
+**Entscheidungen:**
+- **Markdig 1.6.0 statt eigenem Parser** (Vorgabe des Nutzers): Der handgeschriebene Parser (~700 Zeilen) wurde gelöscht; `MarkdownParser` ist jetzt eine dünne Mapping-Schicht von Markdig-AST auf `MarkdownBlock`/`MarkdownInline`. Die öffentliche API blieb gleich, dadurch blieb der Renderer frei von Markdig-Typen.
+- **ColorCode.Core 2.0.15** für Syntax-Highlighting statt eigener Tokenizer – liefert Scope-basierte Spans für ~20 Sprachen; Alias-Tabelle (`cs`, `js`, `ts`, `xaml`, …) mappt Markdown-Sprachlabels auf ColorCode-IDs.
+- UI-freies Modell in Core, Rendering ausschließlich in `MarkdownView` (kein Logic im Code-Behind, keine XAML-Datei nötig, da der Baum im Code entsteht).
+- Codeblöcke bleiben theme-neutral: nur 1px-Rahmen, kein Hintergrund – es gibt keine verifizierten Theme-Brush-Keys im Projekt.
+
+**Gotchas:**
+- Im Namespace `AvaloniaAgentWorkspace.Core.Markdown` löst `Markdown.Parse` auf den **Namespace** auf → immer `Markdig.Markdown.Parse(...)` schreiben.
+- Der Typ heißt `AutolinkInline` (kleines `l`), nicht `AutoLinkInline`.
+- `ScopeName`-Member sind `static readonly`-Felder, keine `const` → nicht als `case`-Muster verwendbar; deshalb Dictionary mit Indexer-Initialisierung.
+- `InlineCollection` (`TextBlock.Inlines`, `Span.Inlines`) ist nullable → Helfer mit `InlineCollection?`-Parameter und Null-Guard, sonst CS8604/CS8602.
+- Ein `Control`-Rückgabetyp verhindert `TextAlignment`/`FontWeight` → `BuildTextBlock` liefert bewusst `SelectableTextBlock`.
+- Token-Farben sind Mid-Tone-Hex-Literale (Lesbarkeit auf hell und dunkel), da keine verifizierten Theme-Brushes existieren; `FontFamily="Consolas,Menlo,monospace"` ist das etablierte Muster (vgl. `PromptBuilderView`).
+
+---
 
 ### [2026-11-07] 6.8 – Chat bleibt gesperrt, solange der konfigurierte Dienst nicht antwortet
 

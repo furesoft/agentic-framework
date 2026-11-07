@@ -39,6 +39,9 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     /// <summary>Gets a value indicating whether the message was written by the user.</summary>
     public bool IsUser => Role == ChatRole.User;
 
+    /// <summary>Gets a value indicating whether the message is rendered as markdown.</summary>
+    public bool IsAssistant => Role == ChatRole.Assistant;
+
     /// <summary>Gets the localized author label.</summary>
     public string Author => Role switch
     {

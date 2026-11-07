@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
              xmlns:models="using:AvaloniaAgentWorkspace.Core.Models"
+             xmlns:controls="using:AvaloniaAgentWorkspace.App.Controls"
              xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
              xmlns:pui="using:PleasantUI.Controls"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -59,7 +60,11 @@
                                                FontSize="12"
                                                FontWeight="SemiBold"
                                                Opacity="0.7" />
-                                    <SelectableTextBlock Text="{Binding Content}" TextWrapping="Wrap" />
+                                    <SelectableTextBlock Text="{Binding Content}"
+                                                         TextWrapping="Wrap"
+                                                         IsVisible="{Binding IsUser}" />
+                                    <controls:MarkdownView Markdown="{Binding Content}"
+                                                           IsVisible="{Binding IsAssistant}" />
                                 </StackPanel>
                             </pui:PleasantBorder>
                         </DataTemplate>
