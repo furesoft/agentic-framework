@@ -1,4 +1,7 @@
 using System;
+using System.Collections.ObjectModel;
+using AdaptiveCards;
+using AvaloniaAgentWorkspace.Core.Cards;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -27,6 +30,9 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         _localization = localization;
         Role = role;
         _content = content;
+        _markdownContent = content;
+
+        ApplyAdaptiveCards();
     }
 
     /// <summary>Gets the role of the message.</summary>
@@ -35,6 +41,46 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     /// <summary>Gets or sets the message text.</summary>
     [ObservableProperty]
     private string _content = string.Empty;
+
+    /// <summary>Gets or sets the message text without the adaptive card payloads it contains.</summary>
+    [ObservableProperty]
+    private string _markdownContent = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether the message carries adaptive cards.</summary>
+    [ObservableProperty]
+    private bool _hasCards;
+
+    /// <summary>
+    /// Gets the adaptive cards embedded in the message, in document order. A card is a fenced
+    /// <c>AdaptiveCard</c> JSON block inside the answer; the block itself never reaches the
+    /// markdown view.
+    /// </summary>
+    public ObservableCollection<AdaptiveCard> Cards { get; } = [];
+
+    /// <summary>
+    /// Splits the message text into markdown and adaptive cards. Called once after the answer is
+    /// complete — running it per streamed fragment would re-parse the whole text on every token.
+    /// </summary>
+    public void ApplyAdaptiveCards()
+    {
+        if (!IsAssistant)
+        {
+            MarkdownContent = Content;
+            return;
+        }
+
+        var document = AdaptiveCardParser.Extract(Content);
+
+        MarkdownContent = document.Markdown;
+        Cards.Clear();
+
+        foreach (var card in document.Cards)
+        {
+            Cards.Add(card);
+        }
+
+        HasCards = Cards.Count > 0;
+    }
 
     /// <summary>Gets a value indicating whether the message was written by the user.</summary>
     public bool IsUser => Role == ChatRole.User;

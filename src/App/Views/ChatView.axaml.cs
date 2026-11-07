@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Diagnostics;
+using AdaptiveCards;
+using AdaptiveCards.Rendering.Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using AvaloniaAgentWorkspace.App.ViewModels;
@@ -8,8 +11,9 @@ using AvaloniaAgentWorkspace.App.ViewModels;
 namespace AvaloniaAgentWorkspace.App.Views;
 
 /// <summary>
-/// Chat page view. Keeps the message list scrolled to the newest entry, which is pure
-/// presentation logic and therefore lives in the code-behind.
+/// Chat page view. Keeps the message list scrolled to the newest entry and opens links of rendered
+/// adaptive cards, both of which are pure presentation logic and therefore live in the
+/// code-behind.
 /// </summary>
 public partial class ChatView : UserControl
 {
@@ -74,6 +78,17 @@ public partial class ChatView : UserControl
     }
 
     private void OnMessageChanged(object? sender, PropertyChangedEventArgs e) => ScrollToEnd();
+
+    private void OnAdaptiveCardAction(object? sender, RoutedAdaptiveActionEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+
+        if (e.Action is AdaptiveOpenUrlAction openUrl && openUrl.Url is not null)
+        {
+            Process.Start(new ProcessStartInfo(openUrl.Url.AbsoluteUri) { UseShellExecute = true });
+            e.Handled = true;
+        }
+    }
 
     private void ScrollToEnd() =>
         Dispatcher.UIThread.Post(() => MessageScroller.ScrollToEnd(), DispatcherPriority.Background);

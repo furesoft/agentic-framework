@@ -35,6 +35,7 @@
                 <StackPanel Grid.Row="1" Spacing="8">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Content="{Binding NewLabel}" Command="{Binding NewCommand}" />
+                        <Button Content="{Binding CardSampleLabel}" Command="{Binding NewAdaptiveCardSampleCommand}" />
                         <Button Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" />
                         <Button Content="{Binding ReloadLabel}" Command="{Binding ReloadCommand}" />
                     </StackPanel>

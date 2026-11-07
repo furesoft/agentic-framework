@@ -22,6 +22,8 @@
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <!-- Renders the adaptive cards produced by the Core parser; the only Avalonia renderer on nuget.org. -->
+    <PackageReference Include="Iciclecreek.AdaptiveCards.Rendering.Avalonia" Version="1.0.4" />
     <PackageReference Include="PleasantUI" Version="5.2.2" />
     <PackageReference Include="PleasantUI.MaterialIcons" Version="5.2.2" />
     <PackageReference Include="PleasantUI.ToolKit" Version="5.2.2" />

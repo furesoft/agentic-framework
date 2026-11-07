@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 8.5 | Adaptive Cards: `AdaptiveCardParser` erkennt `AdaptiveCard`-JSON in Assistenten-Antworten (Fence oder nacktes Objekt), `AdaptiveCardView` rendert sie im Chat, Beispiel-Agent `Karten-Assistent` liefert strukturierte Antworten | ✅ |
 | 2026-11-07 | MP.9 | Lokale Provider automatisch erkennen: `ILocalProviderDiscoveryService` prüft LM Studio `:1234` und Ollama `:11434` parallel über den Modell-Katalog, Settings-UI bietet Treffer zum Übernehmen an | ✅ |
 | 2026-11-07 | MP.6 | Settings-UI für Provider: Anbieterauswahl, Endpoint, Modell (mit Dropdown aus `IModelCatalogService`), API-Key (nur zur Laufzeit) und Verbindungstest mit Inline-Ergebnis | ✅ |
 | 2026-11-07 | MP.5 | Modell-Katalog: `IModelCatalogService` liest `GET {endpoint}/models` tolerant für LM Studio, Ollama und OpenRouter, inkl. Token-Preisen (nur OpenRouter publiziert sie) | ✅ |
@@ -114,6 +115,46 @@
 - OpenRouter sendet Preise als **String** (`"0.000003"`), deshalb `decimal.TryParse` mit `CultureInfo.InvariantCulture`; einige kompatible Server senden Zahlen – beides wird akzeptiert.
 - Kein `InternalsVisibleTo` in Core: der Parser ist `private` und wird ausschließlich über HTTP-Stubs getestet.
 - Der Katalog nutzt denselben Platzhalter-Key wie die Probe; ein fehlender echter Key äußert sich daher als `Unauthorized` (401) und nicht als Client-Fehler.
+
+### [2026-11-07] 8.5 – Adaptive Cards / Dynamic UI from Agent
+
+**Status:** ✅
+
+**Dateien:**
+- `src/Core/Cards/AdaptiveCardDocument.cs` (neu: `record (string Markdown, IReadOnlyList<AdaptiveCard> Cards)` + `Empty`)
+- `src/Core/Cards/AdaptiveCardParser.cs` (neu: `Parse` über `AdaptiveCard.FromJson`, `Extract` trennt Fences vom Markdown)
+- `src/Core/AvaloniaAgentWorkspace.Core.csproj` (`AdaptiveCards` 3.1.0)
+- `src/App/AvaloniaAgentWorkspace.App.csproj` (`Iciclecreek.AdaptiveCards.Rendering.Avalonia` 1.0.4)
+- `src/App/ViewModels/ChatMessageItemViewModel.cs` (`MarkdownContent`, `HasCards`, `Cards`, `ApplyAdaptiveCards()`)
+- `src/App/ViewModels/ChatViewModel.cs` (ein Aufruf `answer.ApplyAdaptiveCards()` nach dem Stream)
+- `src/App/Views/ChatView.axaml` / `ChatView.axaml.cs` (`AdaptiveCardView` im `ItemsControl`, `Action`-Handler öffnet `Action.OpenUrl`)
+- `src/App/ViewModels/AgentEditorViewModel.cs` (`NewAdaptiveCardSampleCommand`, `CardSampleLabel`, Seeding des zweiten Beispiel-Agents)
+- `src/App/Views/AgentEditorView.axaml` (Button „Karten-Beispiel“)
+- `src/Core/Localization/Lang/de.json` / `en.json` (4 neue Keys `AgentEditor.CardSample*`)
+- `tests/AvaloniaAgentWorkspace.Tests/AdaptiveCardParserTests.cs` (neu, 4 Tests)
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx -c Release` → 0 Fehler, 0 Warnungen
+- `dotnet test AvaloniaAgentWorkspace.slnx -c Release` → 479/479 grün (475 + 4 neue)
+- `powershell -File tools/Test-Localization.ps1` → „Localization check passed“ (280 Keys je Katalog)
+
+**Entscheidungen:**
+- **NuGet statt Eigenbau (Vorgabe des Auftrags):** `AdaptiveCards` 3.1.0 (offizielles Paket, `netstandard2.0`) übernimmt Objektmodell und Deserialisierung, `Iciclecreek.AdaptiveCards.Rendering.Avalonia` 1.0.4 overnimmt das Rendern. Der zuvor geschriebene eigene Karten-Parser wurde restlos gelöscht – im Repo bleibt nur die Fence-Extraktion als Klebstoff.
+- **Paketwahl begründet:** `Iciclecreek.AdaptiveCards.Rendering.Avalonia` ist der **einzige** Avalonia-Renderer auf nuget.org (MIT, `tomlm/Iciclecreek.AdaptiveCards.Rendering.Avalonia`); Schemata 1.0–1.5 inkl. `Table`, `ActionSet` und Eingabeelementen. Ein Eigenbau würde genau das nachbauen, was hier als Paket vorliegt.
+- **Trennung von Parsen und Rendern:** `AdaptiveCards` liegt in **Core** (UI-frei, testbar), der Renderer in **App** – Core darf keine Avalonia-Abhängigkeit bekommen.
+- **Eigener Namespace `Core.Cards`:** der vorherige Ordner `Core.AdaptiveCards` verdeckte den Bibliotheks-Namespace `AdaptiveCards` und erzeugte `CS0234` in jeder Datei, die beides braucht.
+- **`MarkdownContent` getrennt von `Content`:** `Content` bleibt der rohe Stream (Modell-Historie, `ToModel()`), `MarkdownContent` ist der Text ohne Karten-Blöcke. Nur so verschwindet der JSON-Block aus der Markdown-Ansicht, ohne die Konversationshistorie zu verändern.
+- **Extraktion einmal nach dem Stream, nicht pro Token:** `ApplyAdaptiveCards()` wird in `ChatViewModel.SendAsync` nach dem `await foreach` aufgerufen. Ein `OnContentChanged`-Hook würde den kompletten Text pro Fragment neu parsen (O(n²)) und die Karte wiederholt neu aufbauen.
+- **Aktionen öffnen nur URLs:** der Handler behandelt `AdaptiveOpenUrlAction` per `Process.Start(UseShellExecute = true)` und setzt `e.Handled = true`; `Submit`/`Execute` bleiben absichtlich unbehandelt, weil es im Chat keinen Karten-Datenfluss zurück zum Agenten gibt.
+- **Zweiter Beispiel-Agent statt Umbau des ersten:** der „Lokale Assistent“ bleibt unverändert; `Karten-Assistent` kommt beim Erststart dazu und ist über den neuen Button jederzeit nachlegbar (bestehende `agents.json` bleiben unangetastet).
+
+**Gotchas:**
+- **Der Renderer zielt auf Avalonia 11.1.1, die App läuft auf 12.1.5.** Vor der Übernahme in einem temporären Headless-Projekt (Avalonia 12.1.5 + `Avalonia.Headless`) verifiziert: `AdaptiveCardView` lässt sich instanziieren und rendern (`RENDER OK`), Assembly-Bindung also kompatibel. Restrisiko: SVG-/Medien-Pfade (`Avalonia.Svg` 11.1.0, `AsyncImageLoader`, `Iciclecreek.Avalonia.Controls.Media`) wurden nicht ausgeführt und könnten erst bei Karten mit `Image`/SVG auffallen.
+- **Echter Namespace ≠ Paketname:** `Iciclecreek.AdaptiveCards.Rendering.Avalonia` exponentiert `AdaptiveCards.Rendering.Avalonia` – `using Iciclecreek.*` scheitert mit `CS0234`.
+- **`AdaptiveCard.FromJson` wirft mehr als `JsonException`:** der Parser fängt deshalb `Exception` und liefert `null`; eine kaputte Karte darf keine ganze Antwort zerstören.
+- **Default-`HostConfig` ist hell:** auf einem dunklen PleasantUI-Theme können Karten-Texte schlecht lesbar sein. Kein Blocker (die Karte bringt eigene Flächen/Farben mit), aber Kandidat für eine themebasierte `HostConfig`.
+- **Beispiel-Prompt verbietet Eingabefelder:** `Action.Submit` ohne Rückkanal wäre eine Sackgasse; der Prompt erlaubt nur `OpenUrl`, `Submit` und `ShowCard` als Aktionen und verlangt höchstens zwei Sätze Begleittext.
+- **XAML-Event-Handler im `DataTemplate`:** `Action="OnAdaptiveCardAction"` in der Vorlage wird gegen die `x:Class` der View aufgelöst – funktioniert, solange die Vorlage in derselben Datei steht.
 
 ### [2026-11-07] MP.9 – Lokale Provider automatisch erkennen
 

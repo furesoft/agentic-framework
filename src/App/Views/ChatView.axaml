@@ -3,6 +3,8 @@
              xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
              xmlns:models="using:AvaloniaAgentWorkspace.Core.Models"
              xmlns:controls="using:AvaloniaAgentWorkspace.App.Controls"
+             xmlns:ac="using:AdaptiveCards.Rendering.Avalonia"
+             xmlns:acards="using:AdaptiveCards"
              xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
              xmlns:pui="using:PleasantUI.Controls"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -63,8 +65,19 @@
                                     <SelectableTextBlock Text="{Binding Content}"
                                                          TextWrapping="Wrap"
                                                          IsVisible="{Binding IsUser}" />
-                                    <controls:MarkdownView Markdown="{Binding Content}"
+                                    <controls:MarkdownView Markdown="{Binding MarkdownContent}"
                                                            IsVisible="{Binding IsAssistant}" />
+                                    <ItemsControl ItemsSource="{Binding Cards}"
+                                                  IsVisible="{Binding HasCards}"
+                                                  Margin="0,8,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="acards:AdaptiveCard">
+                                                <ac:AdaptiveCardView Card="{Binding}"
+                                                                     Action="OnAdaptiveCardAction"
+                                                                     Margin="0,0,0,8" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </StackPanel>
                             </pui:PleasantBorder>
                         </DataTemplate>

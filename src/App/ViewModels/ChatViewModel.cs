@@ -207,6 +207,10 @@ public sealed partial class ChatViewModel : ViewModelBase
                 builder.Append(fragment);
                 answer.Content = builder.ToString();
             }
+
+            // Extract embedded adaptive cards once the stream is complete instead of on every
+            // fragment, which would re-parse the whole answer for each token.
+            answer.ApplyAdaptiveCards();
         }
         catch (OperationCanceledException)
         {

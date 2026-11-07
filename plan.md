@@ -139,7 +139,6 @@ AvaloniaAgentWorkspace/
 | 8.2 | Visual Graph Editor (NodeNetwork/PanAndZoom) | P2 | Drag-drop agent pipelines |
 | 8.3 | Trigger System: Cron, File Watcher, Webhooks | P2 | Background task execution |
 | 8.4 | Vector DB / RAG (Qdrant, Chroma, In-Memory) | P1 | Document memory for agents |
-| 8.5 | Adaptive Cards / Dynamic UI from Agent | P2 | Structured UI responses |
 | 8.6 | Token & Cost Dashboard | P2 | Usage analytics |
 | 8.7 | Lokalisierung der eingebauten Default-Prompts (CO-STAR-Vorlagen, Optimizer-Meta-Prompt) | P1 | Resource-Keys `Prompts.*` |
 | 8.8 | Übersetzungs-Workflow: Export/Import von Keys (CSV) für externe Übersetzer | P2 | Skript in `tools/` |

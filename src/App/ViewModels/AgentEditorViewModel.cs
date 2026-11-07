@@ -99,6 +99,9 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
     /// <summary>Gets the localized label of the create button.</summary>
     public string NewLabel => _localization["AgentEditor.NewAgent"];
 
+    /// <summary>Gets the localized label of the button that adds the adaptive card sample agent.</summary>
+    public string CardSampleLabel => _localization["AgentEditor.CardSampleButton"];
+
     /// <summary>Gets the localized label of the delete button.</summary>
     public string DeleteLabel => _localization["AgentEditor.DeleteAgent"];
 
@@ -149,6 +152,16 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
             Name = _localization["AgentEditor.NewAgentName"],
             SystemPrompt = _localization["AgentEditor.SamplePrompt"],
         });
+
+        Agents.Add(agent);
+        SelectedAgent = agent;
+    }
+
+    /// <summary>Adds the example agent that answers with adaptive cards and selects it.</summary>
+    [RelayCommand]
+    private void NewAdaptiveCardSample()
+    {
+        var agent = AgentItemViewModel.FromModel(CreateAdaptiveCardSampleAgent());
 
         Agents.Add(agent);
         SelectedAgent = agent;
@@ -359,6 +372,7 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
             if (Agents.Count == 0 && !_store.StoreExists)
             {
                 Agents.Add(AgentItemViewModel.FromModel(CreateSampleAgent()));
+                Agents.Add(AgentItemViewModel.FromModel(CreateAdaptiveCardSampleAgent()));
                 Persist();
             }
 
@@ -376,6 +390,14 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
         Name = _localization["AgentEditor.SampleName"],
         Description = _localization["AgentEditor.SampleDescription"],
         SystemPrompt = _localization["AgentEditor.SamplePrompt"],
+    };
+
+    /// <summary>Creates the localized example agent that answers with adaptive cards.</summary>
+    private AgentConfig CreateAdaptiveCardSampleAgent() => new()
+    {
+        Name = _localization["AgentEditor.CardSampleName"],
+        Description = _localization["AgentEditor.CardSampleDescription"],
+        SystemPrompt = _localization["AgentEditor.CardSamplePrompt"],
     };
 
     /// <summary>Tracks added and removed agents and writes the list after every structural change.</summary>
@@ -440,6 +462,7 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
         OnPropertyChanged(nameof(PluginsLabel));
         OnPropertyChanged(nameof(PluginsHint));
         OnPropertyChanged(nameof(NewLabel));
+        OnPropertyChanged(nameof(CardSampleLabel));
         OnPropertyChanged(nameof(DeleteLabel));
         OnPropertyChanged(nameof(ReloadLabel));
         OnPropertyChanged(nameof(StorageHint));
