@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
+using AvaloniaAgentWorkspace.Core.Models;
 using AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
 using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.SemanticKernel;
@@ -37,10 +38,11 @@ public sealed class BuiltInPluginTests : IDisposable
 
         var names = plugins.Select(plugin => plugin.Name).ToArray();
 
-        Assert.Equal(3, plugins.Count);
+        Assert.Equal(4, plugins.Count);
         Assert.Contains(BuiltInPlugins.TimePluginName, names);
         Assert.Contains(BuiltInPlugins.FilePluginName, names);
         Assert.Contains(BuiltInPlugins.HttpPluginName, names);
+        Assert.Contains(BuiltInPlugins.SystemInfoPluginName, names);
 
         foreach (var (_, plugin) in plugins)
         {
@@ -49,6 +51,49 @@ public sealed class BuiltInPluginTests : IDisposable
                 disposable.Dispose();
             }
         }
+    }
+
+    [Fact]
+    public void SystemInfoPlugin_GetOperatingSystem_ReturnsFilledValues()
+    {
+        var info = new SystemInfoPlugin().GetOperatingSystem();
+
+        Assert.False(string.IsNullOrWhiteSpace(info.Description));
+        Assert.False(string.IsNullOrWhiteSpace(info.Architecture));
+        Assert.False(string.IsNullOrWhiteSpace(info.Runtime));
+        Assert.False(string.IsNullOrWhiteSpace(info.MachineName));
+    }
+
+    [Fact]
+    public void SystemInfoPlugin_GetCpuInfo_ReturnsPositiveProcessorCount()
+    {
+        var info = new SystemInfoPlugin().GetCpuInfo();
+
+        Assert.True(info.LogicalProcessorCount >= 1);
+        Assert.False(string.IsNullOrWhiteSpace(info.ProcessArchitecture));
+    }
+
+    [Fact]
+    public void SystemInfoPlugin_GetMemoryInfo_ReturnsPositiveValues()
+    {
+        var info = new SystemInfoPlugin().GetMemoryInfo();
+
+        Assert.True(info.TotalAvailableBytes > 0);
+        Assert.True(info.WorkingSetBytes > 0);
+        Assert.True(info.ManagedHeapBytes > 0);
+    }
+
+    [Fact]
+    public async Task SystemInfoPlugin_IsInvocableThroughKernel()
+    {
+        var kernel = Kernel.CreateBuilder().Build();
+        kernel.Plugins.AddFromObject(new SystemInfoPlugin(), BuiltInPlugins.SystemInfoPluginName);
+
+        var result = await kernel.InvokeAsync(BuiltInPlugins.SystemInfoPluginName, "get_cpu_info");
+        var info = result.GetValue<SystemCpuInfo>();
+
+        Assert.NotNull(info);
+        Assert.True(info.LogicalProcessorCount >= 1);
     }
 
     [Fact]

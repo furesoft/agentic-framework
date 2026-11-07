@@ -14,6 +14,7 @@ public static class BuiltInPlugins
     public const string TimePluginName = "Time";
     public const string FilePluginName = "FileIO";
     public const string HttpPluginName = "Http";
+    public const string SystemInfoPluginName = "SystemInfo";
 
     /// <summary>
     /// Baut alle Standard-Plugins. Das Datei-Plugin arbeitet ausschließlich innerhalb von
@@ -30,6 +31,7 @@ public static class BuiltInPlugins
             (TimePluginName, new TimePlugin()),
             (FilePluginName, new FileIOPlugin(ResolveWorkspaceDirectory(settings))),
             (HttpPluginName, new HttpPlugin(httpClient)),
+            (SystemInfoPluginName, new SystemInfoPlugin()),
         ];
     }
 

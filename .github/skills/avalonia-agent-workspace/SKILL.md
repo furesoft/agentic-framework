@@ -41,7 +41,7 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 ```
 
 - `ISemanticKernelService` kapselt Kernel + Chat-History + Streaming
-- `Plugins/BuiltIn/BuiltInPlugins` liefert die Standard-Plugins `Time`, `FileIO`, `Http` (Registrierung im DI-Factory-Lambda von `AddCoreServices`)
+- `Plugins/BuiltIn/BuiltInPlugins` liefert die Standard-Plugins `Time`, `FileIO`, `Http`, `SystemInfo` (Registrierung im DI-Factory-Lambda von `AddCoreServices`)
 - `INuGetPluginLoader`/`DynamicPluginLoader` laden Plugins in collectible `AssemblyLoadContext`
 - `IMCPServerAdapter`/`LocalMcpAdapter` übersetzen MCP-Tools in SK-Funktionen
 
@@ -65,6 +65,7 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[Plugins]** `FileIOPlugin` ist auf `{DataDirectory}/workspace` begrenzt. `Path.Combine(root, absolutePfad)` liefert **den absoluten Pfad** statt zu werfen → Sandbox-Prüfung auf `Path.GetFullPath`-Ergebnis, `OrdinalIgnoreCase` auf Windows, `Ordinal` sonst.
 - **[Plugins]** `TimeZoneInfo.FindSystemTimeZoneById` kennt Windows-IDs nur auf Windows und IANA-IDs nur auf Unix → `TryFindSystemTimeZoneById` (.NET 8+) + `TryConvertIanaIdToWindowsId`/`TryConvertWindowsIdToIanaId`; unbekannte Zone/Kultur wirft `ArgumentException` (kein stiller Fallback).
 - **[Plugins]** SK-Plugins lassen sich **ohne LLM** testen: `Kernel.CreateBuilder().Build()` + `Plugins.AddFromObject(plugin, name)` + `InvokeAsync(name, function)`; nur Chat-Aufrufe brauchen einen Endpunkt.
+- **[Plugins]** `SystemInfoPlugin` nutzt nur BCL (`RuntimeInformation`, `Environment`, `GC`) – **kein** WMI/`System.Management`/`PerformanceCounter` (nicht plattformfähig, Zusatzpaket). Rückgaben sind `sealed record`s aus `Core.Models`.
 - **[C#]** `static`-Lambda darf keine lokalen Variablen capturen (CS8820) – bei `FirstOrDefault(static …)` aufpassen.
 - **[C#]** Primary-Constructor-Parameter, die auch als Property initialisiert werden, erzeugen CS9124 → expliziten Konstruktor verwenden.
 - **[PluginLoader]** Collectible `AssemblyLoadContext` entlädt nur, wenn keine Referenzen mehr existieren → `WeakReference`-Test für Unload.

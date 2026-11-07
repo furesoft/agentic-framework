@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 2.2 | `SystemInfoPlugin` (OS, CPU, RAM) | ✅ |
 | 2026-11-07 | 2.1 | Built-in SK-Plugins: Time, FileIO, Http | ✅ |
 | 2026-11-07 | 1.12 | App-Icon + finale Startgröße | ✅ |
 | 2026-11-07 | 1.9 | `LocalizeExtension` + Live-Sprachwechsel | ✅ |
@@ -28,6 +29,22 @@
 ---
 
 ## Details
+
+### [2026-11-07] 2.2 – `SystemInfoPlugin` (Betriebssystem, CPU, Arbeitsspeicher)
+- **Status:** ✅
+- **Dateien:**
+  - `src/Core/Models/SystemInfo.cs` (neu – `SystemOsInfo`, `SystemCpuInfo`, `SystemMemoryInfo`)
+  - `src/Core/Plugins/BuiltIn/SystemInfoPlugin.cs` (neu – `get_operating_system`, `get_cpu_info`, `get_memory_info`)
+  - `src/Core/Plugins/BuiltIn/BuiltInPlugins.cs` (neue Konstante `SystemInfoPluginName = "SystemInfo"`, Plugin in `Create`)
+  - `tests/AvaloniaAgentWorkspace.Tests/BuiltInPluginTests.cs` (4 neue Tests, Factory-Test auf 4 Plugins erweitert)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen, 0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (34/34 grün) · `get_cpu_info` wird über `Kernel.InvokeAsync` aufgerufen (echte SK-Bindung, ohne LLM)
+- **Entscheidungen:**
+  - **Keine WMI/`PerformanceCounter`/`System.Management`:** Das Plugin nutzt nur BCL-APIs (`RuntimeInformation`, `Environment`, `GC`) – dadurch plattformübergreifend, testbar ohne Administrationsrechte und ohne zusätzliche NuGet-Pakete.
+  - **Strukturierte Rückgaben statt Strings:** Die Plugins liefern `sealed record`-Typen aus `Core.Models`; SK serialisiert sie für das Modell, das UI kann sie später direkt binden.
+  - **Prozessorname nur best effort:** Windows über die Umgebungsvariable `PROCESSOR_IDENTIFIER`, Linux über `/proc/cpuinfo`; auf anderen Plattformen `null` statt Exception.
+- **Gotchas:**
+  - `Environment.WorkingSet` und `GC.GetTotalMemory(false)` sind **prozessbezogen**, nicht systemweit – für „freier RAM des Rechners“ wäre `GC.GetGCMemoryInfo().TotalAvailableMemoryBytes` die einzige portable Näherung.
+  - `PROCESSOR_IDENTIFIER` enthält auf Windows die Family/Model-Kennung, nicht den Marketing-Namen; das ist für den Agenten ausreichend, aber kein Ersatz für WMI.
 
 ### [2026-11-07] 2.1 – Built-in Semantic-Kernel-Plugins: Time, FileIO, Http
 - **Status:** ✅
