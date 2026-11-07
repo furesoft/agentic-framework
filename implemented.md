@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | UI.3 | Theme-Umschaltung (Hell/Dunkel/Akzent) an Settings gebunden | ✅ |
 | 2026-11-07 | UI.2 | Shell auf `PleasantWindow` + `NavigationView` umgebaut | ✅ |
 | 2026-11-07 | UI.1 | PleasantUI-Theme, `MaterialIcons` und `ToolKit` aktiviert | ✅ |
 | 2026-11-07 | 2.6 | `LocalMcpAdapter` (stdio + SSE) + SK-Plugin-Brücke | ✅ |
@@ -33,6 +34,31 @@
 ---
 
 ## Details
+
+### [2026-11-07] UI.3 – Theme-Umschaltung (Hell/Dunkel/Akzent) an Settings gebunden
+- **Status:** ✅
+- **Dateien:**
+  - `src/App/Theming/ThemeApplier.cs` (neu – zentrale Anwendung von Theme-Variante und Akzentfarbe, inkl. Systemakzent-Ermittlung)
+  - `src/App/Theming/AccentOption.cs` (neu – auswählbare Akzentfarbe mit lokalisiertem Namen und Farbvorschau-Brush + `AccentPalette`)
+  - `src/App/ViewModels/SettingsViewModel.cs` (`AccentOptions`/`SelectedAccent`, Umbenennung der Akzentnamen bei Sprachwechsel, Theme-Wechsel delegiert an `ThemeApplier`)
+  - `src/App/Views/SettingsView.axaml` (ComboBox mit Farb-Ellipse + Name als `ItemTemplate`)
+  - `src/App/App.axaml.cs` (`ApplyTheme` → `ApplyAppearance`, ruft `ThemeApplier.Apply(Theme, AccentColor)` auf)
+  - `src/Core/Settings/AppSettings.cs` (neue Eigenschaft `AccentColor`, `null` = Systemakzent)
+  - `src/Core/Localization/Lang/de.json` + `en.json` (Keys `Settings.Accent`, `Settings.Accent{System,Blue,Teal,Green,Purple,Pink,Orange,Red}`, `Settings.Description` erweitert)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen, 0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (51/51 grün) · App startet ohne Exception mit gespeichertem Theme/Akzent (manuell)
+- **Entscheidungen:**
+  - **Theme-Variante über `Application.RequestedThemeVariant`, nicht über `PleasantSettings.Theme`:** Letzteres kennt nur `System`, `Custom` und `VGUI` – eine explizite Hell/Dunkel-Wahl lässt sich damit nicht ausdrücken. Avalonia Theme-Variant ist die Ebene, auf der PleasantUI und Avalonia gleichermaßen reagieren.
+  - **Akzentfarbe über `PleasantSettings.Current.NumericalAccentColor`:** Setzt PleasantUI seine Ressourcen-Dictionaries sofort neu, sodass die Änderung ohne Neustart sichtbar ist; PleasantUI persistiert den Wert zusätzlich selbst.
+  - **`PreferUserAccentColor` steuert die Herkunft:** `false` + gesetzter `NumericalAccentColor` = eigene Farbe; `true` = Plattformakzent. Damit braucht es kein eigenes Nachführen des Systemakzents bei Laufzeit-Themewechsel.
+  - **`AccentColor = null` als „Systemakzent“:** Unterscheidet „bewusst System gewählt“ von „noch nie gewählt“ nicht – das ist gewollt, beide führen zum selben Verhalten. Leerstring wäre mehrdeutig gegenüber fehlerhaften Werten.
+  - **`ThemeApplier` im App-Projekt statt im Core:** Beide Ziele (`Application`, `PleasantSettings`) sind UI-Typen; Core bleibt UI-frei.
+  - **Akzentnamen als `AccentOption.Name` (ObservableProperty) statt dynamischem `Binding` auf den Localizer:** Die ComboBox-Items sind POCOs; beim Sprachwechsel werden die Namen einmalig neu gesetzt (`RefreshAccentNames`), was ohne `MultiBinding`/Converter auskommt.
+- **Gotchas:**
+  - **`PleasantSettings.Current` kann `null` sein:** In `ThemeApplier.ApplyAccent` und in `AccentOption` (Systemakzent-Brush) wird der Nullfall abgefangen – Systemakzent liefert dann `#FF0078D4` als Fallback, statt zu werfen.
+  - **`GetColorValues().AccentColor1` ist plattformabhängig:** Kann auf Windows/Linux fehlen (`A == 0`); der Fallback greift genau dann.
+  - **`Color.FromUInt32` erwartet ARGB, `Color.ToUInt32` liefert BGRA:** Deshalb wird im Helper explizit gepackt (`ToUInt32`), sonst vertauschen Rot und Blau.
+  - **ComboBox-`ItemTemplate` braucht `x:DataType`:** Ohne `x:DataType="theming:AccentOption"` kompilierte Bindings im Template nicht (Compiled-Bindings sind in diesem Projekt aktiv).
+  - **`SelectedAccent` darf nicht `null` werden:** `ComboBox` setzt beim Leeren der Auswahl `null`; `OnSelectedAccentChanged` steigt dann sofort aus, damit kein `NullReferenceException` und kein versehentliches Speichern folgt.
 
 ### [2026-11-07] UI.2 – Shell auf `PleasantWindow` + `NavigationView` umgebaut
 - **Status:** ✅

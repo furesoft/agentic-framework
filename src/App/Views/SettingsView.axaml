@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:theming="using:AvaloniaAgentWorkspace.App.Theming"
              xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -41,6 +42,25 @@
                                  Content="{loc:Localize Settings.ThemeDark}"
                                  IsChecked="{Binding IsDarkTheme, Mode=TwoWay}" />
                 </StackPanel>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="{Binding AccentLabel}" FontWeight="SemiBold" />
+                <ComboBox ItemsSource="{Binding AccentOptions}"
+                          SelectedItem="{Binding SelectedAccent, Mode=TwoWay}"
+                          MinWidth="240">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="theming:AccentOption">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Ellipse Width="14"
+                                         Height="14"
+                                         Fill="{Binding Brush}"
+                                         VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
             </StackPanel>
 
             <StackPanel Spacing="8">

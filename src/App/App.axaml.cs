@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using Avalonia.Styling;
+using AvaloniaAgentWorkspace.App.Theming;
 using AvaloniaAgentWorkspace.App.ViewModels;
 using AvaloniaAgentWorkspace.App.Views;
 using AvaloniaAgentWorkspace.Core.DependencyInjection;
@@ -28,7 +28,7 @@ public partial class App : Application
         var localization = _services.GetRequiredService<ILocalizationService>();
         LocalizationLocator.Current = localization;
 
-        ApplyTheme(_services.GetRequiredService<IAppSettingsService>());
+        ApplyAppearance(_services.GetRequiredService<IAppSettingsService>());
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -53,18 +53,8 @@ public partial class App : Application
         return services.BuildServiceProvider();
     }
 
-    private static void ApplyTheme(IAppSettingsService settings)
+    private static void ApplyAppearance(IAppSettingsService settings)
     {
-        if (Current is not { } app)
-        {
-            return;
-        }
-
-        app.RequestedThemeVariant = settings.Current.Theme switch
-        {
-            "Light" => ThemeVariant.Light,
-            "Dark" => ThemeVariant.Dark,
-            _ => ThemeVariant.Default,
-        };
+        ThemeApplier.Apply(settings.Current.Theme, settings.Current.AccentColor);
     }
 }

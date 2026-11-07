@@ -93,6 +93,11 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
   - `SelectedContent` hat keinen öffentlichen Setter; das Control setzt es aus `item.Content`. Eigene `Content`-Bindings werden überschrieben → Seiten als Properties am ViewModel exponieren und an `NavigationViewItem.Content` binden.
   - `NavigationView` bringt **kein Padding** für den Content → Views brauchen eigenes `Margin`/`Padding`.
   - `BindWindowSettings="True"` koppelt Pane-Breite/-Zustand an die Fenstergröße; `AlwaysOpen`/`IsOpen` steuern die Pane direkt.
+- **[PleasantUI]** Theming: `PleasantSettings.Theme` kennt nur `System`/`Custom`/`VGUI` → **explizite Hell/Dunkel-Wahl** über `Application.Current.RequestedThemeVariant` (Avalonia-Ebene), nicht über PleasantSettings.
+- **[PleasantUI]** Akzentfarbe: `PleasantSettings.Current.NumericalAccentColor` (uint, **ARGB**) + `PreferUserAccentColor` (`false` = eigene Farbe, `true` = Plattformakzent). Setzen wirkt sofort auf die Ressourcen-Dictionaries; PleasantUI persistiert selbst. `NumericalAccentColor` nicht mit `Color.ToUInt32()` befüllen (liefert BGRA → Rot/Blau vertauscht) – eigene Pack-Hilfe nutzen.
+- **[Avalonia]** Systemakzent: `Application.Current.PlatformSettings.GetColorValues().AccentColor1`; kann plattformabhängig fehlen (`A == 0`) → Fallback-Farbe nötig.
+- **[AXAML]** `ComboBox.ItemTemplate` braucht `x:DataType` (kompilierte Bindings), sonst Compile-Fehler im Template.
+- **[MVVM]** `ComboBox` setzt `SelectedItem` beim Leeren auf `null` → `partial void OnXxxChanged` muss `null` abfangen, bevor gespeichert wird.
 
 ## Offene Fragen / zu verifizieren
 

@@ -2,8 +2,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
-using Avalonia;
-using Avalonia.Styling;
+using AvaloniaAgentWorkspace.App.Theming;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -11,7 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace AvaloniaAgentWorkspace.App.ViewModels;
 
 /// <summary>
-/// Settings: language (live switching), theme and LLM endpoint.
+/// Settings: language (live switching), theme, accent color and LLM endpoint.
 /// </summary>
 public sealed partial class SettingsViewModel : ViewModelBase
 {
@@ -34,6 +33,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
                             ?? Cultures.FirstOrDefault()
                             ?? CultureInfo.CurrentUICulture;
 
+        AccentOptions = new ObservableCollection<AccentOption>(AccentPalette.Create());
+        RefreshAccentNames();
+
         _theme = _settings.Current.Theme;
         _llmEndpoint = _settings.Current.LlmEndpoint;
 
@@ -41,16 +43,23 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _isLightTheme = _theme == "Light";
         _isDarkTheme = _theme == "Dark";
 
+        _selectedAccent = FindAccent(_settings.Current.AccentColor);
+
         _localization.CultureChanged += OnCultureChanged;
     }
 
     public ObservableCollection<CultureInfo> Cultures { get; }
+
+    public ObservableCollection<AccentOption> AccentOptions { get; }
 
     [ObservableProperty]
     private CultureInfo _selectedCulture;
 
     [ObservableProperty]
     private string _theme;
+
+    [ObservableProperty]
+    private AccentOption _selectedAccent;
 
     [ObservableProperty]
     private string _llmEndpoint;
@@ -75,6 +84,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public string ThemeLabel => _localization["Settings.Theme"];
 
+    public string AccentLabel => _localization["Settings.Accent"];
+
     public string EndpointLabel => _localization["Settings.LlmEndpoint"];
 
     public string TestConnectionLabel => _localization["Settings.TestConnection"];
@@ -93,21 +104,26 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     partial void OnThemeChanged(string value)
     {
-        if (Application.Current is { } app)
-        {
-            app.RequestedThemeVariant = value switch
-            {
-                "Light" => ThemeVariant.Light,
-                "Dark" => ThemeVariant.Dark,
-                _ => ThemeVariant.Default,
-            };
-        }
+        ThemeApplier.ApplyTheme(value);
 
         IsSystemTheme = value is not ("Light" or "Dark");
         IsLightTheme = value == "Light";
         IsDarkTheme = value == "Dark";
 
         _settings.Current.Theme = value;
+        _settings.Save();
+    }
+
+    partial void OnSelectedAccentChanged(AccentOption value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        ThemeApplier.ApplyAccent(value.Hex);
+
+        _settings.Current.AccentColor = value.IsSystemAccent ? null : value.Hex;
         _settings.Save();
     }
 
@@ -151,11 +167,31 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     private void OnCultureChanged(object? sender, CultureChangedEventArgs e)
     {
+        RefreshAccentNames();
+
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Description));
         OnPropertyChanged(nameof(LanguageLabel));
         OnPropertyChanged(nameof(ThemeLabel));
+        OnPropertyChanged(nameof(AccentLabel));
         OnPropertyChanged(nameof(EndpointLabel));
         OnPropertyChanged(nameof(TestConnectionLabel));
+    }
+
+    private void RefreshAccentNames()
+    {
+        foreach (var option in AccentOptions)
+        {
+            option.Name = _localization[option.LocalizationKey];
+        }
+    }
+
+    private AccentOption FindAccent(string? accentHex)
+    {
+        var stored = accentHex ?? string.Empty;
+
+        return AccentOptions.FirstOrDefault(option =>
+                   string.Equals(option.Hex, stored, StringComparison.OrdinalIgnoreCase))
+               ?? AccentOptions[0];
     }
 }
