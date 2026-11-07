@@ -57,6 +57,9 @@ public static class CoreServiceCollectionExtensions
             return kernelService;
         });
 
+        services.AddTransient<IMCPServerAdapter>(sp =>
+            new LocalMcpAdapter(sp.GetService<ILoggerFactory>()));
+
         return services;
     }
 }

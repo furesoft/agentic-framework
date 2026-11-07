@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 2.6 | `LocalMcpAdapter` (stdio + SSE) + SK-Plugin-Brücke | ✅ |
 | 2026-11-07 | 2.5 | `IMCPServerAdapter` + MCP-Modelle | ✅ |
 | 2026-11-07 | 2.2 | `SystemInfoPlugin` (OS, CPU, RAM) | ✅ |
 | 2026-11-07 | 2.1 | Built-in SK-Plugins: Time, FileIO, Http | ✅ |
@@ -30,6 +31,29 @@
 ---
 
 ## Details
+
+### [2026-11-07] 2.6 – `LocalMcpAdapter` (stdio + SSE) und SK-Plugin-Brücke
+- **Status:** ✅
+- **Dateien:**
+  - `src/Core/Services/LocalMcpAdapter.cs` (neu – stdio/SSE-Transport, Verbindungszustand, Werkzeugerkennung, `CreateKernelPlugin`)
+  - `src/Core/Services/McpPluginFactory.cs` (neu – `Create`, `NormalizePluginName`)
+  - `src/Core/Interfaces/IMCPServerAdapter.cs` (erweitert – `KernelPlugin CreateKernelPlugin()`)
+  - `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (Registrierung `IMCPServerAdapter` → `LocalMcpAdapter`)
+  - `src/Core/AvaloniaAgentWorkspace.Core.csproj` (neues Paket `ModelContextProtocol` 2.4.0)
+  - `tests/AvaloniaAgentWorkspace.Tests/McpAdapterTests.cs` (neu – 17 Tests)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen, 0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (51/51 grün)
+- **Entscheidungen:**
+  - **Offizielles `ModelContextProtocol`-SDK statt eigenem JSON-RPC:** `McpClient.CreateAsync` + `StdioClientTransport` / `HttpClientTransport` übernehmen Handshake, Protokollversion und Stream-Abbau. Selbst geschriebenes JSON-RPC wäre nicht wartbar.
+  - **Keine eigene Funktions-Factory:** Semantic Kernel 1.82 bringt `AIFunctionExtensions.AsKernelFunction(AIFunction)` mit, und `McpClientTool` **ist** ein `AIFunction`. Damit genügt `tools.Select(t => t.AsKernelFunction())` + `KernelPluginFactory.CreateFromFunctions(...)` – die zunächst geschriebene `McpToolFunctionFactory` (manuelles JSON-Argument-Binding) wurde deshalb wieder **gelöscht**.
+  - **`CreateKernelPlugin` im Kontrakt:** Der Aufrufer (Chat/Runtime) soll nicht wissen müssen, ob hinter einem Adapter stdio oder SSE steckt; das Plugin entsteht deshalb an der Adaptergrenze – und nur im Zustand `Connected`.
+  - **Plugin-Namen normalisieren:** MCP-Servernamen dürfen Leerzeichen/Bindestriche enthalten, SK erlaubt nur Buchstaben, Ziffern und `_`. `NormalizePluginName` macht daraus einen gültigen Namen und verhindert so den Laufzeitfehler von `KernelPluginFactory`.
+  - **`IsError` wird als Text zurückgegeben:** Ein fehlgeschlagener Werkzeugaufruf ist für das Modell eine Information, keine Ausnahme; nur der Transport selbst wirft.
+  - **Timeouts aus `TimeoutSeconds`:** Verbindungsaufbau und Werkzeugerkennung teilen sich ein verknüpftes `CancellationTokenSource`.
+- **Gotchas:**
+  - **`KernelPluginFactory` liegt in `Microsoft.SemanticKernel.Core`, nicht in `.Abstractions`** – nur über das Meta-Paket `Microsoft.SemanticKernel` verfügbar.
+  - **`KernelPluginCollection` nimmt kein `McpClientTool`:** `kernel.Plugins.Add` erwartet ein `KernelPlugin`, deshalb der Umweg über `KernelPluginFactory`.
+  - **Semantic Kernel spricht MCP nicht selbst:** SK enthält keinen MCP-Namespace und keinen Transport – nur die `AIFunction`-Brücke. Das Protokoll lebt vollständig im `ModelContextProtocol`-SDK (`AddMcpServer` deckt nur die Serverseite ab).
+  - **Kein Offline-Roundtrip testbar:** Die Tests decken Konfigurationsfehler, Zustandsübergänge und die Plugin-Brücke ab; ein echter Serverdialog braucht einen installierten MCP-Server.
 
 ### [2026-11-07] 2.5 – `IMCPServerAdapter` und MCP-Modelle
 - **Status:** ✅

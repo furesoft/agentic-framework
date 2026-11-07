@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Models;
+using Microsoft.SemanticKernel;
 
 namespace AvaloniaAgentWorkspace.Core.Interfaces;
 
@@ -39,6 +40,13 @@ public interface IMCPServerAdapter : IAsyncDisposable
         string toolName,
         IReadOnlyDictionary<string, object?> arguments,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Verpackt die Werkzeuge des Servers in ein Semantic-Kernel-Plugin, damit der Kernel
+    /// sie wie eigene Plugins aufrufen kann. Die Argumente werden vom SDK übersetzt.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Es besteht keine Verbindung.</exception>
+    KernelPlugin CreateKernelPlugin();
 
     /// <summary>Beendet die Verbindung (Prozess bzw. HTTP-Stream) und leert <see cref="Tools"/>.</summary>
     Task DisconnectAsync(CancellationToken cancellationToken = default);

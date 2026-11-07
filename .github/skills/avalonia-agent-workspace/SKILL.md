@@ -43,7 +43,7 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - `ISemanticKernelService` kapselt Kernel + Chat-History + Streaming
 - `Plugins/BuiltIn/BuiltInPlugins` liefert die Standard-Plugins `Time`, `FileIO`, `Http`, `SystemInfo` (Registrierung im DI-Factory-Lambda von `AddCoreServices`)
 - `INuGetPluginLoader`/`DynamicPluginLoader` laden Plugins in collectible `AssemblyLoadContext`
-- `IMCPServerAdapter`/`LocalMcpAdapter` übersetzen MCP-Tools in SK-Funktionen
+- `IMCPServerAdapter`/`LocalMcpAdapter` übersetzen MCP-Tools in SK-Funktionen (`CreateKernelPlugin`); Transport/Protokoll kommt aus dem `ModelContextProtocol`-SDK 2.4.0
 - `Models/McpServerConfiguration` beschreibt Stdio- (Command/Arguments) und SSE-Server (Url/Headers) in einem JSON-serialisierbaren Objekt
 
 ## Gotchas (gesammelt)
@@ -75,6 +75,12 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[Assets]** ICO generieren statt malen: `powershell -File tools/New-AppIcon.ps1`; Einträge ≥ 256 px brauchen Dimensions-Byte `0`, PNG-Codierung ist ab Vista erlaubt (9 Auflösungen ≈ 18 KB).
 - **[Assets]** `System.Drawing.Icon.ToBitmap()` wirft bei PNG-codierten 256-px-Einträgen `ArgumentOutOfRangeException` → zur Vorschau den ICO-Container manuell parsen und den PNG-Frame extrahieren.
 - **[PowerShell 5.1]** `$PSScriptRoot` ist leer, solange `param()`-Defaults ausgewertet werden → Default-Pfade im Skriptrumpf auflösen.
+- **[MCP]** Semantic Kernel spricht **kein** MCP: `Microsoft.SemanticKernel.*` enthält keinen MCP-Namespace/Transport. Protokoll = `ModelContextProtocol.Core` (`McpClient`, `StdioClientTransport`, `HttpClientTransport`), Serverseite = `AddMcpServer` im Paket `ModelContextProtocol`.
+- **[MCP]** Brücke zu SK ist eingebaut: `McpClientTool : Microsoft.Extensions.AI.AIFunction` + `AIFunctionExtensions.AsKernelFunction()` → `KernelPluginFactory.CreateFromFunctions(name, description, functions)`. **Kein** eigenes JSON-Argument-Binding schreiben.
+- **[MCP]** `KernelPluginFactory` liegt in `Microsoft.SemanticKernel.Core`, nicht in `.Abstractions`; `KernelPluginCollection.Add` nimmt nur `KernelPlugin` (kein `McpClientTool`).
+- **[MCP]** SK-Pluginnamen erlauben nur Buchstaben/Ziffern/`_` → Servernamen normalisieren (Leerzeichen/Bindestriche), sonst wirft `KernelPluginFactory`.
+- **[MCP]** `Microsoft.Extensions.AI.Abstractions` 10.x enthält `HostedMcpServerTool`/`McpServerToolCallContent` – das ist die **serverseitige** Hosted-Variante, kein lokaler MCP-Client; nicht verwechseln.
+- **[PowerShell 5.1]** Reflection über net9-Assemblies scheitert (`System.Runtime, Version=9.0.0.0` nicht gefunden) → temporäres `dotnet`-Konsolenprojekt für API-Probes, danach löschen.
 
 ## Offene Fragen / zu verifizieren
 
