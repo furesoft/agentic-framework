@@ -9,12 +9,16 @@ namespace AvaloniaAgentWorkspace.App.ViewModels;
 /// </summary>
 public sealed class MainViewModel : ViewModelBase
 {
-    public MainViewModel(ILocalizationService localization, SettingsViewModel settings)
+    public MainViewModel(
+        ILocalizationService localization,
+        ChatViewModel chat,
+        SettingsViewModel settings)
     {
         ArgumentNullException.ThrowIfNull(localization);
+        ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(settings);
 
-        ChatPage = new PlaceholderViewModel(localization, "Chat.Title");
+        ChatPage = chat;
         AgentEditorPage = new PlaceholderViewModel(localization, "AgentEditor.Title");
         PromptBuilderPage = new PlaceholderViewModel(localization, "PromptBuilder.Title");
         MarketplacePage = new PlaceholderViewModel(localization, "Marketplace.Title");
@@ -23,7 +27,7 @@ public sealed class MainViewModel : ViewModelBase
     }
 
     /// <summary>Page of the chat area.</summary>
-    public PlaceholderViewModel ChatPage { get; }
+    public ChatViewModel ChatPage { get; }
 
     /// <summary>Page of the agent management.</summary>
     public PlaceholderViewModel AgentEditorPage { get; }

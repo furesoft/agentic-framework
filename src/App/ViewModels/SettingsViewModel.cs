@@ -16,6 +16,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly ILocalizationService _localization;
     private readonly IAppSettingsService _settings;
     private readonly ISemanticKernelService _kernel;
+    private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
 
     public SettingsViewModel(
         ILocalizationService localization,
@@ -47,7 +48,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         _selectedAccent = FindAccent(_settings.Current.AccentColor);
 
-        _localization.CultureChanged += OnCultureChanged;
+        // The localization service stores culture handlers as weak references, so the
+        // delegate needs a strong root here to stay subscribed.
+        _cultureHandler = OnCultureChanged;
+        _localization.CultureChanged += _cultureHandler;
     }
 
     public ObservableCollection<CultureOption> Cultures { get; }

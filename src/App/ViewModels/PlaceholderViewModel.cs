@@ -10,6 +10,7 @@ namespace AvaloniaAgentWorkspace.App.ViewModels;
 public sealed class PlaceholderViewModel : ObservableObject
 {
     private readonly ILocalizationService _localization;
+    private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
 
     public PlaceholderViewModel(ILocalizationService localization, string titleKey)
     {
@@ -17,7 +18,11 @@ public sealed class PlaceholderViewModel : ObservableObject
 
         _localization = localization;
         TitleKey = titleKey;
-        _localization.CultureChanged += (_, _) => OnCultureChanged();
+
+        // The localization service stores culture handlers as weak references, so the
+        // delegate needs a strong root here to stay subscribed.
+        _cultureHandler = (_, _) => OnCultureChanged();
+        _localization.CultureChanged += _cultureHandler;
     }
 
     public string TitleKey { get; }

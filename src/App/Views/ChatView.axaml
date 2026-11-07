@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
+             xmlns:pui="using:PleasantUI.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="AvaloniaAgentWorkspace.App.Views.ChatView"
+             x:DataType="vm:ChatViewModel">
+
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16" Margin="24,24,24,16">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="{Binding ClearLabel}" Command="{Binding ClearCommand}" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" Name="MessageScroller" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding EmptyState}"
+                           IsVisible="{Binding IsEmpty}"
+                           Opacity="0.6"
+                           TextWrapping="Wrap"
+                           Margin="0,24,0,0" />
+
+                <ItemsControl ItemsSource="{Binding Messages}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ChatMessageItemViewModel">
+                            <pui:PleasantBorder Margin="0,0,0,8">
+                                <StackPanel Margin="12" Spacing="4">
+                                    <TextBlock Text="{Binding Author}"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Opacity="0.7" />
+                                    <SelectableTextBlock Text="{Binding Content}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </pui:PleasantBorder>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2" Spacing="8">
+            <TextBlock Text="{Binding StatusMessage}"
+                       IsVisible="{Binding HasStatus}"
+                       Opacity="0.7"
+                       TextWrapping="Wrap" />
+
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBox Grid.Column="0"
+                         Text="{Binding Input, Mode=TwoWay}"
+                         PlaceholderText="{Binding InputPlaceholder}"
+                         AcceptsReturn="False">
+                    <TextBox.KeyBindings>
+                        <KeyBinding Gesture="Enter" Command="{Binding SendCommand}" />
+                    </TextBox.KeyBindings>
+                </TextBox>
+
+                <Button Grid.Column="1"
+                        Content="{Binding SendLabel}"
+                        Command="{Binding SendCommand}"
+                        IsDefault="True" />
+
+                <Button Grid.Column="2"
+                        Content="{Binding StopLabel}"
+                        Command="{Binding StopCommand}" />
+            </Grid>
+        </StackPanel>
+    </Grid>
+</UserControl>

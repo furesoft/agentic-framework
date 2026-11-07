@@ -11,6 +11,8 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 5.2 | Streaming-Antworten in der Chat-UI | 🧪 |
+| 2026-11-07 | 5.1 | `ChatView` + `ChatViewModel` mit Verlauf, Senden und Stoppen | ✅ |
 | 2026-11-07 | UI.5 | UI-Strings vollständig lokalisiert (Sprachnamen, `ViewLocator`-Fallback) | ✅ |
 | 2026-11-07 | REPO.1 | Fremdänderungen übernommen (ToolKit-Dictionary entfernt, `.fake` ignoriert) | ✅ |
 | 2026-11-07 | UI.2.1 | Navigations-Labels sichtbar (`Header` + `Title` in `NavigationViewItem`) | ✅ |
@@ -40,6 +42,27 @@
 ---
 
 ## Details
+
+### [2026-11-07] 5.1 – `ChatView` + `ChatViewModel`
+- **Status:** ✅ (Build/Test) · Sichtprüfung offen
+- **Dateien:**
+  - `src/App/ViewModels/ChatMessageItemViewModel.cs` (neu) – Sprechblase mit `Role`, mutablem `Content` (für Streaming), lokalisiertem `Author`, `ToModel()` für den Kernel-Aufruf und `RefreshLocalizedText()`
+  - `src/App/ViewModels/ChatViewModel.cs` (neu) – `ObservableCollection<ChatMessageItemViewModel> Messages`, `Input`, `IsBusy`, `StatusMessage`/`HasStatus`, `IsEmpty`; `SendCommand` (CanExecute: nicht beschäftigt + Eingabe nicht leer), `StopCommand` (`CancellationTokenSource.Cancel`), `ClearCommand`
+  - `src/App/Views/ChatView.axaml` / `.axaml.cs` (neu) – Verlauf als `ItemsControl` in `ScrollViewer` mit `PleasantBorder`-Blasen und `SelectableTextBlock`; Code-Behind scrollt bei neuen/aktualisierten Nachrichten ans Ende
+  - `src/App/ViewModels/MainViewModel.cs` – `ChatPage` ist jetzt `ChatViewModel`, zusätzlicher Ctor-Parameter
+  - `src/App/App.axaml.cs` – `ChatViewModel` als Singleton registriert
+  - `src/App/ViewModels/SettingsViewModel.cs`, `PlaceholderViewModel.cs` – Culture-Handler in einem Feld festgehalten
+  - `src/Core/Localization/Lang/de.json` / `en.json` – `Chat.Clear`, `Chat.EmptyState`, `Chat.RoleUser`, `Chat.RoleAssistant`, `Chat.RoleSystem`, `Chat.RoleTool`, `Chat.Cancelled`, `Chat.SendFailed`
+- **Verifikation:** `dotnet build` → 0 Warnungen / 0 Fehler; `dotnet test` → 95/95 grün
+- **Entscheidungen:** Senden läuft über `StreamAsync` (Task 5.2), damit die Antwort beim Eintreffen sichtbar wächst. Historie wird als `ChatMessageModel`-Liste **vor** dem Anhängen der neuen Blasen aufgebaut; die Assistant-Blasen werden leer angelegt und beim ersten Fragment gefüllt. `Stop` cancelt über ein `CancellationTokenSource`-Feld. Bei Fehler wird die leere Assistant-Blase wieder entfernt, damit kein leerer Kasten stehen bleibt. Enter sendet (`KeyBinding` am `TextBox` **und** `IsDefault` am Button) — ein doppelter Aufruf ist ausgeschlossen, weil `CanSend` nach dem Leeren der Eingabe `false` liefert. `ChatViewModel` implementiert heute schon das Streaming-Ziel von 5.2.
+- **Gotchas:** `TextBox.Watermark` ist in Avalonia 12 obsolet (AVLN5001) → `PlaceholderText`. `LocalizationService.CultureChanged` hält Handler nur als `WeakReference` — ein Method-Group- oder Lambda-Abo ohne starken Verweis wird eingesammelt, dann bleibt die UI in der alten Sprache stehen; deshalb hält jeder ViewModel das Delegate in einem Feld. `PleasantBorder` wird ohne eigene `Padding`-Angabe verwendet (Innenabstand über ein inneres `StackPanel`), weil das Control seinen Inhalt über ein Template präsentiert.
+
+### [2026-11-07] 5.2 – Streaming-Antworten in der Chat-UI
+- **Status:** 🧪 (Code vorhanden, Live-Prüfung braucht laufendes LM Studio)
+- **Dateien:** siehe 5.1 (`ChatViewModel.SendAsync`, `ChatMessageItemViewModel.Content`)
+- **Verifikation:** `dotnet build` → 0 Warnungen / 0 Fehler; Sichtprüfung mit Modell steht aus (Task 1.4 ist ebenfalls 🧪)
+- **Entscheidungen:** `await foreach` über `ISemanticKernelService.StreamAsync` ohne `ConfigureAwait(false)`, damit die Fortsetzung auf dem UI-Thread läuft und `ObservableCollection`/`Content` thread-sicher aktualisiert werden.
+- **Gotchas:** Wächst der Text pro Fragment ohne `StringBuilder`, entstehen quadratische Kopien — deshalb puffert `SendAsync` in einem `StringBuilder` und setzt `Content` aus dessen Stand.
 
 ### [2026-11-07] UI.5 – UI-Strings vollständig lokalisiert
 - **Status:** ✅
