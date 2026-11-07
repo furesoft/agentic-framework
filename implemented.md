@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 4.1 | `AgentEditorView` + `AgentEditorViewModel` (Agenten-Liste mit Detailformular) | ✅ |
 | 2026-11-07 | 5.2 | Streaming-Antworten in der Chat-UI | 🧪 |
 | 2026-11-07 | 5.1 | `ChatView` + `ChatViewModel` mit Verlauf, Senden und Stoppen | ✅ |
 | 2026-11-07 | UI.5 | UI-Strings vollständig lokalisiert (Sprachnamen, `ViewLocator`-Fallback) | ✅ |
@@ -42,6 +43,19 @@
 ---
 
 ## Details
+
+### [2026-11-07] 4.1 – `AgentEditorView` + `AgentEditorViewModel`
+- **Status:** ✅
+- **Dateien:**
+  - `src/App/ViewModels/AgentItemViewModel.cs` (neu) – beobachtbare Projektion von `AgentConfig` (`Name`, `Description`, `SystemPrompt`, `Model`, `Temperature`, `MaxTokens`, `PluginList` als Komma-Text) mit `FromModel(...)`/`ToModel()`
+  - `src/App/ViewModels/AgentEditorViewModel.cs` (neu) – `ObservableCollection<AgentItemViewModel> Agents`, `SelectedAgent`/`HasSelection`, `NewCommand`, `DeleteCommand`, lokalisierte Labels
+  - `src/App/Views/AgentEditorView.axaml` / `.axaml.cs` (neu) – zweispaltig: Liste mit Neu/Löschen-Buttons links, Formular rechts (`TextBox`, zwei `NumericUpDown`, Plugin-Feld), gesamtes Formular über `IsEnabled="{Binding HasSelection}"` gesperrt
+  - `src/App/ViewModels/MainViewModel.cs` – `AgentEditorPage` ist jetzt `AgentEditorViewModel`
+  - `src/App/App.axaml.cs` – `AgentEditorViewModel` als Singleton registriert
+  - `src/Core/Localization/Lang/de.json` / `en.json` – 15 neue `AgentEditor.*`-Keys (Feld-Labels, Hinweise, Beispiel-Agent)
+- **Verifikation:** `dotnet build` → 0 Warnungen / 0 Fehler; `dotnet test` → 95/95 grün
+- **Entscheidungen:** Das Formular bindet **direkt** an `SelectedAgent.*` statt an Pufferfelder — dadurch gibt es keinen „Speichern“-Zwischenschritt, der ohne Persistenz (Task 4.2) nur eine Illusion wäre; die Liste ist die einzige Quelle. `AgentItemViewModel` existiert, weil `AgentConfig` ein POCO ohne `INotifyPropertyChanged` ist — ohne Projektion würde die ListBox den bearbeiteten Namen erst nach einem Neuaufbau zeigen. `Temperature`/`MaxTokens` sind `decimal?`, weil `NumericUpDown.Value` `decimal?` ist; die Umrechnung nach `double`/`int?` passiert in `ToModel()`. Plugin-Namen werden als Komma-Text editiert und beim Materialisieren geparst. Der Beispiel-Agent wird aus lokalisierten Keys erzeugt (Regel W6); ein späterer Sprachwechsel lokalisiert ihn **nicht** nach, weil er ab dann Nutzerdaten ist.
+- **Gotchas:** `TextBox.VerticalScrollBarVisibility` existiert in Avalonia 12 nicht mehr als eigene Property (AVLN2000) — bei `AcceptsReturn="True"` scrollt das Control von selbst. Der `PersistenceHint` ist bewusst temporär und wird mit Task 4.2 entfernt.
 
 ### [2026-11-07] 5.1 – `ChatView` + `ChatViewModel`
 - **Status:** ✅ (Build/Test) · Sichtprüfung offen

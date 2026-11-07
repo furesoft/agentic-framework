@@ -1,0 +1,105 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
+             x:Class="AvaloniaAgentWorkspace.App.Views.AgentEditorView"
+             x:DataType="vm:AgentEditorViewModel">
+
+    <Grid Margin="24" RowDefinitions="Auto,*" RowSpacing="16">
+        <StackPanel Grid.Row="0" Spacing="4">
+            <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="260,*" ColumnSpacing="24">
+            <!-- Agent list on the left, detail form on the right. -->
+            <Grid Grid.Column="0" RowDefinitions="*,Auto" RowSpacing="8">
+                <ListBox Grid.Row="0"
+                         ItemsSource="{Binding Agents}"
+                         SelectedItem="{Binding SelectedAgent, Mode=TwoWay}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AgentItemViewModel">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Description}"
+                                           FontSize="12"
+                                           Opacity="0.7"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                    <Button Content="{Binding NewLabel}" Command="{Binding NewCommand}" />
+                    <Button Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" />
+                </StackPanel>
+            </Grid>
+
+            <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="16"
+                            MaxWidth="560"
+                            HorizontalAlignment="Left"
+                            IsEnabled="{Binding HasSelection}">
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding NameLabel}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding SelectedAgent.Name, Mode=TwoWay}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding DescriptionLabel}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding SelectedAgent.Description, Mode=TwoWay}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding SystemPromptLabel}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding SelectedAgent.SystemPrompt, Mode=TwoWay}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 Height="140"
+                                 VerticalContentAlignment="Top" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding ModelLabel}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding SelectedAgent.Model, Mode=TwoWay}"
+                                 PlaceholderText="{Binding ModelHint}" />
+                    </StackPanel>
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                        <StackPanel Grid.Column="0" Spacing="4">
+                            <TextBlock Text="{Binding TemperatureLabel}" FontWeight="SemiBold" />
+                            <NumericUpDown Value="{Binding SelectedAgent.Temperature, Mode=TwoWay}"
+                                           Minimum="0"
+                                           Maximum="2"
+                                           Increment="0.1"
+                                           FormatString="0.0" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="{Binding MaxTokensLabel}" FontWeight="SemiBold" />
+                            <NumericUpDown Value="{Binding SelectedAgent.MaxTokens, Mode=TwoWay}"
+                                           Minimum="0"
+                                           Maximum="1000000"
+                                           Increment="256" />
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding PluginsLabel}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding SelectedAgent.PluginList, Mode=TwoWay}"
+                                 PlaceholderText="{Binding PluginsHint}" />
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding PersistenceHint}"
+                               FontSize="12"
+                               Opacity="0.6"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

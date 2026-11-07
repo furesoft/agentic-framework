@@ -123,8 +123,7 @@ AvaloniaAgentWorkspace/
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
-| 4.1 | Create `AgentEditorView` + `AgentEditorViewModel` | ☐ | P0 | - | CRUD for agent configs |
-| 4.2 | Implement Agent Config JSON serialization (prompt, temp, plugins) | ☐ | P0 | 4.1 | Save/load works |
+| 4.2 | Implement Agent Config JSON serialization (prompt, temp, plugins) | ☐ | P0 | - | Save/load works |
 | 4.3 | Create `PromptBuilderView` + `PromptBuilderViewModel` | ☐ | P0 | - | CO-STAR framework UI |
 | 4.4 | Implement CO-STAR Prompt Generator (Context, Objective, Style, Tone, Audience, Response) | ☐ | P0 | 4.3 | Generates structured prompts |
 | 4.5 | Variable Injection: `{{current_date}}`, `{{user_name}}`, `{{clipboard}}`, `{{installed_plugins}}` | ☐ | P1 | 4.4 | Placeholders resolve at runtime |
