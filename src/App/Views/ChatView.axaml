@@ -7,6 +7,7 @@
              xmlns:ac="using:AdaptiveCards.Rendering.Avalonia"
              xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
              xmlns:pui="using:PleasantUI.Controls"
+             xmlns:puiicons="using:PleasantUI"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
@@ -84,13 +85,145 @@
                 </Animation>
             </Style.Animations>
         </Style>
+
+        <!-- Bubbles: aligned by role and width limited, the look comes from the PleasantUI theme. -->
+        <Style Selector="pui|PleasantBorder.bubble">
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="MaxWidth" Value="640" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+
+        <Style Selector="pui|PleasantBorder.bubble.user">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+
+        <!-- The copy buttons stay invisible until the pointer is over the bubble. -->
+        <Style Selector="StackPanel.bubbleActions">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+
+        <Style Selector="pui|PleasantBorder.bubble:pointerover StackPanel.bubbleActions">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="IsHitTestVisible" Value="True" />
+        </Style>
+
+        <Style Selector="Button.bubbleAction">
+            <Setter Property="Padding" Value="2" />
+            <Setter Property="MinWidth" Value="0" />
+        </Style>
+
+        <Style Selector="Button.sessionEntry">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="Opacity" Value="0.7" />
+        </Style>
+
+        <Style Selector="Button.sessionEntry.active">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style Selector="Button.sessionAction">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="2" />
+        </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16" Margin="24,24,24,16">
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
-            <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
+    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" Margin="24,24,24,16">
+        <pui:PleasantBorder Grid.Column="0"
+                            Width="240"
+                            IsVisible="{Binding IsSessionListVisible}">
+            <Grid RowDefinitions="Auto,*" RowSpacing="8" Margin="8">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="{Binding SessionListTitle}"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Grid.Column="1"
+                            Command="{Binding NewSessionCommand}"
+                            ToolTip.Tip="{Binding NewSessionLabel}">
+                        <PathIcon Data="{x:Static puiicons:MaterialIcons.Plus}" Width="14" Height="14" />
+                    </Button>
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding SessionItems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ChatSessionItemViewModel">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="2" Margin="0,0,0,4">
+                                    <Button Grid.Column="0"
+                                            Classes="sessionEntry"
+                                            Classes.active="{Binding IsActive}"
+                                            Command="{Binding ActivateCommand}"
+                                            IsVisible="{Binding !IsEditing}">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding Title}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Timestamp}"
+                                                       FontSize="11"
+                                                       Opacity="0.6" />
+                                        </StackPanel>
+                                    </Button>
+
+                                    <TextBox Grid.Column="0"
+                                             Text="{Binding EditTitle, Mode=TwoWay}"
+                                             IsVisible="{Binding IsEditing}">
+                                        <TextBox.KeyBindings>
+                                            <KeyBinding Gesture="Enter" Command="{Binding ConfirmRenameCommand}" />
+                                            <KeyBinding Gesture="Escape" Command="{Binding CancelRenameCommand}" />
+                                        </TextBox.KeyBindings>
+                                    </TextBox>
+
+                                    <StackPanel Grid.Column="1"
+                                                Orientation="Horizontal"
+                                                IsVisible="{Binding !IsEditing}">
+                                        <Button Classes="sessionAction"
+                                                Command="{Binding BeginRenameCommand}"
+                                                ToolTip.Tip="{Binding RenameTooltip}">
+                                            <PathIcon Data="{x:Static puiicons:MaterialIcons.PencilOutline}" Width="12" Height="12" />
+                                        </Button>
+                                        <Button Classes="sessionAction"
+                                                Command="{Binding DeleteCommand}"
+                                                ToolTip.Tip="{Binding DeleteTooltip}">
+                                            <PathIcon Data="{x:Static puiicons:MaterialIcons.DeleteOutline}" Width="12" Height="12" />
+                                        </Button>
+                                    </StackPanel>
+
+                                    <Button Grid.Column="1"
+                                            Classes="sessionAction"
+                                            Command="{Binding ConfirmRenameCommand}"
+                                            IsVisible="{Binding IsEditing}">
+                                        <PathIcon Data="{x:Static puiicons:MaterialIcons.Check}" Width="12" Height="12" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </pui:PleasantBorder>
+
+        <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="16">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+            <Button Grid.Column="0"
+                    Command="{Binding ToggleSessionListCommand}"
+                    ToolTip.Tip="{Binding ToggleSessionListTooltip}"
+                    VerticalAlignment="Center">
+                <PathIcon Data="{x:Static puiicons:MaterialIcons.Menu}" Width="16" Height="16" />
+            </Button>
+
+            <TextBlock Grid.Column="1"
+                       Text="{Binding Title}"
+                       FontSize="24"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center"
+                       Margin="4,0,0,0" />
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <TextBlock Text="{Binding AgentLabel}"
                            IsVisible="{Binding HasAgents}"
                            Opacity="0.7"
@@ -115,7 +248,11 @@
                            VerticalAlignment="Center" />
             </StackPanel>
 
-            <Button Grid.Column="2" Content="{Binding ClearLabel}" Command="{Binding ClearCommand}" />
+            <Button Grid.Column="3"
+                    Content="{Binding NewSessionLabel}"
+                    Command="{Binding NewSessionCommand}" />
+
+            <Button Grid.Column="4" Content="{Binding ClearLabel}" Command="{Binding ClearCommand}" />
         </Grid>
 
         <ScrollViewer Grid.Row="1" Name="MessageScroller" VerticalScrollBarVisibility="Auto">
@@ -129,15 +266,35 @@
                 <ItemsControl ItemsSource="{Binding Messages}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:ChatMessageItemViewModel">
-                            <pui:PleasantBorder Margin="0,0,0,8">
+                            <pui:PleasantBorder Classes="bubble"
+                                                Classes.user="{Binding IsUser}">
                                 <StackPanel Margin="12" Spacing="4">
-                                    <TextBlock Text="{Binding Author}"
-                                               FontSize="12"
-                                               FontWeight="SemiBold"
-                                               Opacity="0.7" />
-                                    <SelectableTextBlock Text="{Binding Content}"
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                        <TextBlock Text="{Binding Author}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Opacity="0.7"
+                                                   VerticalAlignment="Center" />
+
+                                        <StackPanel Grid.Column="1"
+                                                    Classes="bubbleActions"
+                                                    Orientation="Horizontal">
+                                            <Button Classes="bubbleAction"
+                                                    Command="{Binding CopyTextCommand}"
+                                                    ToolTip.Tip="{Binding CopyTextTooltip}">
+                                                <PathIcon Data="{x:Static puiicons:MaterialIcons.ContentCopy}" Width="12" Height="12" />
+                                            </Button>
+                                            <Button Classes="bubbleAction"
+                                                    Command="{Binding CopyMarkdownCommand}"
+                                                    ToolTip.Tip="{Binding CopyMarkdownTooltip}">
+                                                <PathIcon Data="{x:Static puiicons:MaterialIcons.LanguageMarkdownOutline}" Width="12" Height="12" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <SelectableTextBlock Text="{Binding PlainText}"
                                                          TextWrapping="Wrap"
-                                                         IsVisible="{Binding IsUser}" />
+                                                         IsVisible="{Binding IsPlainText}" />
                                     <controls:MarkdownView Markdown="{Binding MarkdownContent}"
                                                            IsVisible="{Binding IsAssistant}" />
                                     <ItemsControl ItemsSource="{Binding Cards}"
@@ -151,6 +308,12 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+
+                                    <TextBlock Text="{Binding CopyError}"
+                                               IsVisible="{Binding HasCopyError}"
+                                               FontSize="11"
+                                               Opacity="0.7"
+                                               TextWrapping="Wrap" />
                                 </StackPanel>
                             </pui:PleasantBorder>
                         </DataTemplate>
@@ -169,6 +332,31 @@
         </ScrollViewer>
 
         <StackPanel Grid.Row="2" Spacing="8">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding HasAgents}">
+                <TextBlock Text="{Binding ModelLabel}"
+                           Opacity="0.7"
+                           VerticalAlignment="Center" />
+
+                <ComboBox Grid.Column="1"
+                          ItemsSource="{Binding ModelOptions}"
+                          SelectedItem="{Binding SelectedModelOption, Mode=TwoWay}"
+                          PlaceholderText="{Binding ModelPlaceholder}"
+                          IsEnabled="{Binding CanChangeModel}"
+                          HorizontalAlignment="Left"
+                          MinWidth="280">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ChatModelOption">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding Caption}" />
+                                <TextBlock Text="{Binding Hint}"
+                                           IsVisible="{Binding HasHint}"
+                                           Opacity="0.6" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </Grid>
+
             <pui:PleasantBorder IsVisible="{Binding IsServiceUnavailable}"
                                 BorderBrush="#C05B4D">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="12">
@@ -214,5 +402,6 @@
                         Command="{Binding StopCommand}" />
             </Grid>
         </StackPanel>
+        </Grid>
     </Grid>
 </UserControl>

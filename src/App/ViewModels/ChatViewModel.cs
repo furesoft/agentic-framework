@@ -30,12 +30,18 @@ public sealed partial class ChatViewModel : ViewModelBase
     private readonly ILlmAvailabilityService _availability;
     private readonly IChatSessionStore _sessionStore;
     private readonly IClipboardWriter _clipboardWriter;
+    private readonly IModelCatalogService _catalog;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private readonly EventHandler _agentsChangedHandler;
     private readonly EventHandler<LlmAvailabilityChangedEventArgs> _availabilityHandler;
 
     private CancellationTokenSource? _cancellation;
     private bool _isReloadingAgents;
+
+    /// <summary>Guards the model selection while the chooser is rebuilt from code.</summary>
+    private bool _isSyncingModelOption;
+
+    private IReadOnlyList<ModelCatalogEntry> _availableModels = [];
 
     /// <summary>Initializes a new instance of the <see cref="ChatViewModel"/> class.</summary>
     /// <param name="localization">Localization service.</param>
@@ -47,13 +53,15 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// </param>
     /// <param name="sessionStore">Store that persists the conversations.</param>
     /// <param name="clipboardWriter">Clipboard used by the copy commands of a bubble.</param>
+    /// <param name="catalog">Supplies the selectable models for the chooser above the input.</param>
     public ChatViewModel(
         ILocalizationService localization,
         ISemanticKernelService kernel,
         IAgentConfigStore agentStore,
         ILlmAvailabilityService availability,
         IChatSessionStore sessionStore,
-        IClipboardWriter clipboardWriter)
+        IClipboardWriter clipboardWriter,
+        IModelCatalogService catalog)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(kernel);
@@ -61,6 +69,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(availability);
         ArgumentNullException.ThrowIfNull(sessionStore);
         ArgumentNullException.ThrowIfNull(clipboardWriter);
+        ArgumentNullException.ThrowIfNull(catalog);
 
         _localization = localization;
         _kernel = kernel;
@@ -68,6 +77,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         _availability = availability;
         _sessionStore = sessionStore;
         _clipboardWriter = clipboardWriter;
+        _catalog = catalog;
 
         // The localization service keeps culture handlers in a weak-reference list,
         // so a plain lambda/method group would be collected. Holding the delegate here
@@ -86,6 +96,10 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         ReloadAgents();
         ReloadSessions();
+
+        // The provider may be offline; the chooser then keeps the agent default and reports the
+        // failure instead of blocking the page.
+        _ = LoadModelsAsync();
     }
 
     /// <summary>Gets the rendered message history.</summary>
@@ -95,10 +109,31 @@ public sealed partial class ChatViewModel : ViewModelBase
     public ObservableCollection<AgentConfig> Agents { get; } = [];
 
     /// <summary>Gets the known conversations, most recently used last.</summary>
-    public ObservableCollection<ChatSession> Sessions { get; } = [];
+    public ObservableCollection<ChatSessionItemViewModel> SessionItems { get; } = [];
+
+    /// <summary>Gets the models offered above the input.</summary>
+    public ObservableCollection<ChatModelOption> ModelOptions { get; } = [];
 
     /// <summary>Gets a value indicating whether at least one agent exists.</summary>
     public bool HasAgents => Agents.Count > 0;
+
+    /// <summary>Gets a value indicating whether the model can be changed right now.</summary>
+    public bool CanChangeModel => !IsBusy;
+
+    /// <summary>Gets the localized label in front of the model chooser.</summary>
+    public string ModelLabel => _localization["Chat.Model.Label"];
+
+    /// <summary>Gets the localized placeholder of the model chooser.</summary>
+    public string ModelPlaceholder => _localization["Chat.Model.Placeholder"];
+
+    /// <summary>Gets the localized headline of the session list.</summary>
+    public string SessionListTitle => _localization["Chat.Session.Title"];
+
+    /// <summary>Gets the localized label of the "new conversation" button.</summary>
+    public string NewSessionLabel => _localization["Chat.Session.New"];
+
+    /// <summary>Gets the localized tooltip of the button that shows and hides the session list.</summary>
+    public string ToggleSessionListTooltip => _localization["Chat.Session.Toggle"];
 
     /// <summary>Gets a value indicating whether the history is empty.</summary>
     public bool IsEmpty => Messages.Count == 0;
@@ -187,15 +222,24 @@ public sealed partial class ChatViewModel : ViewModelBase
     [ObservableProperty]
     private ChatSession? _activeSession;
 
+    [ObservableProperty]
+    private ChatModelOption? _selectedModelOption;
+
+    [ObservableProperty]
+    private bool _isLoadingModels;
+
+    [ObservableProperty]
+    private bool _isSessionListVisible = true;
+
     /// <summary>
     /// Starts a new, empty conversation and makes it the active one. The previous conversation is
-    /// kept in <see cref="Sessions"/>.
+    /// kept in <see cref="SessionItems"/>.
     /// </summary>
     [RelayCommand]
     private void NewSession()
     {
         var session = ChatSession.CreateEmpty(SelectedAgent?.Id);
-        Sessions.Add(session);
+        SessionItems.Add(CreateSessionItem(session));
         ActiveSession = session;
         PersistSessions();
     }
@@ -204,26 +248,26 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// Removes a conversation. Deleting the active one activates its neighbour; when the list runs
     /// empty a fresh conversation takes its place, so the page is never without a session.
     /// </summary>
-    /// <param name="session">Conversation to remove; ignored when <see langword="null"/>.</param>
+    /// <param name="item">Entry to remove; ignored when <see langword="null"/>.</param>
     [RelayCommand]
-    private void DeleteSession(ChatSession? session)
+    private void DeleteSession(ChatSessionItemViewModel? item)
     {
-        if (session is null)
+        if (item is null)
         {
             return;
         }
 
-        var wasActive = ReferenceEquals(session, ActiveSession);
-        Sessions.Remove(session);
+        var wasActive = ReferenceEquals(item.Session, ActiveSession);
+        SessionItems.Remove(item);
 
-        if (Sessions.Count == 0)
+        if (SessionItems.Count == 0)
         {
-            Sessions.Add(ChatSession.CreateEmpty(SelectedAgent?.Id));
+            SessionItems.Add(CreateSessionItem(ChatSession.CreateEmpty(SelectedAgent?.Id)));
         }
 
         if (wasActive)
         {
-            ActiveSession = Sessions[^1];
+            ActiveSession = SessionItems[^1].Session;
         }
 
         PersistSessions();
@@ -247,8 +291,14 @@ public sealed partial class ChatViewModel : ViewModelBase
         session.Title = title.Trim();
         session.HasCustomTitle = true;
         session.Touch();
+
+        SessionItems.FirstOrDefault(item => ReferenceEquals(item.Session, session))?.RefreshDerivedText();
         PersistSessions();
     }
+
+    /// <summary>Shows or hides the session list.</summary>
+    [RelayCommand]
+    private void ToggleSessionList() => IsSessionListVisible = !IsSessionListVisible;
 
     /// <summary>Sends the current input and streams the answer into the history.</summary>
     /// <returns>A task representing the asynchronous operation.</returns>
@@ -296,7 +346,7 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         try
         {
-            await foreach (var fragment in _kernel.StreamAsync(history, SelectedAgent, cancellation.Token))
+            await foreach (var fragment in _kernel.StreamAsync(history, ResolveRequestAgent(), cancellation.Token))
             {
                 builder.Append(fragment);
                 answer.Content = builder.ToString();
@@ -406,11 +456,23 @@ public sealed partial class ChatViewModel : ViewModelBase
         OnPropertyChanged(nameof(ServiceUnavailableTitle));
         OnPropertyChanged(nameof(ServiceUnavailableMessage));
         OnPropertyChanged(nameof(RetryConnectionLabel));
+        OnPropertyChanged(nameof(ModelLabel));
+        OnPropertyChanged(nameof(ModelPlaceholder));
+        OnPropertyChanged(nameof(SessionListTitle));
+        OnPropertyChanged(nameof(NewSessionLabel));
+        OnPropertyChanged(nameof(ToggleSessionListTooltip));
 
         foreach (var message in Messages)
         {
             message.RefreshLocalizedText();
         }
+
+        foreach (var item in SessionItems)
+        {
+            item.RefreshDerivedText();
+        }
+
+        RebuildModelOptions();
     }
 
     private void OnAgentsChanged(object? sender, EventArgs args) => ReloadAgents();
@@ -443,6 +505,42 @@ public sealed partial class ChatViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// Activates the agent with the given identifier, for callers outside the chat page such as
+    /// the tray menu. The agent is looked up in the already loaded list, so the chooser binding
+    /// keeps pointing at the same instance.
+    /// </summary>
+    /// <param name="agentId">The identifier of the agent to activate.</param>
+    /// <returns><see langword="true"/> when the agent exists and is now selected.</returns>
+    public bool TrySelectAgent(string? agentId)
+    {
+        if (string.IsNullOrWhiteSpace(agentId))
+        {
+            return false;
+        }
+
+        var match = FindAgent(agentId);
+
+        if (match is null)
+        {
+            // The store may have gained the agent after the last reload, for example because the
+            // agent editor saved it. Reloading once keeps the tray menu in sync with the store.
+            ReloadAgents();
+            match = FindAgent(agentId);
+        }
+
+        if (match is null)
+        {
+            return false;
+        }
+
+        SelectedAgent = match;
+        return true;
+    }
+
+    private AgentConfig? FindAgent(string agentId) =>
+        Agents.FirstOrDefault(agent => string.Equals(agent.Id, agentId, StringComparison.Ordinal));
+
     partial void OnSelectedAgentChanged(AgentConfig? value)
     {
         if (_isReloadingAgents || value is null)
@@ -459,6 +557,9 @@ public sealed partial class ChatViewModel : ViewModelBase
             ActiveSession.AgentId = value.Id;
             PersistSessions();
         }
+
+        // The agent default entry shows the agent's model, so the captions follow the switch.
+        RebuildModelOptions();
     }
 
     /// <summary>
@@ -469,29 +570,36 @@ public sealed partial class ChatViewModel : ViewModelBase
     {
         var document = _sessionStore.Load();
 
-        Sessions.Clear();
+        SessionItems.Clear();
 
         foreach (var session in document.Sessions)
         {
-            Sessions.Add(session);
+            SessionItems.Add(CreateSessionItem(session));
         }
 
-        var active = Sessions.FirstOrDefault(session => string.Equals(session.Id, document.ActiveSessionId, StringComparison.Ordinal))
-            ?? Sessions.FirstOrDefault();
+        var active = SessionItems.FirstOrDefault(item => string.Equals(item.Session.Id, document.ActiveSessionId, StringComparison.Ordinal))
+            ?? SessionItems.FirstOrDefault();
 
         if (active is null)
         {
-            active = ChatSession.CreateEmpty(SelectedAgent?.Id);
-            Sessions.Add(active);
-            ActiveSession = active;
+            var session = ChatSession.CreateEmpty(SelectedAgent?.Id);
+            SessionItems.Add(CreateSessionItem(session));
+            ActiveSession = session;
 
             // The document did not exist (first start) or held no session.
             PersistSessions();
             return;
         }
 
-        ActiveSession = active;
+        ActiveSession = active.Session;
     }
+
+    /// <summary>Wraps a conversation for the session list and wires its actions back to this page.</summary>
+    private ChatSessionItemViewModel CreateSessionItem(ChatSession session) =>
+        new(session, _localization, ActivateSession, DeleteSession, RenameSession);
+
+    /// <summary>Activates the conversation the user picked in the session list.</summary>
+    private void ActivateSession(ChatSessionItemViewModel item) => ActiveSession = item.Session;
 
     /// <summary>
     /// Applies a newly activated conversation: the running stream is aborted, the bubbles are
@@ -514,8 +622,16 @@ public sealed partial class ChatViewModel : ViewModelBase
             Messages.Add(new ChatMessageItemViewModel(_localization, _clipboardWriter, message.Role, message.Content));
         }
 
+        foreach (var item in SessionItems)
+        {
+            item.IsActive = ReferenceEquals(item.Session, newValue);
+        }
+
         StatusMessage = null;
         RestoreSessionAgent(newValue);
+
+        // The conversation carries its own model choice, so the chooser follows the session.
+        SyncModelSelection();
         PersistSessions();
     }
 
@@ -565,7 +681,7 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// Derives the conversation title from its first user message. A title the user set manually
     /// is never overwritten.
     /// </summary>
-    private static void UpdateAutoTitle(ChatSession session, string text)
+    private void UpdateAutoTitle(ChatSession session, string text)
     {
         if (session.HasCustomTitle || session.Messages.Count > 0)
         {
@@ -577,6 +693,8 @@ public sealed partial class ChatViewModel : ViewModelBase
         session.Title = collapsed.Length <= AutoTitleLength
             ? collapsed
             : string.Concat(collapsed.AsSpan(0, AutoTitleLength).TrimEnd(), "…");
+
+        SessionItems.FirstOrDefault(item => ReferenceEquals(item.Session, session))?.RefreshDerivedText();
     }
 
     /// <summary>Writes all conversations and the active one to disk; a failure is reported, not thrown.</summary>
@@ -585,7 +703,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         var document = new ChatSessionDocument
         {
             ActiveSessionId = ActiveSession?.Id,
-            Sessions = [.. Sessions],
+            Sessions = [.. SessionItems.Select(item => item.Session)],
         };
 
         try
@@ -596,5 +714,170 @@ public sealed partial class ChatViewModel : ViewModelBase
         {
             StatusMessage = _localization.Get("Chat.SessionSaveFailed", exception.Message);
         }
+    }
+
+    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanChangeModel));
+
+    /// <summary>
+    /// Stores the picked model with the active conversation. The agent's own model is stored as
+    /// "no override", so a later change in the agent editor still reaches this conversation.
+    /// </summary>
+    partial void OnSelectedModelOptionChanged(ChatModelOption? value)
+    {
+        if (_isSyncingModelOption || value is null)
+        {
+            return;
+        }
+
+        var session = ActiveSession;
+
+        if (session is null)
+        {
+            return;
+        }
+
+        var modelOverride = string.Equals(value.ModelId, SelectedAgent?.Model, StringComparison.Ordinal)
+            ? null
+            : value.ModelId;
+
+        if (string.Equals(session.ModelOverride, modelOverride, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        session.ModelOverride = modelOverride;
+        session.Touch();
+        PersistSessions();
+    }
+
+    /// <summary>Reloads the selectable models from the configured provider.</summary>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    [RelayCommand]
+    private async Task LoadModelsAsync()
+    {
+        if (IsLoadingModels)
+        {
+            return;
+        }
+
+        IsLoadingModels = true;
+
+        try
+        {
+            var result = await _catalog.GetModelsAsync().ConfigureAwait(true);
+
+            _availableModels = result.IsSuccess ? result.Models : [];
+
+            if (!result.IsSuccess)
+            {
+                StatusMessage = _localization.Get("Chat.Model.LoadFailed", _localization[FailureReasonKey]);
+            }
+
+            RebuildModelOptions();
+        }
+        catch (Exception exception)
+        {
+            _availableModels = [];
+            RebuildModelOptions();
+            StatusMessage = _localization.Get("Chat.Model.LoadFailed", exception.Message);
+        }
+        finally
+        {
+            IsLoadingModels = false;
+        }
+    }
+
+    /// <summary>
+    /// Rebuilds the chooser from the agent default, the models the provider currently lists and, if
+    /// nothing else matches, the model the conversation still remembers.
+    /// </summary>
+    private void RebuildModelOptions()
+    {
+        var agentModel = SelectedAgent?.Model;
+        var sessionOverride = ActiveSession?.ModelOverride;
+
+        _isSyncingModelOption = true;
+
+        try
+        {
+            ModelOptions.Clear();
+            ModelOptions.Add(new ChatModelOption(
+                null,
+                _localization["Chat.Model.AgentDefault"],
+                string.IsNullOrWhiteSpace(agentModel) ? null : agentModel));
+
+            foreach (var entry in _availableModels)
+            {
+                ModelOptions.Add(new ChatModelOption(entry.Id, entry.Caption));
+            }
+
+            // A model stored with the conversation stays listed even when the provider no longer
+            // offers it; it is marked instead of silently disappearing.
+            if (!string.IsNullOrEmpty(sessionOverride)
+                && !ModelOptions.Any(option => string.Equals(option.ModelId, sessionOverride, StringComparison.Ordinal)))
+            {
+                ModelOptions.Add(new ChatModelOption(
+                    sessionOverride,
+                    sessionOverride,
+                    _localization["Chat.Model.Unavailable"],
+                    isUnavailable: true));
+            }
+        }
+        finally
+        {
+            _isSyncingModelOption = false;
+        }
+
+        SyncModelSelection();
+    }
+
+    /// <summary>Points the chooser at the override of the active conversation, else at the agent model.</summary>
+    private void SyncModelSelection()
+    {
+        _isSyncingModelOption = true;
+
+        try
+        {
+            var sessionOverride = ActiveSession?.ModelOverride;
+
+            SelectedModelOption = ModelOptions.FirstOrDefault(option => string.Equals(option.ModelId, sessionOverride, StringComparison.Ordinal))
+                ?? ModelOptions.FirstOrDefault(option => option.ModelId is null)
+                ?? ModelOptions.FirstOrDefault();
+        }
+        finally
+        {
+            _isSyncingModelOption = false;
+        }
+    }
+
+    /// <summary>
+    /// Returns the agent used for the next request: the selected agent, with its model replaced when
+    /// the conversation overrides it. <see cref="AgentConfig.Model"/> itself is never changed.
+    /// </summary>
+    private AgentConfig? ResolveRequestAgent()
+    {
+        var agent = SelectedAgent;
+        var modelOverride = ActiveSession?.ModelOverride;
+
+        if (agent is null
+            || string.IsNullOrEmpty(modelOverride)
+            || string.Equals(agent.Model, modelOverride, StringComparison.Ordinal))
+        {
+            return agent;
+        }
+
+        return new AgentConfig
+        {
+            Id = agent.Id,
+            Name = agent.Name,
+            Description = agent.Description,
+            SystemPrompt = agent.SystemPrompt,
+            Model = modelOverride,
+            Temperature = agent.Temperature,
+            MaxTokens = agent.MaxTokens,
+            EnabledPlugins = [.. agent.EnabledPlugins],
+            CreatedAt = agent.CreatedAt,
+            UpdatedAt = agent.UpdatedAt,
+        };
     }
 }

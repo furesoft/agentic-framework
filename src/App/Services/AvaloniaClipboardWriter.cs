@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input.Platform;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 
 namespace AvaloniaAgentWorkspace.App.Services;

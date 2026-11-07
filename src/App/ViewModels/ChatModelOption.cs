@@ -1,0 +1,41 @@
+using System;
+
+namespace AvaloniaAgentWorkspace.App.ViewModels;
+
+/// <summary>
+/// One entry of the model chooser above the chat input. The entry without a
+/// <see cref="ModelId"/> stands for "use the model of the selected agent" and therefore carries no
+/// session override.
+/// </summary>
+public sealed class ChatModelOption
+{
+    /// <summary>Initializes a new instance of the <see cref="ChatModelOption"/> class.</summary>
+    /// <param name="modelId">Model identifier, or <see langword="null"/> for the agent default.</param>
+    /// <param name="caption">Localized caption shown in the chooser.</param>
+    /// <param name="hint">Optional secondary text, e.g. the reason an entry cannot be used.</param>
+    /// <param name="isUnavailable">Whether the provider no longer offers this model.</param>
+    public ChatModelOption(string? modelId, string caption, string? hint = null, bool isUnavailable = false)
+    {
+        ArgumentNullException.ThrowIfNull(caption);
+
+        ModelId = modelId;
+        Caption = caption;
+        Hint = hint;
+        IsUnavailable = isUnavailable;
+    }
+
+    /// <summary>Gets the model identifier, or <see langword="null"/> when the agent model is used.</summary>
+    public string? ModelId { get; }
+
+    /// <summary>Gets the caption shown in the closed box and in the drop-down.</summary>
+    public string Caption { get; }
+
+    /// <summary>Gets the optional secondary text.</summary>
+    public string? Hint { get; }
+
+    /// <summary>Gets a value indicating whether a hint is present.</summary>
+    public bool HasHint => !string.IsNullOrEmpty(Hint);
+
+    /// <summary>Gets a value indicating whether the provider no longer offers the model.</summary>
+    public bool IsUnavailable { get; }
+}

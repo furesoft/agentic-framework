@@ -11,6 +11,9 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | Tray-Agenten | Tray-Untermenü „Agenten“: zeigt alle gespeicherten Agents und öffnet beim Klick das Chat-Overlay mit dem gewählten Agent | ✅ |
+| 2026-11-07 | PC.5–PC.7 | Chat-Sessions in der UI: ein-/ausblendbare Session-Sidebar (umbenennen/löschen), Modellauswahl als Session-Override, Store-Tests | ✅ |
+| 2026-11-07 | PC.1–PC.4 | Chat-Bubbles links/rechts mit zwei Kopier-Aktionen, Session-Modell + JSON-Persistenz, Session-Verwaltung im ViewModel | ✅ |
 | 2026-11-07 | 5.8 | Adaptive Cards über das NuGet-Paket `Iciclecreek.AdaptiveCards.Rendering.Avalonia`: Ursache der leeren Karten war ein auf 11.1.1 festgenagelter `Avalonia.Markup.Xaml.Loader`, Eigenbau-Renderer gelöscht | ✅ |
 | 2026-11-07 | 6.5 | Plugin-Konfiguration pro Paket: Einstellungs-Panel im Plugin-Manager mit granularen Freigabe-Checkboxen und einer host-verwalteten Schlüssel/Wert-Liste (`IPluginSettingsService`) | ✅ |
 | 2026-11-07 | 8.5c-fix | Kartentexte waren unsichtbar: `Foreground = null` im `TextBlock`-Initializer hebelte die Vererbung aus (Text wurde vermessen, aber nicht gezeichnet) – Farb-Override jetzt nur noch bedingt | ✅ |
@@ -87,6 +90,90 @@
 ---
 
 ## Details
+
+### [2026-11-07] Tray-Agenten – Untermenü „Agenten“ im Tray-Menü
+
+**Status:** ✅ (Build + 521 Tests grün; manueller Klick-Test offen)
+
+**Dateien:**
+- `src/App/App.axaml.cs` – `NativeMenuItem` mit eigenem `NativeMenu`, Aufbau aus `IAgentConfigStore`, `ShowOverlay()`, `OpenChatForAgent()`
+- `src/App/ViewModels/ChatViewModel.cs` – `TrySelectAgent(string?)`
+- `src/Core/Localization/Lang/de.json`, `en.json` – `Tray.Agents`, `Tray.Agents.Empty`
+
+**Verifikation:** `dotnet build` ✅ · `dotnet test` 521/521 ✅ · Localization-Gate ✅ (313 Keys je Katalog, 232 referenzierte Keys)
+
+**Entscheidungen:**
+- Das Untermenü wird **nicht** einmalig aufgebaut, sondern bei jedem `AgentsChanged` neu erzeugt (auf dem UI-Thread via `Dispatcher.UIThread.Post`), damit Änderungen im Agent-Editor sofort sichtbar sind.
+- Die Menütexte werden zusätzlich in `ApplyTrayTexts()` gesetzt, weil ein Sprachwechsel das Menü sonst in der alten Sprache stehen ließe.
+- Ohne Agents erscheint ein einzelner deaktivierter Eintrag (`Tray.Agents.Empty`) statt eines leeren Menüs – ein leeres `NativeMenu` ist unter Windows nicht als solches erkennbar.
+- Die Agent-Auswahl läuft über `ChatViewModel.TrySelectAgent`, das die **bestehende** `Agents`-Collection weiterverwendet (sonst bricht die ComboBox-Bindung) und bei unbekannter Id genau einmal `ReloadAgents()` nachschiebt.
+
+**Gotchas:**
+- `IAgentConfigStore.Load()` liest die Datei bei jedem Aufruf neu – deshalb keinen Cache im Tray halten, sondern im `AgentsChanged`-Handler neu laden.
+- `_agentStore` muss in `OnShutdown()` abgemeldet werden, sonst hält das Event den Store am Leben.
+- Der Nullable-Compiler verlangt `?.` auf `_agentsMenuItem`, weil das Feld erst in `CreateTrayIcon` gesetzt wird.
+
+---
+
+### [2026-11-07] PC.5–PC.7 – Session-Sidebar, Modellauswahl als Session-Override, Tests
+
+**Status:** ✅ (manuelle Verifikation dokumentiert, siehe unten)
+
+**Dateien:**
+- `src/App/ViewModels/ChatViewModel.cs` – `SessionItems`, `ModelOptions`, `CanChangeModel`, `ModelPlaceholder`, `RebuildModelOptions()`, `ResolveRequestAgent()`
+- `src/App/ViewModels/ChatModelOption.cs` – Eintrag der Modell-Combobox
+- `src/App/ViewModels/ChatSessionItemViewModel.cs` – INPC-Hülle um `ChatSession` (Titel, Zeitpunkt, Umbenennen, Löschen)
+- `src/App/Views/ChatView.axaml` – Sidebar (`PleasantBorder Width=240`), Header-Toggle, Modell-Combobox
+- `src/Core/Localization/Lang/de.json`, `en.json` – 13 `Chat.Session.*`/`Chat.Model.*` Keys
+- `tests/AvaloniaAgentWorkspace.Tests/ChatSessionStoreTests.cs` – 14 Fakten
+
+**Verifikation:** `dotnet build` ✅ · `dotnet test` 521/521 ✅ · Localization-Gate ✅
+
+**Entscheidungen:**
+- Die Modellauswahl ist ein **Session-Override**: `OnSelectedModelOptionChanged` schreibt ausschließlich `session.ModelOverride`. `AgentConfig.Model` bleibt unangetastet; `ResolveRequestAgent()` kopiert die `AgentConfig` und setzt dort den Override ein, damit der Kernel-Aufruf unverändert bleibt (die Modelle sind nicht klonbar).
+- Ein nicht mehr verfügbares Modell bleibt als eigener, als „nicht verfügbar“ markierter Eintrag in der Liste – ein stilles Verschwinden würde einen gespeicherten Override unsichtbar machen.
+- Der erste Eintrag der Combobox ist immer „Agent-Standard“ (`ModelId == null`) und setzt den Override auf `null` zurück.
+- Sessions brauchen eine Wrapper-VM: `ChatSession` ist ein POCO ohne INPC, die Sidebar muss aber Umbenennen/Aktivierung sofort anzeigen.
+- Session-Titel werden automatisch aus der ersten Benutzernachricht abgeleitet (60 Zeichen + `…`) und **nie** überschrieben, sobald `HasCustomTitle` gesetzt ist.
+
+**Gotchas:**
+- PleasantUI erzeugt seine Farben zur Laufzeit (`PleasantTheme.GetColorsDictionary`) – in `PleasantUI.dll` existieren nur vier `*Brush`-Literale. Blasen dürfen deshalb **nur** über `HorizontalAlignment` + `MaxWidth` unterschieden werden; `BorderBrush`/`CornerRadius`-Literale sind verboten. Selektoren müssen klassenbasiert sein, und nur `Layoutable`/`Visual`-Member setzen.
+- `PleasantUI.MaterialIcons`-Statics sind `Geometry` (für `PathIcon`), keine Glyph-Strings; Namespace ist `xmlns:puiicons="using:PleasantUI"`. **`Add` existiert nicht** – für „neu“ wird `Plus` verwendet.
+- Ein `Grid`/`StackPanel` in der Bubble darf nicht auf `BorderBrush` zugreifen – die Blase ist ein `pui:PleasantBorder`, dessen Template die Farben liefert.
+- `ChatSessionStoreTests` braucht wie `AgentConfigStoreTests` ein eigenes privates `FakeSettingsService`, damit das Datenverzeichnis auf ein Temp-Verzeichnis zeigt.
+
+---
+
+### [2026-11-07] PC.1–PC.4 – Chat-Bubbles, Kopier-Aktionen, Session-Persistenz
+
+**Status:** ✅ (Build + Tests grün)
+
+**Dateien:**
+- `src/Core/Models/ChatSession.cs`, `ChatSessionDocument.cs`
+- `src/Core/Services/ChatSessionSerializer.cs`, `JsonChatSessionStore.cs`
+- `src/Core/Interfaces/IChatSessionStore.cs`, `IClipboardWriter.cs`
+- `src/Core/Services/NullClipboardWriter.cs`, `src/Core/Markdown/MarkdownPlainTextConverter.cs`
+- `src/App/Services/AvaloniaClipboardWriter.cs`
+- `src/App/ViewModels/ChatMessageItemViewModel.cs`, `ChatViewModel.cs`
+- `src/App/Views/ChatView.axaml` – Bubble-Styles, Hover-Aktionen
+- `src/App/App.axaml.cs` – Registrierung des Clipboard-Writers
+
+**Verifikation:** `dotnet build` ✅ · `dotnet test` ✅ · Localization-Gate ✅
+
+**Entscheidungen:**
+- Bubbles bleiben in `ChatView.axaml` (keine eigene View); der Benutzer-Bubble sitzt rechts (`HorizontalAlignment=Right` über die Klasse `.user`), alles andere links.
+- Zwei Kopier-Aktionen pro Blase, nur bei `:pointerover` sichtbar: **Nachrichtentext** (über `MarkdownPlainTextConverter`, ohne Markdown-Zeichen, ohne Karten-JSON, ohne Tool-Logs) und **Markdown** (roher Quelltext inkl. Code-Blöcken, ebenfalls ohne Karten-JSON).
+- Sessions werden als `chat-sessions.json` im Datenverzeichnis abgelegt (analog `agents.json`), inklusive `Version`, `ActiveSessionId` und `Sessions`.
+- Der Store schreibt nur, wenn sich der serialisierte Inhalt tatsächlich geändert hat (Vergleich gegen den zuletzt geschriebenen JSON-String) und schreibt über `.tmp` + `File.Move(overwrite: true)`.
+- Defekte Dateien führen zu einer leeren Dokumentstruktur statt zu einem Absturz; `ChatSessionSerializer.Normalize` repariert `null`-Member und vergibt fehlende Ids neu.
+
+**Gotchas:**
+- **Avalonia 12 hat kein `IClipboard.SetTextAsync`.** Die Methode ist eine Extension in `Avalonia.Input.Platform.ClipboardExtensions` – ohne `using Avalonia.Input.Platform;` schlägt der Build mit `CS1061` fehl. `IClipboard` selbst bietet nur `ClearAsync`, `SetDataAsync`, `FlushAsync`, `TryGetDataAsync`, `TryGetInProcessDataAsync`; das alte `IDataObject` wurde durch `DataTransfer`/`DataTransferItem` ersetzt.
+- Schreiben muss auf dem UI-Thread passieren – `AvaloniaClipboardWriter` holt die Zwischenablage deshalb über `IApplicationLifetime.MainWindow.Clipboard`.
+- `ChatMessageModel` wird unverändert als Nachrichtenformat wiederverwendet, damit der Kernel-Aufruf nicht angefasst werden muss.
+- `MarkdownPlainTextConverter` muss Karten-JSON herausschneiden, sonst landet das rohe Adaptive-Card-JSON in der Zwischenablage.
+
+---
 
 ### [2026-11-07] MP.5 – Modell-Katalog des aktiven Providers
 

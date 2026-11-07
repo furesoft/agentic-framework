@@ -1,7 +1,6 @@
 # Master-Implementierungsplan: Avalonia AI-Agent Workspace
 
-**Target:** C# .NET 8/9, Avalonia UI, Semantic Kernel, mehrere Modell-Provider (LM Studio, OpenRouter, Ollama, OpenAI-kompatibel) → siehe *Phase MP*
-**Geplantes Upgrade:** .NET 10 LTS → siehe *Zurückgestellt: .NET 10 Migration* (Phase 9)
+**Target:** C# .NET 10 (`net10.0`), Avalonia UI, Semantic Kernel, mehrere Modell-Provider (LM Studio, OpenRouter, Ollama, OpenAI-kompatibel) → siehe *Phase MP*
 **UI-Framework:** **PleasantUI** 5.2.2 (Avalonia 12, Theme + Controls) – verbindlich für alle Views
 **UI-Sprachen:** Deutsch + Englisch (erweiterbar) · **Versionierung:** GitVersion · **Distribution:** Velopack
 
@@ -149,23 +148,6 @@ AvaloniaAgentWorkspace/
 
 ---
 
-## 🆕 Phase PC: Chat-Bubbles, Chat-Sessions & Modellauswahl
-
-| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
-|---|------|--------|----------|--------------|---------------------|
-| PC.1 | Chat-Bubbles links/rechts (User rechts, Assistent links) inkl. eigener Bubbles-Styles | ☐ | P0 | - | Jede Nachricht erscheint in einer Blase; Benutzer-Blasen sind rechtsbündig, Assistenten-Blasen linksbündig · Blasen haben eine maximale Breite (ca. 75 %), damit lange Texte nicht über die ganze Seite laufen · Adaptive Cards, Markdown und Tool-Logs bleiben in der jeweiligen Blase funktionsfähig · Farben/Radius/Schatten ausschließlich aus PleasantUI-Theme-Ressourcen (keine Literale) |
-| PC.2 | Zwei Kopier-Aktionen pro Blase bei Hover: Nachrichtentext und Markdown | ☐ | P1 | PC.1 | Beim Überfahren einer Blase erscheinen zwei Kopier-Buttons (MaterialIcons): „Text kopieren“ und „Markdown kopieren“ · Text-Aktion kopiert den sichtbaren Nachrichtentext ohne Markdown-Zeichen, ohne Adaptive-Card-JSON und ohne Tool-Logs · Markdown-Aktion kopiert den rohen Markdown-Quelltext inkl. Codeblöcken, aber ohne Adaptive-Card-JSON · Kopieren läuft über den bestehenden Clipboard-Service · Buttons verschwinden beim Verlassen der Blase · beide Tooltips und die Fehlermeldung lokalisiert |
-| PC.3 | Chat-Session-Modell + Persistenz (`IChatSessionStore`, JSON im Datenverzeichnis) | ☐ | P0 | - | Sessions werden als JSON im Datenverzeichnis gespeichert (analog `agents.json`) · eine Session enthält Id, Titel, Agent-Id, optionalen Modell-Override, Zeitstempel und die Nachrichtenliste · Laden/Speichern ist fehlertolerant (defekte Datei ⇒ leere Liste, kein Crash) · `ChatMessageModel` bleibt als Nachrichten-Format wiederverwendet · Schreibt nur, wenn sich der Inhalt tatsächlich geändert hat |
-| PC.4 | Session-Verwaltung im ViewModel (neu, umbenennen, löschen, wechseln) | ☐ | P0 | PC.3 | Beim Start wird die letzte aktive Session geladen, sonst eine leere angelegt · „Neue Session" erzeugt eine leere Session und aktiviert sie · Umbenennen und Löschen sind verfügbar (Löschen der letzten Session legt eine leere neue an) · Session-Titel wird automatisch aus der ersten Benutzernachricht abgeleitet, solange er nicht manuell gesetzt wurde · Wechseln einer Session lädt deren Nachrichten und bricht einen laufenden Stream ab |
-| PC.5 | Session-Liste in der Chat-UI (Seitenleiste, sortiert nach letzter Aktivität) | ☐ | P1 | PC.4 | Die Chat-Seite zeigt eine links eingeblendete Session-Liste mit Titel und Zeitpunkt · aktive Session ist hervorgehoben · pro Eintrag sind Umbenennen und Löschen erreichbar · Liste ist ein-/ausblendbar und bleibt auf schmalen Fenstern bedienbar · alle Texte lokalisiert (DE/EN), Datums-/Zeitformat über die aktuelle Kultur |
-| PC.6 | Modellauswahl-Combobox über der Eingabe | ☐ | P1 | PC.3 | Über dem Eingabefeld steht eine Combobox mit den Modellen aus `IModelCatalogService` (Caption = `DisplayName` bzw. `Id`) · Vorbelegung ist der Session-Override, sonst das Modell des gewählten Agents · die Auswahl gilt nur für die aktuelle Session und wird mit ihr gespeichert, `AgentConfig.Model` bleibt unverändert · ein nicht mehr verfügbares Modell bleibt als Eintrag sichtbar und wird als „nicht verfügbar" markiert statt still zu verschwinden · Combobox ist während eines laufenden Streams deaktiviert · Zurücksetzen auf das Agent-Modell ist möglich |
-| PC.7 | Doku und manuelle Verifikation nachziehen | ☐ | P2 | PC.2, PC.5, PC.6 | `implemented.md`-Eintrag mit Datum, Dateien, Verifikation, Entscheidungen und Gotchas · `SKILL.md` um Session-/Bubble-Wissen ergänzt · manueller Prüfablauf dokumentiert und durchgeführt (Build, Tests, Sprache DE/EN, Session-Neustart-Persistenz, Kopieren, Modellwechsel) |
-
-> **Festgelegte Entscheidungen:** Chat-Bubbles bleiben in `ChatView.axaml` (keine neue View) · pro Blase **zwei** Kopier-Aktionen (Nachrichtentext **und** Markdown), nur bei Hover sichtbar, über den vorhandenen Clipboard-Service · Sessions werden lokal unter `%APPDATA%\AvaloniaAgentWorkspace` als JSON persistiert (kein Server, keine DB) · Session-Liste als ein-/ausblendbare Sidebar in der Chat-Seite · die Modellauswahl ist ein **Session-Override** und verändert `AgentConfig.Model` nicht · `ChatMessageModel` wird als Nachrichten-Format wiederverwendet, damit der Kernel-Aufruf unverändert bleibt.
-> **Offene Punkte (vor PC.1 zu klären):** Umgang mit Tool-/System-Nachrichten in der Bubble-Darstellung · maximale Anzahl persistierter Sessions bzw. Autotitel-Regel · Verhalten der Kopier-Aktionen bei noch laufendem Stream.
-
----
-
 
 ## 🔁 Querschnittsanforderungen (gelten für JEDEN UI-Task)
 
@@ -231,7 +213,7 @@ Implement Multi-Agent Workflows (pipeline A→B→C), Visual Graph Editor (NodeN
 Before implementing advanced features, please confirm:
 
 ### Core Scope
-1. **Target Framework:** .NET 8 LTS or .NET 9 (current)? → **entschieden:** `net9.0` bleibt vorerst, Migration auf **.NET 10 LTS** ist als Phase 9 eingeplant.
+1. **Target Framework:** .NET 8 LTS or .NET 9 (current)? → **entschieden:** alle Projekte zielen auf `net10.0`; die Migration ist abgeschlossen.
 2. **LM Studio Only?** → **entschieden:** nein, mehrere Provider als Profile (LM Studio, OpenRouter, Ollama, generisch OpenAI-kompatibel); Azure OpenAI bleibt vorerst außen vor (Phase MP).
 3. **Plugin Isolation:** Is `AssemblyLoadContext` (collectible) sufficient, or need process isolation?
 
