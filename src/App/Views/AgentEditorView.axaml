@@ -13,9 +13,9 @@
             <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
         </StackPanel>
 
-        <Grid Grid.Row="1" ColumnDefinitions="260,*" ColumnSpacing="24">
+        <Grid Grid.Row="1" ColumnDefinitions="300,*" ColumnSpacing="24">
             <!-- Agent list on the left, detail form on the right. -->
-            <Grid Grid.Column="0" RowDefinitions="*,Auto" RowSpacing="8">
+            <Grid Grid.Column="0" RowDefinitions="*,Auto,Auto" RowSpacing="8">
                 <ListBox Grid.Row="0"
                          ItemsSource="{Binding Agents}"
                          SelectedItem="{Binding SelectedAgent, Mode=TwoWay}">
@@ -32,11 +32,25 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
 
-                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
-                    <Button Content="{Binding NewLabel}" Command="{Binding NewCommand}" />
-                    <Button Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" />
-                    <Button Content="{Binding ReloadLabel}" Command="{Binding ReloadCommand}" />
+                <StackPanel Grid.Row="1" Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="{Binding NewLabel}" Command="{Binding NewCommand}" />
+                        <Button Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" />
+                        <Button Content="{Binding ReloadLabel}" Command="{Binding ReloadCommand}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="{Binding ExportCardLabel}" Command="{Binding ExportCardCommand}" />
+                        <Button Content="{Binding ExportPackageLabel}" Command="{Binding ExportPackageCommand}" />
+                        <Button Content="{Binding ImportLabel}" Command="{Binding ImportCommand}" />
+                    </StackPanel>
                 </StackPanel>
+
+                <TextBlock Grid.Row="2"
+                           Text="{Binding CardStatus}"
+                           IsVisible="{Binding HasCardStatus}"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap" />
             </Grid>
 
             <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">

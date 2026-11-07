@@ -1,9 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -14,25 +18,37 @@ namespace AvaloniaAgentWorkspace.App.ViewModels;
 /// <summary>
 /// Agent editor: list of local agent configurations with an editable detail form.
 /// The list is read from <see cref="IAgentConfigStore"/> on startup and written back on
-/// every change, so no explicit save step is needed.
+/// every change, so no explicit save step is needed. Agents can also be shared as cards.
 /// </summary>
 public sealed partial class AgentEditorViewModel : ViewModelBase
 {
     private readonly ILocalizationService _localization;
     private readonly IAgentConfigStore _store;
+    private readonly IAgentCardService _cards;
+    private readonly IFilePickerService _filePicker;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private bool _isLoading;
 
     /// <summary>Initializes a new instance of the <see cref="AgentEditorViewModel"/> class.</summary>
     /// <param name="localization">Localization service.</param>
     /// <param name="store">Store the agent configurations are loaded from and saved to.</param>
-    public AgentEditorViewModel(ILocalizationService localization, IAgentConfigStore store)
+    /// <param name="cards">Service that reads and writes shareable agent cards.</param>
+    /// <param name="filePicker">File picker used to choose the card path.</param>
+    public AgentEditorViewModel(
+        ILocalizationService localization,
+        IAgentConfigStore store,
+        IAgentCardService cards,
+        IFilePickerService filePicker)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(cards);
+        ArgumentNullException.ThrowIfNull(filePicker);
 
         _localization = localization;
         _store = store;
+        _cards = cards;
+        _filePicker = filePicker;
         _cultureHandler = OnCultureChanged;
         _localization.CultureChanged += _cultureHandler;
 
@@ -92,17 +108,37 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
     /// <summary>Gets the localized hint naming the file the agents are stored in.</summary>
     public string StorageHint => _localization.Get("AgentEditor.StorageHint", _store.StorePath);
 
+    /// <summary>Gets the localized label of the export-card button.</summary>
+    public string ExportCardLabel => _localization["AgentEditor.ExportCard"];
+
+    /// <summary>Gets the localized label of the export-package button.</summary>
+    public string ExportPackageLabel => _localization["AgentEditor.ExportPackage"];
+
+    /// <summary>Gets the localized label of the import button.</summary>
+    public string ImportLabel => _localization["AgentEditor.Import"];
+
     /// <summary>Gets a value indicating whether the last save failed.</summary>
     public bool HasSaveError => !string.IsNullOrEmpty(SaveError);
+
+    /// <summary>Gets a value indicating whether the last export or import reported a result.</summary>
+    public bool HasCardStatus => !string.IsNullOrEmpty(CardStatus);
+
+    /// <summary>Gets a value indicating whether there are agents to export as a package.</summary>
+    public bool HasAgents => Agents.Count > 0;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
     [NotifyCanExecuteChangedFor(nameof(DeleteCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportCardCommand))]
     private AgentItemViewModel? _selectedAgent;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSaveError))]
     private string? _saveError;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCardStatus))]
+    private string? _cardStatus;
 
     /// <summary>Creates a new, empty agent configuration and selects it.</summary>
     [RelayCommand]
@@ -138,6 +174,173 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
     /// <summary>Discards the in-memory state and reads the stored agents again.</summary>
     [RelayCommand]
     private void Reload() => LoadAgents();
+
+    /// <summary>Writes the selected agent to a JSON card chosen by the user.</summary>
+    /// <param name="cancellationToken">Token to cancel the operation.</param>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private async Task ExportCardAsync(CancellationToken cancellationToken)
+    {
+        if (SelectedAgent is null)
+        {
+            return;
+        }
+
+        var path = await _filePicker.PickSaveFileAsync(
+            _localization["AgentEditor.ExportCardTitle"],
+            _localization["AgentEditor.CardFileType"],
+            [IAgentCardService.CardPattern],
+            BuildFileName(SelectedAgent.Name, IAgentCardService.CardExtension),
+            cancellationToken);
+
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        try
+        {
+            _cards.ExportCard(SelectedAgent.ToModel(), path);
+            CardStatus = _localization.Get("AgentEditor.CardExported", 1, path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            CardStatus = _localization.Get("AgentEditor.CardExportFailed", ex.Message);
+        }
+    }
+
+    /// <summary>Writes all agents to a ZIP package chosen by the user.</summary>
+    /// <param name="cancellationToken">Token to cancel the operation.</param>
+    [RelayCommand(CanExecute = nameof(HasAgents))]
+    private async Task ExportPackageAsync(CancellationToken cancellationToken)
+    {
+        var agents = Agents.Select(static agent => agent.ToModel()).ToList();
+
+        if (agents.Count == 0)
+        {
+            return;
+        }
+
+        var path = await _filePicker.PickSaveFileAsync(
+            _localization["AgentEditor.ExportPackageTitle"],
+            _localization["AgentEditor.PackageFileType"],
+            [IAgentCardService.PackagePattern],
+            BuildFileName(_localization["AgentEditor.CardFileName"], IAgentCardService.PackageExtension),
+            cancellationToken);
+
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        try
+        {
+            _cards.ExportPackage(agents, path);
+            CardStatus = _localization.Get("AgentEditor.CardExported", agents.Count, path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            CardStatus = _localization.Get("AgentEditor.CardExportFailed", ex.Message);
+        }
+    }
+
+    /// <summary>Reads an agent card or package chosen by the user and appends its agents.</summary>
+    /// <param name="cancellationToken">Token to cancel the operation.</param>
+    [RelayCommand]
+    private async Task ImportAsync(CancellationToken cancellationToken)
+    {
+        var path = await _filePicker.PickOpenFileAsync(
+            _localization["AgentEditor.ImportTitle"],
+            _localization["AgentEditor.CardFileType"],
+            [IAgentCardService.CardPattern, IAgentCardService.PackagePattern],
+            cancellationToken);
+
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        AgentCardImportResult result;
+
+        try
+        {
+            result = _cards.Import(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or JsonException)
+        {
+            CardStatus = _localization.Get("AgentEditor.CardImportFailed", ex.Message);
+            return;
+        }
+
+        AppendImported(result);
+    }
+
+    /// <summary>
+    /// Appends the imported agents and writes the list once. Identifiers that already exist in the
+    /// editor are replaced, because a shared card must not overwrite an unrelated local agent.
+    /// </summary>
+    /// <param name="result">The import result to apply.</param>
+    private void AppendImported(AgentCardImportResult result)
+    {
+        var existingIds = new HashSet<string>(Agents.Select(static agent => agent.Id), StringComparer.Ordinal);
+        var added = 0;
+
+        _isLoading = true;
+
+        try
+        {
+            foreach (var config in result.Agents)
+            {
+                if (!existingIds.Add(config.Id))
+                {
+                    config.Id = Guid.NewGuid().ToString("N");
+                    existingIds.Add(config.Id);
+                }
+
+                Agents.Add(AgentItemViewModel.FromModel(config));
+                added++;
+            }
+
+            if (added > 0)
+            {
+                SelectedAgent = Agents[^1];
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+
+        Persist();
+
+        var status = _localization.Get("AgentEditor.CardImported", added);
+
+        if (result.UnknownPlugins.Count > 0)
+        {
+            status = status + " " + _localization.Get(
+                "AgentEditor.CardUnknownPlugins",
+                string.Join(", ", result.UnknownPlugins));
+        }
+
+        CardStatus = status;
+    }
+
+    /// <summary>Turns an agent name into a safe file name with the given extension.</summary>
+    /// <param name="name">The proposed name, usually the agent name.</param>
+    /// <param name="extension">The extension including the leading dot.</param>
+    /// <returns>A file name that can be offered in the save dialog.</returns>
+    private string BuildFileName(string? name, string extension)
+    {
+        var candidate = string.IsNullOrWhiteSpace(name)
+            ? _localization["AgentEditor.CardFileName"]
+            : name.Trim();
+
+        foreach (var invalid in Path.GetInvalidFileNameChars())
+        {
+            candidate = candidate.Replace(invalid, '_');
+        }
+
+        return candidate + extension;
+    }
 
     /// <summary>Rebuilds the agent list from the store, seeding a sample on first start.</summary>
     private void LoadAgents()
@@ -194,6 +397,9 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
             }
         }
 
+        OnPropertyChanged(nameof(HasAgents));
+        ExportPackageCommand.NotifyCanExecuteChanged();
+
         Persist();
     }
 
@@ -237,5 +443,8 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
         OnPropertyChanged(nameof(DeleteLabel));
         OnPropertyChanged(nameof(ReloadLabel));
         OnPropertyChanged(nameof(StorageHint));
+        OnPropertyChanged(nameof(ExportCardLabel));
+        OnPropertyChanged(nameof(ExportPackageLabel));
+        OnPropertyChanged(nameof(ImportLabel));
     }
 }

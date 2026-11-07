@@ -224,6 +224,12 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **[Persistenz]** `AppSettings.DataDirectory` ist die einzige Quelle für den Datenpfad; leer → `AppSettingsService.DefaultDataDirectory` als Fallback verwenden.
 - **[Seeding]** Beispieldaten nur anlegen, wenn Liste leer **und** Datei nicht vorhanden (`StoreExists == false`) – sonst kehrt ein gelöschter Eintrag nach jedem Neustart zurück.
 - **[Avalonia 12]** Es gibt in `Avalonia.Themes.Fluent` 12.1.5 **keine** verifizierbare Fehler-Pinsel-Ressource (kein `*Error*Brush`) → Fehlertexte fett/umbrechend ohne eigenes `Foreground` gestalten statt eine Resource zu erfinden.
+- **[IO]** Datei-Dialoge nie im ViewModel: `IFilePickerService` im Core deklarieren (ohne Avalonia-Typen), `NullFilePickerService` als headless-Fallback per `TryAddSingleton` registrieren und in der App durch eine Implementierung über `desktop.MainWindow?.StorageProvider` ersetzen. Dateiendungen/Suchmuster als Konstanten **auf dem Interface** ablegen, damit die App-Schicht keinen Verweis auf `Core.Services` braucht.
+- **[IO]** Endung → Format: ein `Import(path)` mit `Path.GetExtension`-Weiche (`.json` = Einzelkarte, `.zip` = Paket) ist besser als zwei Methoden, weil die UI das Format dann nicht kennen muss. Beim Öffnen-Dialog **beide** Muster angeben, sonst sind Pakete unsichtbar.
+- **[IO]** ZIP ohne Zusatzpaket: `System.IO.Compression.ZipArchive` liegt in der BCL. Beim Lesen `GetEntry(name) ?? Fallback` – ein optionales Manifest darf den Import nicht scheitern lassen; fehlt die Agentendatei selbst, `InvalidDataException`.
+- **[MVVM]** `init`-only Properties am Item-ViewModel (z. B. `Id`) lassen sich nach `FromModel` nicht mehr ändern → Kollisionen am **Model** auflösen, bevor projiziert wird.
+- **[MVVM]** Massen-Import: `_isLoading` setzen, alle Elemente einfügen, **einmal** persistieren. Ein `CollectionChanged`-Abo pro Element würde N Schreibvorgänge auslösen.
+- **[i18n]** Auch der Dateinamens-Vorschlag im Speichern-Dialog muss lokalisiert sein (Fallback-Name als Key), sonst steht ein sichtbarer String als Literal im Code.
 
 ## Offene Fragen / zu verifizieren
 

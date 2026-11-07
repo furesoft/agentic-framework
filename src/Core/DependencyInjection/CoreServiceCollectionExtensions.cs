@@ -48,6 +48,9 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<IAppSettingsService>(),
                 sp.GetService<ILogger<JsonAgentConfigStore>>()));
 
+        services.AddSingleton<IAgentCardService>(sp =>
+            new AgentCardService(sp.GetService<ILogger<AgentCardService>>()));
+
         services.AddSingleton<ISemanticKernelService>(sp =>
         {
             var settingsService = sp.GetRequiredService<IAppSettingsService>();
@@ -69,6 +72,10 @@ public static class CoreServiceCollectionExtensions
         // The app layer replaces this with a reader that reaches the real clipboard. TryAdd
         // keeps that override regardless of the registration order.
         services.TryAddSingleton<IClipboardReader, NullClipboardReader>();
+
+        // Same override contract: the app layer swaps in a picker backed by the window's storage
+        // provider, while headless hosts keep the no-op implementation.
+        services.TryAddSingleton<IFilePickerService, NullFilePickerService>();
 
         services.AddSingleton<IPromptVariableResolver>(sp =>
             new PromptVariableResolver(

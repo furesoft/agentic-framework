@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 4.8 | Agent-Karten exportieren/importieren (`.json`-Karte, `.zip`-Paket mit Manifest, Plugin-Abgleich) | ✅ |
 | 2026-11-07 | 4.2 | Agent-Konfigurationen als JSON persistieren (versioniertes Dokument, Autosave, Toleranz gegen kaputte Dateien) | ✅ |
 | 2026-11-07 | 4.5 | Variablen-Injektion im Prompt Builder (`{{current_date}}`, `{{user_name}}`, `{{clipboard}}`, `{{installed_plugins}}`) | ✅ |
 | 2026-11-07 | 4.9 | Prompt-Templates im Prompt Builder (Auswahl belegt das CO-STAR-Formular vor) | ✅ |
@@ -52,6 +53,28 @@
 ---
 
 ## Details
+
+### [2026-11-07] 4.8 – Agent-Karten exportieren und importieren
+- **Status:** ✅
+- **Dateien:** `src/Core/Models/AgentCardFormat.cs` (neu), `AgentCardPluginReference.cs` (neu), `AgentCardManifest.cs` (neu), `AgentCardImportResult.cs` (neu), `src/Core/Interfaces/IAgentCardService.cs` (neu), `IFilePickerService.cs` (neu), `src/Core/Services/AgentCardService.cs` (neu), `NullFilePickerService.cs` (neu), `src/Core/Plugins/BuiltIn/BuiltInPlugins.cs`, `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/App/Services/AvaloniaFilePickerService.cs` (neu), `src/App/App.axaml.cs`, `src/App/ViewModels/AgentEditorViewModel.cs`, `src/App/Views/AgentEditorView.axaml`, `src/Core/Localization/Lang/{de,en}.json`, `tests/AvaloniaAgentWorkspace.Tests/AgentCardServiceTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen) · `dotnet test` ✅ (131/131, davon 15 neu)
+- **Entscheidungen:**
+  - **Ein Dienst, zwei Formate:** `IAgentCardService.Import` entscheidet über die Dateiendung (`.json` → Karte, `.zip` → Paket). Eine separate Methode pro Richtung hätte die UI gezwungen, das Format vorab zu kennen.
+  - Karte und Paket nutzen **dasselbe** `AgentConfigSerializer`-Dokument wie der Store – eine Karte ist damit genau das, was auch in `agents.json` steht, und kann künftige Felder ohne Formatwechsel transportieren.
+  - Das Paket enthält `agents.json` **und** `manifest.json` (Version, Quelle, Export-Zeitpunkt, referenzierte Plugins). Das Manifest ist optional beim Import: fehlt es, wird die Agentendatei trotzdem gelesen.
+  - Plugin-Verweise sind **namensbasiert** (`AgentCardPluginReference`), weil Plugins einkompiliert sind – ein Pfad oder eine Datei wäre nicht übertragbar. `IsBuiltIn` unterscheidet mitgelieferte von selbst bereitgestellten Plugins über `BuiltInPlugins.KnownNames`.
+  - Unbekannte Plugins sind **kein Fehler**: `AgentCardImportResult.UnknownPlugins` meldet sie, die Agenten werden trotzdem importiert. Ein Abbruch würde den Nutzer zwingen, den Import erst zu reparieren.
+  - **ID-Kollisionen** beim Import werden aufgelöst: eine bereits vorhandene `Id` bekommt eine neue GUID, damit eine geteilte Karte keinen fremden lokalen Agenten überschreibt.
+  - `IFilePickerService` liegt im Core (ohne Avalonia-Typen), damit das ViewModel testbar bleibt; `NullFilePickerService` ist der headless-Fallback, `AvaloniaFilePickerService` die echte Implementierung über den `StorageProvider` des Hauptfensters.
+  - Dateiendungen und Suchmuster sind **Konstanten auf dem Interface** (`CardPattern`, `PackagePattern`), damit die App-Schicht keinen Verweis auf `Core.Services` braucht.
+  - Export schreibt auch hier über `.tmp` + `File.Move(..., overwrite: true)` – eine überschriebene Karte kann nicht halbfertig zurückbleiben.
+- **Gotchas:**
+  - `AgentItemViewModel.Id` ist `init`-only: bei einer ID-Kollision muss die `Id` am **`AgentConfig`** geändert werden, bevor `FromModel` läuft – nachträglich lässt sie sich am ViewModel nicht mehr setzen.
+  - Nach dem Import darf nicht pro Element persistiert werden: der Import setzt `_isLoading`, fügt alle Agenten ein und ruft `Persist()` **einmal** auf. Ein `CollectionChanged`-Abo pro Element hätte sonst N Schreibvorgänge ausgelöst.
+  - `CardPattern` ist `*.json` – die Dateiauswahl muss für den Import **beide** Muster anbieten (`CardPattern`, `PackagePattern`), sonst sind ZIP-Pakete im Dialog unsichtbar.
+  - Im Code-Behind-losen MVVM-Muster werden die Dialoge über `IFilePickerService` geöffnet; der Dienst ermittelt das Fenster über `IClassicDesktopStyleApplicationLifetime.MainWindow?.StorageProvider` und gibt `null` zurück, wenn keiner verfügbar ist (z. B. im Designer).
+  - `App.axaml.cs` registriert den Picker **nach** `AddCoreServices()`; da Core `TryAddSingleton` nutzt und `GetRequiredService` die letzte Registrierung gewinnt, greift die App-Implementierung. Reihenfolge nicht vertauschen.
+  - Der Dateinamens-Vorschlag im Speichern-Dialog wird über `Path.GetInvalidFileNameChars()` bereinigt; der Fallback-Name ist lokalisiert (`AgentEditor.CardFileName`), damit kein sichtbarer String als Literal im Code steht.
 
 ### [2026-11-07] 4.2 – Agent-Konfigurationen als JSON persistieren
 - **Status:** ✅

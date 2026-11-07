@@ -19,6 +19,20 @@ public static class BuiltInPlugins
     public const string UtcpBridgePluginName = UtcpBridgePlugin.PluginName;
 
     /// <summary>
+    /// Gets the names of all bundled plugins. Used to tell built-in references in an agent card
+    /// apart from plugins the importing machine has to provide itself.
+    /// </summary>
+    public static IReadOnlyList<string> KnownNames { get; } =
+    [
+        TimePluginName,
+        FilePluginName,
+        HttpPluginName,
+        SystemInfoPluginName,
+        WebScraperPluginName,
+        UtcpBridgePluginName,
+    ];
+
+    /// <summary>
     /// Builds all default plugins. The file plugin operates exclusively inside
     /// <c>{data directory}/workspace</c>. The UTCP bridge is appended last because it
     /// exposes every plugin created above over JSON-RPC.

@@ -50,6 +50,9 @@ public partial class App : Application
         // The clipboard only exists in the running desktop application.
         services.AddSingleton<IClipboardReader, AvaloniaClipboardReader>();
 
+        // File dialogs need the main window, so the core no-op picker is replaced here.
+        services.AddSingleton<IFilePickerService, AvaloniaFilePickerService>();
+
         services.AddSingleton<ChatViewModel>();
         services.AddSingleton<AgentEditorViewModel>();
         services.AddSingleton<PromptBuilderViewModel>();
