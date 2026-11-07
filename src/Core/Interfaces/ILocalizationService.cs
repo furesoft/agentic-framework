@@ -5,19 +5,19 @@ using System.Globalization;
 
 namespace AvaloniaAgentWorkspace.Core.Interfaces;
 
-/// <summary>Argumente eines Kulturwechsels zur Laufzeit.</summary>
+/// <summary>Arguments of a runtime culture change.</summary>
 public sealed class CultureChangedEventArgs(CultureInfo culture) : EventArgs
 {
     public CultureInfo Culture { get; } = culture;
 }
 
 /// <summary>
-/// Liefert lokalisierte Strings aus JSON-Ressourcen.
-/// Die Indexer-Implementierung ist bindbar, damit XAML bei Kulturwechsel automatisch neu bindet.
+/// Provides localized strings from JSON resources.
+/// The indexer implementation is bindable so XAML rebinds automatically on a culture change.
 /// </summary>
 public interface ILocalizationService : INotifyPropertyChanged
 {
-    /// <summary>Lokalisierter Text zum Schlüssel; fehlt der Schlüssel, wird der Schlüssel selbst zurückgegeben.</summary>
+    /// <summary>Localized text for the key; the key itself is returned when it is missing.</summary>
     string this[string key] { get; }
 
     CultureInfo CurrentCulture { get; }
@@ -26,11 +26,11 @@ public interface ILocalizationService : INotifyPropertyChanged
 
     event EventHandler<CultureChangedEventArgs>? CultureChanged;
 
-    /// <summary>Wechselt die Kultur zur Laufzeit (löst <see cref="CultureChanged"/> und Bindungs-Refresh aus).</summary>
+    /// <summary>Switches the culture at runtime (raises <see cref="CultureChanged"/> and refreshes bindings).</summary>
     void SetCulture(string cultureName);
 
     void SetCulture(CultureInfo culture);
 
-    /// <summary>Lokalisierter Text mit <see cref="string.Format(IFormatProvider, string, object?)"/>-Argumenten.</summary>
+    /// <summary>Localized text formatted with <see cref="string.Format(IFormatProvider, string, object?)"/> arguments.</summary>
     string Get(string key, params object?[] arguments);
 }

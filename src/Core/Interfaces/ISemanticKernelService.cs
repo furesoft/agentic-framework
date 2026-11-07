@@ -6,22 +6,22 @@ using AvaloniaAgentWorkspace.Core.Models;
 namespace AvaloniaAgentWorkspace.Core.Interfaces;
 
 /// <summary>
-/// Kapselt Semantic Kernel und den konfigurierten LLM-Endpunkt (LM Studio).
+/// Wraps Semantic Kernel and the configured LLM endpoint (LM Studio).
 /// </summary>
 public interface ISemanticKernelService
 {
-    /// <summary>Namen der registrierten Plugins.</summary>
+    /// <summary>Names of the registered plugins.</summary>
     IReadOnlyList<string> RegisteredPlugins { get; }
 
-    /// <summary>Sendet den Verlauf nicht-streamend und gibt die vollständige Antwort zurück.</summary>
+    /// <summary>Sends the history without streaming and returns the complete answer.</summary>
     Task<string> SendAsync(IEnumerable<ChatMessageModel> history, CancellationToken cancellationToken = default);
 
-    /// <summary>Sendet den Verlauf streamend und liefert Textfragmente.</summary>
+    /// <summary>Sends the history as a stream and yields text fragments.</summary>
     IAsyncEnumerable<string> StreamAsync(IEnumerable<ChatMessageModel> history, CancellationToken cancellationToken = default);
 
-    /// <summary>Prüft, ob der konfigurierte Endpunkt erreichbar ist.</summary>
+    /// <summary>Checks whether the configured endpoint is reachable.</summary>
     Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Registriert ein Semantic-Kernel-Plugin (Objektinstanz mit <c>[KernelFunction]</c>-Methoden).</summary>
+    /// <summary>Registers a Semantic Kernel plugin (object instance with <c>[KernelFunction]</c> methods).</summary>
     void RegisterPlugin(object plugin, string? pluginName = null);
 }

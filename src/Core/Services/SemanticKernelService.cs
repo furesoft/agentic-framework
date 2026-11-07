@@ -16,9 +16,9 @@ using Microsoft.SemanticKernel.Connectors.OpenAI;
 namespace AvaloniaAgentWorkspace.Core.Services;
 
 /// <summary>
-/// Baut das Semantic-Kernel-Objekt gegen einen OpenAI-kompatiblen lokalen Endpunkt
-/// (LM Studio: <c>http://localhost:1234/v1</c>) und führt Chat-Aufrufe aus.
-/// Das Kernel wird lazy erzeugt, damit Startzeit und Einstellungen entkoppelt sind.
+/// Builds the Semantic Kernel against an OpenAI-compatible local endpoint
+/// (LM Studio: <c>http://localhost:1234/v1</c>) and executes chat calls.
+/// The kernel is created lazily so startup time and settings stay decoupled.
 /// </summary>
 public sealed class SemanticKernelService : ISemanticKernelService
 {
@@ -115,12 +115,12 @@ public sealed class SemanticKernelService : ISemanticKernelService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger?.LogWarning(ex, "Verbindungstest zum LLM-Endpunkt fehlgeschlagen.");
+            _logger?.LogWarning(ex, "Connection test against the LLM endpoint failed.");
             return false;
         }
     }
 
-    /// <summary>Verwirft das Kernel, damit geänderte Einstellungen beim nächsten Aufruf greifen.</summary>
+    /// <summary>Discards the kernel so changed settings apply on the next call.</summary>
     public void ResetKernel()
     {
         lock (_sync)

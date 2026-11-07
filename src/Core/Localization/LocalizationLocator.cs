@@ -3,8 +3,8 @@ using AvaloniaAgentWorkspace.Core.Interfaces;
 namespace AvaloniaAgentWorkspace.Core.Localization;
 
 /// <summary>
-/// Zugriffspunkt für XAML-Markup-Extensions, die keinen DI-Konstruktor haben.
-/// Wird beim App-Start gesetzt; im Design-Modus bleibt der Wert <c>null</c>.
+/// Access point for XAML markup extensions, which have no DI constructor.
+/// Set during app startup; in design mode the value stays <c>null</c>.
 /// </summary>
 public static class LocalizationLocator
 {

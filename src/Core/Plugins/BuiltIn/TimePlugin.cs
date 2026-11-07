@@ -6,13 +6,13 @@ using Microsoft.SemanticKernel;
 namespace AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
 
 /// <summary>
-/// Uhrzeit-/Datumsfunktionen für Semantic Kernel.
-/// Läuft ohne LLM und ohne Netzzugriff.
+/// Time and date functions for Semantic Kernel.
+/// Runs without an LLM and without network access.
 /// </summary>
 public sealed class TimePlugin
 {
-    /// <summary>Aktuelle Uhrzeit als ISO-8601-String inklusive UTC-Offset.</summary>
-    /// <param name="timeZoneId">Optionaler Zonenname (IANA wie <c>Europe/Berlin</c> oder Windows wie <c>W. Europe Standard Time</c>).</param>
+    /// <summary>Current time as an ISO-8601 string including the UTC offset.</summary>
+    /// <param name="timeZoneId">Optional zone name (IANA such as <c>Europe/Berlin</c> or Windows such as <c>W. Europe Standard Time</c>).</param>
     [KernelFunction("get_current_time")]
     [Description("Returns the current time as an ISO-8601 string including the UTC offset. Optional parameter 'timeZoneId' accepts an IANA (Europe/Berlin) or Windows (W. Europe Standard Time) time zone name.")]
     public string GetCurrentTime(string? timeZoneId = null)
@@ -21,7 +21,7 @@ public sealed class TimePlugin
         return now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Aktuelles Datum im ISO-Format (<c>yyyy-MM-dd</c>).</summary>
+    /// <summary>Current date in ISO format (<c>yyyy-MM-dd</c>).</summary>
     [KernelFunction("get_current_date")]
     [Description("Returns the current date as an ISO-8601 date string (yyyy-MM-dd). Optional parameter 'timeZoneId' accepts an IANA or Windows time zone name.")]
     public string GetCurrentDate(string? timeZoneId = null)
@@ -30,7 +30,7 @@ public sealed class TimePlugin
         return now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Aktueller Wochentag in der Landessprache der übergebenen Kultur.</summary>
+    /// <summary>Current weekday name in the language of the supplied culture.</summary>
     [KernelFunction("get_current_weekday")]
     [Description("Returns the current weekday name. Optional parameter 'timeZoneId' accepts an IANA or Windows time zone name; optional parameter 'culture' accepts a culture code such as 'de-DE' or 'en-US'.")]
     public string GetCurrentWeekday(string? timeZoneId = null, string? culture = null)
@@ -57,7 +57,7 @@ public sealed class TimePlugin
 
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone))
         {
-            // Windows kennt nur Windows-IDs, Linux/macOS meist nur IANA-IDs.
+            // Windows only knows Windows IDs, Linux/macOS mostly only IANA IDs.
             if (TimeZoneInfo.TryConvertIanaIdToWindowsId(id, out var windowsId)
                 && TimeZoneInfo.TryFindSystemTimeZoneById(windowsId, out zone))
             {

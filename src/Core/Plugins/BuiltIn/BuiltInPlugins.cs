@@ -7,7 +7,7 @@ using AvaloniaAgentWorkspace.Core.Services;
 namespace AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
 
 /// <summary>
-/// Erzeugt die mitgelieferten Semantic-Kernel-Plugins und liefert sie mit ihren Registrierungsnamen.
+/// Creates the bundled Semantic Kernel plugins and returns them together with their registration names.
 /// </summary>
 public static class BuiltInPlugins
 {
@@ -17,8 +17,8 @@ public static class BuiltInPlugins
     public const string SystemInfoPluginName = "SystemInfo";
 
     /// <summary>
-    /// Baut alle Standard-Plugins. Das Datei-Plugin arbeitet ausschließlich innerhalb von
-    /// <c>{Datenverzeichnis}/workspace</c>.
+    /// Builds all default plugins. The file plugin operates exclusively inside
+    /// <c>{data directory}/workspace</c>.
     /// </summary>
     public static IReadOnlyList<(string Name, object Plugin)> Create(
         IAppSettingsService settings,
@@ -35,7 +35,7 @@ public static class BuiltInPlugins
         ];
     }
 
-    /// <summary>Arbeitsverzeichnis des Datei-Plugins (<c>{Datenverzeichnis}/workspace</c>).</summary>
+    /// <summary>Working directory of the file plugin (<c>{data directory}/workspace</c>).</summary>
     public static string ResolveWorkspaceDirectory(IAppSettingsService settings)
     {
         ArgumentNullException.ThrowIfNull(settings);

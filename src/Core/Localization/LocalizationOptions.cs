@@ -1,19 +1,19 @@
 namespace AvaloniaAgentWorkspace.Core.Localization;
 
 /// <summary>
-/// Konfiguration der Lokalisierung.
+/// Localization configuration.
 /// </summary>
 public sealed class LocalizationOptions
 {
-    /// <summary>Kultur, die verwendet wird, wenn keine gespeicherte und keine Systemkultur passt.</summary>
+    /// <summary>Culture used when neither a stored culture nor the system culture matches.</summary>
     public string DefaultCulture { get; set; } = "en";
 
-    /// <summary>Kultur, deren Texte als Fallback für fehlende Schlüssel dienen.</summary>
+    /// <summary>Culture whose texts serve as fallback for missing keys.</summary>
     public string FallbackCulture { get; set; } = "en";
 
     /// <summary>
-    /// Optionales Verzeichnis mit zusätzlichen/überschreibenden <c>{culture}.json</c>-Dateien
-    /// (z. B. für Nutzer-Übersetzungen ohne neuen Build).
+    /// Optional directory with additional/overriding <c>{culture}.json</c> files
+    /// (for example user translations without a new build).
     /// </summary>
     public string? OverrideDirectory { get; set; }
 }

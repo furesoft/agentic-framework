@@ -9,12 +9,12 @@ using Microsoft.SemanticKernel;
 namespace AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
 
 /// <summary>
-/// Liefert Basisinformationen über Rechner, Betriebssystem und Prozessor.
-/// Funktioniert plattformübergreifend ohne WMI und ohne zusätzliche NuGet-Pakete.
+/// Provides basic information about the machine, operating system and processor.
+/// Works cross-platform without WMI and without additional NuGet packages.
 /// </summary>
 public sealed class SystemInfoPlugin
 {
-    /// <summary>Betriebssystem, Architektur, Laufzeit und Rechnername.</summary>
+    /// <summary>Operating system, architecture, runtime and machine name.</summary>
     [KernelFunction("get_operating_system")]
     [Description("Returns operating system description, OS architecture, .NET runtime version, machine name and user name.")]
     public SystemOsInfo GetOperatingSystem()
@@ -27,7 +27,7 @@ public sealed class SystemInfoPlugin
             UserName: Environment.UserName);
     }
 
-    /// <summary>Anzahl logischer Prozessoren, Prozess-Architektur und Prozessormodell (best effort).</summary>
+    /// <summary>Logical processor count, process architecture and processor model (best effort).</summary>
     [KernelFunction("get_cpu_info")]
     [Description("Returns the number of logical processors, the process architecture and the CPU model name when it can be detected.")]
     public SystemCpuInfo GetCpuInfo()
@@ -38,7 +38,7 @@ public sealed class SystemInfoPlugin
             ModelName: TryGetProcessorName());
     }
 
-    /// <summary>Verfügbarer Arbeitsspeicher, Working Set und verwalteter Heap in Bytes.</summary>
+    /// <summary>Available memory, working set and managed heap in bytes.</summary>
     [KernelFunction("get_memory_info")]
     [Description("Returns the available physical memory, the current process working set and the managed heap size in bytes.")]
     public SystemMemoryInfo GetMemoryInfo()
@@ -50,8 +50,8 @@ public sealed class SystemInfoPlugin
     }
 
     /// <summary>
-    /// Ermittelt den Prozessornamen ohne WMI: Windows über die Umgebungsvariable
-    /// <c>PROCESSOR_IDENTIFIER</c>, Linux über <c>/proc/cpuinfo</c>. Sonst <c>null</c>.
+    /// Detects the processor name without WMI: Windows via the <c>PROCESSOR_IDENTIFIER</c>
+    /// environment variable, Linux via <c>/proc/cpuinfo</c>. Otherwise <c>null</c>.
     /// </summary>
     private static string? TryGetProcessorName()
     {
@@ -83,7 +83,7 @@ public sealed class SystemInfoPlugin
                                               or SecurityException
                                               or PlatformNotSupportedException)
         {
-            // Prozessorname ist optional – ein Fehler darf die Systemabfrage nicht verhindern.
+            // The processor name is optional — a failure must not break the system query.
         }
 
         return null;

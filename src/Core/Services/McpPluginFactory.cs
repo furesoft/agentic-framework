@@ -7,21 +7,21 @@ using Microsoft.SemanticKernel;
 namespace AvaloniaAgentWorkspace.Core.Services;
 
 /// <summary>
-/// Baut aus den Werkzeugen eines MCP-Servers ein Semantic-Kernel-Plugin.
-/// Die Übersetzung der Aufrufe übernimmt die offizielle Brücke
-/// <see cref="AIFunctionExtensions.AsKernelFunction(AIFunction)"/>: ein MCP-Werkzeug ist
-/// bereits ein <see cref="AIFunction"/>, Argumente und Schemata werden also nicht dupliziert.
+/// Builds a Semantic Kernel plugin from the tools of an MCP server.
+/// Call translation is handled by the official bridge
+/// <see cref="AIFunctionExtensions.AsKernelFunction(AIFunction)"/>: an MCP tool already is
+/// an <see cref="AIFunction"/>, so arguments and schemas are not duplicated.
 /// </summary>
 public static class McpPluginFactory
 {
     /// <summary>
-    /// Erzeugt ein Plugin aus den Werkzeugen eines Servers.
+    /// Creates a plugin from the tools of a server.
     /// </summary>
-    /// <param name="pluginName">Anzeigename des Servers; wird für den Plugin-Namen normalisiert.</param>
-    /// <param name="description">Optionale Plugin-Beschreibung für das Modell.</param>
-    /// <param name="tools">Die Werkzeuge des Servers.</param>
-    /// <exception cref="ArgumentException"><paramref name="pluginName"/> enthält keine verwendbaren Zeichen.</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="tools"/> ist <c>null</c>.</exception>
+    /// <param name="pluginName">Display name of the server; normalized for the plugin name.</param>
+    /// <param name="description">Optional plugin description for the model.</param>
+    /// <param name="tools">The tools of the server.</param>
+    /// <exception cref="ArgumentException"><paramref name="pluginName"/> contains no usable characters.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="tools"/> is <c>null</c>.</exception>
     public static KernelPlugin Create(string pluginName, string? description, IEnumerable<AIFunction> tools)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginName);
@@ -35,10 +35,10 @@ public static class McpPluginFactory
     }
 
     /// <summary>
-    /// Bringt einen Servernamen in die von Semantic Kernel erlaubte Form
-    /// (Buchstaben, Ziffern, Unterstrich; kein führendes Ziffernzeichen).
+    /// Converts a server name into the form Semantic Kernel allows
+    /// (letters, digits, underscore; no leading digit).
     /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="name"/> ist leer oder enthält keine verwendbaren Zeichen.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or contains no usable characters.</exception>
     public static string NormalizePluginName(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -51,7 +51,7 @@ public static class McpPluginFactory
         if (normalized.Length == 0)
         {
             throw new ArgumentException(
-                $"Aus '{name}' lässt sich kein gültiger Plugin-Name bilden.",
+                $"No valid plugin name can be derived from '{name}'.",
                 nameof(name));
         }
 

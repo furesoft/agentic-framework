@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace AvaloniaAgentWorkspace.Core.Models;
 
 /// <summary>
-/// Rolle einer Chat-Nachricht (spiegelt die Semantic-Kernel-Rollen).
+/// Role of a chat message (mirrors the Semantic Kernel roles).
 /// </summary>
 public enum ChatRole
 {
@@ -15,12 +15,12 @@ public enum ChatRole
 }
 
 /// <summary>
-/// Aufzeichnung eines Tool-Aufrufs für das UI (Tool-Log-Accordions).
+/// Record of a tool call for the UI (tool log accordions).
 /// </summary>
 public sealed record ToolCallRecord(string FunctionName, string Arguments, string? Result);
 
 /// <summary>
-/// Eine einzelne Chat-Nachricht inklusive optionaler Tool-Aufrufe.
+/// A single chat message including optional tool calls.
 /// </summary>
 public sealed class ChatMessageModel
 {

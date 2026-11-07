@@ -8,46 +8,46 @@ using Microsoft.SemanticKernel;
 namespace AvaloniaAgentWorkspace.Core.Interfaces;
 
 /// <summary>
-/// Übersetzt einen MCP-Server (stdio oder SSE) in eine einheitliche Client-Schnittstelle.
-/// Die konkrete Implementierung übernimmt Prozess-/HTTP-Verwaltung und JSON-RPC.
+/// Adapts an MCP server (stdio or SSE) to a uniform client abstraction.
+/// The concrete implementation owns process/HTTP management and JSON-RPC.
 /// </summary>
 public interface IMCPServerAdapter : IAsyncDisposable
 {
-    /// <summary>Name des verbundenen Servers (leer, solange keine Verbindung besteht).</summary>
+    /// <summary>Name of the connected server (empty while no connection exists).</summary>
     string ServerName { get; }
 
-    /// <summary>Aktueller Verbindungszustand.</summary>
+    /// <summary>Current connection state.</summary>
     McpConnectionState State { get; }
 
-    /// <summary>Vom Server gemeldete Werkzeuge (leer, solange keine Verbindung besteht).</summary>
+    /// <summary>Tools reported by the server (empty while no connection exists).</summary>
     IReadOnlyList<McpToolDescriptor> Tools { get; }
 
     /// <summary>
-    /// Baut die Verbindung auf und liefert die Werkzeuge des Servers.
+    /// Establishes the connection and returns the tools exposed by the server.
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="configuration"/> ist <c>null</c>.</exception>
-    /// <exception cref="InvalidOperationException">Es besteht bereits eine Verbindung.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="configuration"/> is <c>null</c>.</exception>
+    /// <exception cref="InvalidOperationException">A connection already exists.</exception>
     Task<IReadOnlyList<McpToolDescriptor>> ConnectAsync(
         McpServerConfiguration configuration,
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Ruft ein Werkzeug auf und liefert dessen Ergebnis als Text (JSON oder Klartext).
+    /// Invokes a tool and returns its result as text (JSON or plain text).
     /// </summary>
-    /// <exception cref="InvalidOperationException">Es besteht keine Verbindung.</exception>
-    /// <exception cref="ArgumentException">Das Werkzeug ist unbekannt.</exception>
+    /// <exception cref="InvalidOperationException">No connection exists.</exception>
+    /// <exception cref="ArgumentException">The tool is unknown.</exception>
     Task<string> InvokeToolAsync(
         string toolName,
         IReadOnlyDictionary<string, object?> arguments,
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Verpackt die Werkzeuge des Servers in ein Semantic-Kernel-Plugin, damit der Kernel
-    /// sie wie eigene Plugins aufrufen kann. Die Argumente werden vom SDK übersetzt.
+    /// Wraps the server's tools in a Semantic Kernel plugin so the kernel can invoke them
+    /// like built-in plugins. The SDK translates the arguments.
     /// </summary>
-    /// <exception cref="InvalidOperationException">Es besteht keine Verbindung.</exception>
+    /// <exception cref="InvalidOperationException">No connection exists.</exception>
     KernelPlugin CreateKernelPlugin();
 
-    /// <summary>Beendet die Verbindung (Prozess bzw. HTTP-Stream) und leert <see cref="Tools"/>.</summary>
+    /// <summary>Closes the connection (process or HTTP stream) and clears <see cref="Tools"/>.</summary>
     Task DisconnectAsync(CancellationToken cancellationToken = default);
 }

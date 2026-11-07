@@ -8,7 +8,7 @@ using AvaloniaAgentWorkspace.Core.Settings;
 namespace AvaloniaAgentWorkspace.Core.Services;
 
 /// <summary>
-/// Lädt/speichert <see cref="AppSettings"/> als JSON unter
+/// Loads and saves <see cref="AppSettings"/> as JSON at
 /// <c>%APPDATA%\AvaloniaAgentWorkspace\appsettings.user.json</c>.
 /// </summary>
 public sealed class AppSettingsService : IAppSettingsService
@@ -33,7 +33,7 @@ public sealed class AppSettingsService : IAppSettingsService
 
     public string SettingsPath { get; }
 
-    /// <summary>Standard-Datenverzeichnis (<c>%APPDATA%\AvaloniaAgentWorkspace</c>).</summary>
+    /// <summary>Default data directory (<c>%APPDATA%\AvaloniaAgentWorkspace</c>).</summary>
     public static string DefaultDataDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         AppFolderName);
@@ -53,7 +53,7 @@ public sealed class AppSettingsService : IAppSettingsService
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
-            // Defekte oder gesperrte Datei darf den Start nicht verhindern.
+            // A corrupt or locked file must not prevent startup.
             Current = new AppSettings();
         }
     }

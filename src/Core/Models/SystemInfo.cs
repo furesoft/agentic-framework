@@ -1,6 +1,6 @@
 namespace AvaloniaAgentWorkspace.Core.Models;
 
-/// <summary>Betriebssystem- und Laufzeitinformationen des Rechners.</summary>
+/// <summary>Operating system and runtime information of the machine.</summary>
 public sealed record SystemOsInfo(
     string Description,
     string Architecture,
@@ -8,13 +8,13 @@ public sealed record SystemOsInfo(
     string MachineName,
     string UserName);
 
-/// <summary>Prozessorinformationen des Rechners.</summary>
+/// <summary>Processor information of the machine.</summary>
 public sealed record SystemCpuInfo(
     int LogicalProcessorCount,
     string ProcessArchitecture,
     string? ModelName);
 
-/// <summary>Arbeitsspeicherinformationen des Rechners.</summary>
+/// <summary>Memory information of the machine.</summary>
 public sealed record SystemMemoryInfo(
     long TotalAvailableBytes,
     long WorkingSetBytes,

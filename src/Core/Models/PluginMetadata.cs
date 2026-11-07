@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace AvaloniaAgentWorkspace.Core.Models;
 
 /// <summary>
-/// Herkunft eines Plugins.
+/// Origin of a plugin.
 /// </summary>
 public enum PluginSource
 {
@@ -13,7 +13,7 @@ public enum PluginSource
 }
 
 /// <summary>
-/// Metadaten eines Plugins, unabhängig von der Lade-Technik.
+/// Metadata of a plugin, independent of the loading technique.
 /// </summary>
 public sealed class PluginMetadata
 {
@@ -27,7 +27,7 @@ public sealed class PluginMetadata
 
     public PluginSource Source { get; set; } = PluginSource.BuiltIn;
 
-    /// <summary>Pfad zur Assembly (nur bei NuGet-Plugins relevant).</summary>
+    /// <summary>Path to the assembly (relevant for NuGet plugins only).</summary>
     public string? AssemblyPath { get; set; }
 
     public bool IsEnabled { get; set; } = true;

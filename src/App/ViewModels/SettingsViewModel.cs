@@ -11,7 +11,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace AvaloniaAgentWorkspace.App.ViewModels;
 
 /// <summary>
-/// Einstellungen: Sprache (Live-Umschaltung), Theme und LLM-Endpunkt.
+/// Settings: language (live switching), theme and LLM endpoint.
 /// </summary>
 public sealed partial class SettingsViewModel : ViewModelBase
 {

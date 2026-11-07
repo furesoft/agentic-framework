@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace AvaloniaAgentWorkspace.Core.Models;
 
 /// <summary>
-/// Variable innerhalb eines Prompt-Templates (z. B. <c>{{topic}}</c>).
+/// Variable inside a prompt template (for example <c>{{topic}}</c>).
 /// </summary>
 public sealed class PromptVariable
 {
@@ -18,7 +18,7 @@ public sealed class PromptVariable
 }
 
 /// <summary>
-/// Wiederverwendbares Prompt-Template mit Variablen.
+/// Reusable prompt template with variables.
 /// </summary>
 public sealed class PromptTemplate
 {

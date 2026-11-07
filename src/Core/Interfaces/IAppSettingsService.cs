@@ -3,7 +3,7 @@ using AvaloniaAgentWorkspace.Core.Settings;
 namespace AvaloniaAgentWorkspace.Core.Interfaces;
 
 /// <summary>
-/// Lädt und speichert benutzerspezifische Einstellungen (Sprache, Theme, LLM-Endpunkt, Datenverzeichnis).
+/// Loads and persists user-specific settings (language, theme, LLM endpoint, data directory).
 /// </summary>
 public interface IAppSettingsService
 {
@@ -11,9 +11,9 @@ public interface IAppSettingsService
 
     string SettingsPath { get; }
 
-    /// <summary>Liest die Datei (fehlende oder defekte Datei führt zu Defaults).</summary>
+    /// <summary>Reads the settings file (a missing or corrupt file falls back to defaults).</summary>
     void Load();
 
-    /// <summary>Schreibt die aktuelle Konfiguration zurück auf die Platte.</summary>
+    /// <summary>Writes the current configuration back to disk.</summary>
     void Save();
 }

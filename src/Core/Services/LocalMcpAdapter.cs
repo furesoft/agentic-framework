@@ -17,9 +17,9 @@ using ModelContextProtocol.Protocol;
 namespace AvaloniaAgentWorkspace.Core.Services;
 
 /// <summary>
-/// MCP-Adapter auf Basis des offiziellen Client-SDK (<c>ModelContextProtocol</c>).
-/// Unterstützt lokale Prozesse über stdio und entfernte Server über Server-Sent Events.
-/// Das SDK übernimmt den Handshake, die Protokollversion und die JSON-RPC-Korrelation.
+/// MCP adapter built on the official client SDK (<c>ModelContextProtocol</c>).
+/// Supports local processes over stdio and remote servers over Server-Sent Events.
+/// The SDK handles the handshake, the protocol version and JSON-RPC correlation.
 /// </summary>
 public sealed class LocalMcpAdapter : IMCPServerAdapter
 {
@@ -33,7 +33,7 @@ public sealed class LocalMcpAdapter : IMCPServerAdapter
     private IReadOnlyList<McpToolDescriptor> _tools = [];
     private bool _disposed;
 
-    /// <param name="loggerFactory">Optionale Logger-Fabrik für SDK-Diagnose und Adapter-Meldungen.</param>
+    /// <param name="loggerFactory">Optional logger factory for SDK diagnostics and adapter messages.</param>
     public LocalMcpAdapter(ILoggerFactory? loggerFactory = null)
     {
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
@@ -62,7 +62,7 @@ public sealed class LocalMcpAdapter : IMCPServerAdapter
         {
             if (State is McpConnectionState.Connected or McpConnectionState.Connecting)
             {
-                throw new InvalidOperationException($"Server '{ServerName}' ist bereits verbunden.");
+                throw new InvalidOperationException($"Server '{ServerName}' is already connected.");
             }
 
             _configuration = configuration;
@@ -142,8 +142,8 @@ public sealed class LocalMcpAdapter : IMCPServerAdapter
         var text = FormatResult(result);
         if (result.IsError == true)
         {
-            // Fehler des Servers werden als Text zurückgegeben, damit das Modell die Meldung sieht.
-            _logger.LogWarning("MCP-Werkzeug '{ToolName}' meldete einen Fehler: {Message}", toolName, text);
+            // Server errors are returned as text so the model can see the message.
+            _logger.LogWarning("MCP tool '{ToolName}' reported an error: {Message}", toolName, text);
         }
 
         return text;
@@ -154,12 +154,12 @@ public sealed class LocalMcpAdapter : IMCPServerAdapter
     {
         if (State != McpConnectionState.Connected)
         {
-            throw new InvalidOperationException("Es besteht keine Verbindung zu einem MCP-Server.");
+            throw new InvalidOperationException("There is no connection to an MCP server.");
         }
 
         return McpPluginFactory.Create(
             ServerName,
-            $"Werkzeuge des MCP-Servers '{ServerName}'.",
+            $"Tools of the MCP server '{ServerName}'.",
             _clientTools);
     }
 
@@ -211,7 +211,7 @@ public sealed class LocalMcpAdapter : IMCPServerAdapter
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "MCP-Client '{ServerName}' konnte nicht sauber beendet werden.", ServerName);
+            _logger.LogWarning(ex, "MCP client '{ServerName}' could not be shut down cleanly.", ServerName);
         }
     }
 
@@ -220,7 +220,7 @@ public sealed class LocalMcpAdapter : IMCPServerAdapter
         {
             McpTransportKind.Stdio => CreateStdioTransport(configuration),
             McpTransportKind.Sse => CreateSseTransport(configuration),
-            _ => throw new NotSupportedException($"Transport '{configuration.Transport}' wird nicht unterstützt."),
+            _ => throw new NotSupportedException($"Transport '{configuration.Transport}' is not supported."),
         };
 
     private IClientTransport CreateStdioTransport(McpServerConfiguration configuration)
@@ -228,7 +228,7 @@ public sealed class LocalMcpAdapter : IMCPServerAdapter
         if (string.IsNullOrWhiteSpace(configuration.Command))
         {
             throw new ArgumentException(
-                "Für den stdio-Transport muss 'Command' gesetzt sein.",
+                "The 'Command' property must be set for the stdio transport.",
                 nameof(configuration));
         }
 
@@ -257,7 +257,7 @@ public sealed class LocalMcpAdapter : IMCPServerAdapter
             (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps))
         {
             throw new ArgumentException(
-                "Für den SSE-Transport muss 'Url' eine absolute http(s)-Adresse sein.",
+                "The 'Url' property must be an absolute http(s) address for the SSE transport.",
                 nameof(configuration));
         }
 

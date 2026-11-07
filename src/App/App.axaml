@@ -14,14 +14,14 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <!-- ToolKit liefert Dialoge, Theme-Editor und Hilfs-Controls als Styles/Ressourcen. -->
+                <!-- The ToolKit provides dialogs, the theme editor and helper controls as styles/resources. -->
                 <puikit:PleasantUIToolKit />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>
 
     <Application.Styles>
-        <!-- PleasantUI ersetzt das Fluent-Theme vollständig (inkl. Controls-Templates). -->
+        <!-- PleasantUI fully replaces the Fluent theme (including control templates). -->
         <pui:PleasantTheme />
     </Application.Styles>
 </Application>

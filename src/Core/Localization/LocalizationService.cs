@@ -10,8 +10,8 @@ using AvaloniaAgentWorkspace.Core.Interfaces;
 namespace AvaloniaAgentWorkspace.Core.Localization;
 
 /// <summary>
-/// Lädt Sprachdateien aus eingebetteten Ressourcen (<c>Localization/Lang/{culture}.json</c>)
-/// und optional aus <see cref="LocalizationOptions.OverrideDirectory"/>.
+/// Loads language files from embedded resources (<c>Localization/Lang/{culture}.json</c>)
+/// and optionally from <see cref="LocalizationOptions.OverrideDirectory"/>.
 /// </summary>
 public sealed class LocalizationService : ILocalizationService
 {
@@ -44,8 +44,8 @@ public sealed class LocalizationService : ILocalizationService
     private readonly List<WeakReference<EventHandler<CultureChangedEventArgs>>> _cultureHandlers = [];
 
     /// <summary>
-    /// Schwaches Event: verhindert, dass Views/Controls nach dem Entladen im Speicher bleiben,
-    /// nur weil sie sich für Sprachwechsel registriert haben.
+    /// Weak event: keeps unloaded views/controls from staying in memory
+    /// only because they subscribed to culture changes.
     /// </summary>
     public event EventHandler<CultureChangedEventArgs>? CultureChanged
     {
@@ -132,7 +132,7 @@ public sealed class LocalizationService : ILocalizationService
         CultureInfo.CurrentUICulture = _currentCulture;
         CultureInfo.DefaultThreadCurrentUICulture = _currentCulture;
 
-        // "Item[]" ist der Indexer-Name, auf den Avalonia-Bindings hören.
+        // "Item[]" is the indexer name Avalonia bindings listen to.
         PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs("Item[]"));
         PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(CurrentCulture)));
         RaiseCultureChanged();
@@ -160,7 +160,7 @@ public sealed class LocalizationService : ILocalizationService
     }
 
     /// <summary>
-    /// Liefert alle Key-Value-Paare einer Sprache (für Tests, CSV-Export und Tools).
+    /// Returns all key/value pairs of a language (for tests, CSV export and tooling).
     /// </summary>
     public IReadOnlyDictionary<string, string> GetCatalog(string cultureName)
     {
@@ -171,7 +171,7 @@ public sealed class LocalizationService : ILocalizationService
     }
 
     /// <summary>
-    /// Startkultur: gespeicherte Einstellung → Systemsprache → <paramref name="fallback"/>.
+    /// Startup culture: stored setting → system language → <paramref name="fallback"/>.
     /// </summary>
     public static string ResolveStartupCulture(
         string? preferred,

@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace AvaloniaAgentWorkspace.Core.DependencyInjection;
 
 /// <summary>
-/// Registriert alle Core-Dienste (Einstellungen, Lokalisierung, Semantic Kernel).
+/// Registers all core services (settings, localization, Semantic Kernel).
 /// </summary>
 public static class CoreServiceCollectionExtensions
 {

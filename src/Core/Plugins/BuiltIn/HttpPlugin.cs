@@ -8,13 +8,13 @@ using Microsoft.SemanticKernel;
 namespace AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
 
 /// <summary>
-/// Minimaler HTTP-Zugriff für Semantic Kernel (nur GET, nur http/https).
-/// Antworten werden auf <see cref="MaxCharacters"/> Zeichen gekürzt, damit der
-/// Kontext des Modells nicht unkontrolliert wächst.
+/// Minimal HTTP access for Semantic Kernel (GET only, http/https only).
+/// Responses are truncated to <see cref="MaxCharacters"/> characters so the
+/// model context does not grow uncontrolled.
 /// </summary>
 public sealed class HttpPlugin : IDisposable
 {
-    /// <summary>Obergrenze für zurückgegebene Zeichen.</summary>
+    /// <summary>Upper limit for returned characters.</summary>
     public const int MaxCharacters = 200_000;
 
     private readonly HttpClient _httpClient;
@@ -35,7 +35,7 @@ public sealed class HttpPlugin : IDisposable
         }
     }
 
-    /// <summary>Führt einen GET-Request aus und gibt den Antworttext zurück.</summary>
+    /// <summary>Performs a GET request and returns the response text.</summary>
     [KernelFunction("http_get")]
     [Description("Performs an HTTP GET request against an absolute http or https URL and returns the response body as text, truncated to 200000 characters.")]
     public async Task<string> HttpGetAsync(

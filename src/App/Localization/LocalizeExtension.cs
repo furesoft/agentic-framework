@@ -8,9 +8,9 @@ using AvaloniaAgentWorkspace.Core.Localization;
 namespace AvaloniaAgentWorkspace.App.Localization;
 
 /// <summary>
-/// XAML-Markup-Extension: <c>Text="{loc:Localize Nav.Chat}"</c>.
-/// Liefert eine Bindung auf ein <see cref="LocalizedText"/>-Objekt, damit Texte
-/// bei einem Sprachwechsel ohne Neustart neu ausgewertet werden.
+/// XAML markup extension: <c>Text="{loc:Localize Nav.Chat}"</c>.
+/// Returns a binding to a <see cref="LocalizedText"/> object so texts are
+/// re-evaluated on a culture change without a restart.
 /// </summary>
 public sealed class LocalizeExtension : MarkupExtension
 {
@@ -20,7 +20,7 @@ public sealed class LocalizeExtension : MarkupExtension
 
     public LocalizeExtension(string key) => Key = key;
 
-    /// <summary>Resource-Key im Schema <c>Area.SubArea.Key</c>.</summary>
+    /// <summary>Resource key in the <c>Area.SubArea.Key</c> scheme.</summary>
     public string Key { get; set; } = string.Empty;
 
     public override object ProvideValue(IServiceProvider serviceProvider)
@@ -28,7 +28,7 @@ public sealed class LocalizeExtension : MarkupExtension
         var localization = LocalizationLocator.Current;
         if (localization is null || string.IsNullOrEmpty(Key))
         {
-            // Design-Modus oder leere Extension: Key als Text anzeigen.
+            // Design mode or empty extension: show the key as text.
             return Key;
         }
 
@@ -42,7 +42,7 @@ public sealed class LocalizeExtension : MarkupExtension
 }
 
 /// <summary>
-/// Einzelner lokalisierter Text; meldet <c>Value</c> bei Sprachwechsel neu.
+/// A single localized text; re-raises <c>Value</c> on a culture change.
 /// </summary>
 public sealed class LocalizedText : INotifyPropertyChanged
 {

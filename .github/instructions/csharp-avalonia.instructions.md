@@ -44,6 +44,7 @@ applyTo: '**/*.cs,**/*.axaml'
 
 ## Code-Stil
 
+- **Alle Kommentare, XML-Docs, Log- und Exception-Meldungen auf Englisch** (Code-Sprache = Englisch); nur nutzersichtbare Texte laufen über i18n
 - Nullable Reference Types aktiviert (`<Nullable>enable</Nullable>`), keine `!`-Operatoren ohne Kommentar
 - Eine öffentliche Typ-Definition pro Datei, Dateiname = Typname
 - `sealed` als Default für ViewModels und Services
