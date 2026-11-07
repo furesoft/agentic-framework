@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-07 | 4.6 | Prompt-Optimierer als eingebaute Agent-Vorlage: Meta-Agent überarbeitet Prompts nach Best Practices (Rolle, Aufgabe, Format, Grenzen, Beispiele) mit Leitplanken gegen erfundene Anforderungen, `Temperature` 0.3 | ✅ |
 | 2026-11-07 | 5.9 | Reasoning-Anzeige live und ausklappbar: SSE-Mitschnitt von `reasoning_content` am HTTP-Handler, getrennte Stream-Fragmente, Denk-Block mit Dauer in der Überschrift, eigenes Session-Feld | ✅ |
 | 2026-11-07 | Tray-Agenten-2 | Tray-Agent öffnet eine **neue** Session und klappt die Session-Liste ein; Liste startet generell eingeklappt | ✅ |
 | 2026-11-07 | Tray-Agenten | Tray-Untermenü „Agenten“: zeigt alle gespeicherten Agents und öffnet beim Klick das Chat-Overlay mit dem gewählten Agent | ✅ |
@@ -92,6 +93,31 @@
 ---
 
 ## Details
+
+### [2026-11-07] 4.6 – Prompt-Optimierer als eingebaute Agent-Vorlage
+
+**Status:** ✅ (Build grün, 538 Tests grün, Localization-Gate grün; Antwortqualität nur manuell prüfbar)
+
+**Dateien:**
+- `src/Core/Agents/BuiltInAgentCatalog.cs` – `PromptOptimizerId = "prompt-optimizer"` + vierter Eintrag in `All`
+- `src/Core/Localization/Lang/de.json`, `en.json` – `AgentEditor.PromptOptimizerName|Description|Prompt`
+- `tests/…/BuiltInAgentCatalogTests.cs` – neuer Id, Temperatur-Vergleich, `[InlineData]` für `Find`, und ein neuer Test, der **alle** Katalogschlüssel in **beiden** Katalogen prüft
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx` → 0 Fehler, 34 Warnungen (unverändert)
+- `dotnet test AvaloniaAgentWorkspace.slnx` → 538/538 grün (vorher 535)
+- `tools/Test-Localization.ps1` → „Localization check passed“, 319 Keys je Katalog
+
+**Entscheidungen:**
+- **Eingebaute Vorlage statt eigenem Fenster:** Der Katalog ist die einzige Quelle für Agent-Vorlagen („ein neuer Agent = ein Eintrag plus drei Schlüssel“). Der Editor zeigt den Optimierer damit automatisch unter **Vorlagen**, `Find("prompt-optimizer")` liefert ihn für spätere Aufrufer. Ein eigenes Optimierer-Fenster hätte eine zweite Prompt-Ausführung neben dem Chat gebraucht – dieselbe Fähigkeit doppelt, ohne Gewinn.
+- **`Temperature` 0.3 – der niedrigste Wert im Katalog:** Umschreiben ist eine Analyse-Aufgabe; Kreativität äußert sich hier als erfundene Anforderung. Die übrigen Vorlagen liegen bei 0.5 bzw. 0.7.
+- **Vier feste Antwortabschnitte im Prompt:** *Optimierter Prompt* (Codeblock, kopierfertig), *Änderungen*, *Annahmen*, *Wirkung*. Damit ist die Ausgabe maschinell weiterverwertbar und der Nutzer sieht, was ergänzt wurde, statt es zu erraten.
+- **Leitplanken ausformuliert statt angedeutet:** nicht erfinden (Fakten, Quellen, API-Namen, Zahlen), Sprache und Ziel behalten, bei gutem Prompt fast nichts ändern, Überarbeitung verweigern, wenn der Prompt Sicherheitsregeln aushebeln oder außerhalb der Rolle steuern soll, und nichts ausführen. Das ist der eigentliche Inhalt des Tasks – der Prompt **ist** das Feature.
+- **Rückfragen statt Raten:** fehlt Rolle, Zielgruppe, Format oder eine Randbedingung, stellt der Agent zuerst höchstens drei Fragen. Das ist die Grenze zwischen „verbessern“ und „umdichten“.
+
+**Gotchas:**
+- **Katalogschlüssel sind reine Strings:** weder Compiler noch Localization-Gate prüfen, ob `AgentEditor.SampleName` & Co. wirklich existieren (das Gate meldet sie im Gegenteil als „nie referenziert“). Der neue Test `All_LocalizationKeysResolveInEveryCatalog` schließt diese Lücke für alle Vorlagen.
+- **`BuiltInAgentOption` liest die Texte erst beim Anlegen:** ein Tippfehler im Schlüssel zeigt sich daher nicht im Editor, sondern als fallback-Text im angelegten Agent – deshalb der Test auf beiden Katalogen.
 
 ### [2026-11-07] 5.9 – Reasoning-/Thinking-Anzeige live und ausklappbar
 

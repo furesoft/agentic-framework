@@ -20,12 +20,17 @@ public static class BuiltInAgentCatalog
     /// <summary>Identifier of the agent that answers with formatted Markdown.</summary>
     public const string MarkdownId = "markdown";
 
+    /// <summary>Identifier of the meta agent that rewrites prompts.</summary>
+    public const string PromptOptimizerId = "prompt-optimizer";
+
     /// <summary>Gets every built-in agent, in the order the UI presents them.</summary>
     public static IReadOnlyList<BuiltInAgentDefinition> All { get; } =
     [
         new(GeneralId, "AgentEditor.SampleName", "AgentEditor.SampleDescription", "AgentEditor.SamplePrompt"),
         new(AdaptiveCardId, "AgentEditor.CardSampleName", "AgentEditor.CardSampleDescription", "AgentEditor.CardSamplePrompt", 0.5),
         new(MarkdownId, "AgentEditor.MarkdownSampleName", "AgentEditor.MarkdownSampleDescription", "AgentEditor.MarkdownSamplePrompt", 0.5),
+        // A rewriting task benefits from little creativity: the optimizer must not invent requirements.
+        new(PromptOptimizerId, "AgentEditor.PromptOptimizerName", "AgentEditor.PromptOptimizerDescription", "AgentEditor.PromptOptimizerPrompt", 0.3),
     ];
 
     /// <summary>Finds a built-in agent by its identifier.</summary>
