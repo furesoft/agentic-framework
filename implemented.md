@@ -12,6 +12,7 @@
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
 | 2026-11-07 | MP.1–MP.3 | Modell-Provider als Profile: `ModelProviderKind`/`ModelProviderProfile`/`ModelProviderDefaults` + `IModelProviderCatalog`, `AppSettings` migriert das flache Tripel verlustfrei, `SemanticKernelService` baut den Kernel aus dem aktiven Profil inkl. Provider-Header | ✅ |
+| 2026-11-07 | MP.4 | API-Key-Verschlüsselung (DPAPI) – **auf Wunsch übersprungen und zurückgestellt**; Keys bleiben unpersistiert, `ApiKeyProtected` wartet auf einen späteren Task | ⏭ |
 | 2026-11-07 | 7.5 | Auto-Update-Check in der App: `IUpdateInstaller`/`IUpdateService` in Core (Velopack nur in `src/App`), Startprüfung öffnet lokalisierten `UpdateDialogWindow`, manuelle Prüfung in den Settings | ✅ |
 | 2026-11-07 | 5.7 | Tray-Icon + Chat-Overlay: `TrayIcon` in `App.axaml.cs` (Klick öffnet/schließt das Overlay, Menü mit Overlay/Hauptfenster/Beenden), `ChatOverlayWindow` unten rechts, Tray-Texte lokalisiert und live umgeschaltet | ✅ |
 | 2026-11-07 | 7.4 | Release-Pipeline: `.github/workflows/release.yml` (Tag `v*` → `vpk download` → `tools/Pack-Release.ps1` → `vpk upload github --merge --publish` inkl. Feed), läuft auf `ubuntu-latest` | ✅ |
@@ -77,6 +78,27 @@
 ---
 
 ## Details
+
+### [2026-11-07] MP.4 – API-Key-Verschlüsselung (übersprungen)
+
+**Status:** ⏭ zurückgestellt (Entscheidung des Nutzers, nicht umgesetzt)
+
+**Nicht geänderte Dateien:** keine – der Task wurde vor der Implementierung gestrichen.
+
+**Verifikation:** entfällt (Build/Test unverändert grün: 0 Fehler, 0 Warnungen; 430/430 Tests).
+
+**Vorbestehender Zustand, der dadurch bestehen bleibt:**
+- `ModelProviderProfile.ApiKey` ist `[JsonIgnore]` → der Key landet **nicht** in `appsettings.user.json` (durch `Roundtrip_DoesNotWritePlainTextApiKey` abgesichert).
+- `ModelProviderProfile.ApiKeyProtected` existiert als Aufhängepunkt, wird aber von niemandem geschrieben oder gelesen.
+- **Folge für den Nutzer:** ein echter API-Key (OpenRouter, Cloud-Endpunkte) muss nach jedem App-Start neu eingetragen werden. Lokale Provider (LM Studio/Ollama) sind davon nicht betroffen, weil sie den Platzhalter-Key nutzen.
+
+**Entscheidungen:**
+- Kein Klartext-Fallback einführen, um „Persistenz“ vorzutäuschen – lieber gar kein Key auf Platte als Klartext.
+- `ApiKeyProtected` bleibt im Modell, damit ein späterer Task die Verschlüsselung ohne Schema-Bruch nachrüsten kann.
+- MP.6 wurde in `plan.md` von der Abhängigkeit auf MP.4 gelöst und im Akzeptanzkriterium auf „Key nur zur Laufzeit“ umformuliert.
+
+**Gotchas:**
+- Wer MP.6 baut, darf dem Nutzer keine Key-Persistenz versprechen; die UI sollte den fehlenden Key nach einem Neustart sichtbar machen (z. B. „Key nicht gesetzt“), statt still mit Platzhalter zu arbeiten.
 
 ### [2026-11-07] MP.1–MP.3 – Modell-Provider als Profile
 
