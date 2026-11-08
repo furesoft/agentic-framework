@@ -40,4 +40,14 @@ public sealed class ChatMessageModel
     public DateTimeOffset Timestamp { get; set; } = DateTimeOffset.UtcNow;
 
     public List<ToolCallRecord> ToolCalls { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the files that were sent with this message. Only the reference is stored here;
+    /// the bytes live in the attachment folder of the data directory.
+    /// </summary>
+    /// <remarks>
+    /// Old session files deserialize this as <see langword="null"/>, which the readers treat like an
+    /// empty list - a message without files is the normal case, not a special one.
+    /// </remarks>
+    public List<ChatAttachment>? Attachments { get; set; }
 }

@@ -10,13 +10,16 @@ namespace AvaloniaAgentWorkspace.Core.Services;
 /// A prompt that denies every call. Used when no host can show a dialog: silently running the
 /// call would bypass the user's choice, so the safe answer is "no".
 /// </summary>
-public sealed class NullToolApprovalPrompt : IToolApprovalPrompt
+public sealed class NullToolApprovalPrompt : IModalToolApprovalPrompt
 {
     private readonly ILogger<NullToolApprovalPrompt>? _logger;
 
     /// <summary>Initializes a new instance of the <see cref="NullToolApprovalPrompt"/> class.</summary>
     /// <param name="logger">Optional logger.</param>
     public NullToolApprovalPrompt(ILogger<NullToolApprovalPrompt>? logger = null) => _logger = logger;
+
+    /// <inheritdoc />
+    public bool IsAvailable => false;
 
     /// <inheritdoc />
     public Task<ToolApprovalChoice> AskAsync(

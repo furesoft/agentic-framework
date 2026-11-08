@@ -21,6 +21,7 @@ public sealed class MainViewModel : ViewModelBase
         PluginManagerViewModel pluginManager,
         McpServersViewModel mcpServers,
         TriggersViewModel triggers,
+        TelegramViewModel telegram,
         NotificationsViewModel notifications,
         SettingsViewModel settings,
         IPluginUiRegistry pluginUiRegistry)
@@ -32,6 +33,7 @@ public sealed class MainViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(pluginManager);
         ArgumentNullException.ThrowIfNull(mcpServers);
         ArgumentNullException.ThrowIfNull(triggers);
+        ArgumentNullException.ThrowIfNull(telegram);
         ArgumentNullException.ThrowIfNull(notifications);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(pluginUiRegistry);
@@ -43,6 +45,7 @@ public sealed class MainViewModel : ViewModelBase
         PluginManagerPage = pluginManager;
         McpServersPage = mcpServers;
         TriggersPage = triggers;
+        TelegramPage = telegram;
         NotificationsPage = notifications;
         SettingsPage = settings;
 
@@ -77,6 +80,9 @@ public sealed class MainViewModel : ViewModelBase
 
     /// <summary>Page of the automation management.</summary>
     public TriggersViewModel TriggersPage { get; }
+
+    /// <summary>Gets the settings page of the Telegram channel.</summary>
+    public TelegramViewModel TelegramPage { get; }
 
     /// <summary>Page of the notification centre.</summary>
     public NotificationsViewModel NotificationsPage { get; }

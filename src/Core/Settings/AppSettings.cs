@@ -114,6 +114,12 @@ public sealed class AppSettings
     public List<AgentTrigger> Triggers { get; set; } = [];
 
     /// <summary>
+    /// Mobile access through a Telegram bot. The channel is a transport: it forwards messages to an
+    /// agent and sends the answer back, it does not hold a conversation of its own.
+    /// </summary>
+    public TelegramChannelSettings Telegram { get; set; } = new();
+
+    /// <summary>
     /// Gets the profile requests use by default: the one <see cref="ActiveProviderId"/> points at,
     /// or the first configured profile when that id is unknown.
     /// </summary>

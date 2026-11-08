@@ -33,6 +33,9 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     private readonly IModelProviderCatalog _providers;
     private readonly ILogger<SemanticKernelService>? _logger;
     private readonly IFunctionInvocationFilter? _toolApprovalFilter;
+    private readonly IModelMetadataSource? _metadata;
+    private readonly IChatAttachmentStore? _attachments;
+    private readonly ILocalizationService? _localization;
     private readonly List<KernelPlugin> _plugins = [];
     private readonly Lock _sync = new();
 
@@ -62,16 +65,32 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     /// Optional filter that runs around every function call. The chat host passes the tool approval
     /// filter here; without it tools always run immediately.
     /// </param>
+    /// <param name="metadata">
+    /// Optional capability source. Without it an attached picture is described in words instead of
+    /// being sent to the model, because nothing can tell whether the model reads images at all.
+    /// </param>
+    /// <param name="attachments">
+    /// Optional attachment store. It resolves the file of a picture that travels with a message.
+    /// </param>
+    /// <param name="localization">
+    /// Optional localization. Used for the placeholder that replaces a picture the model cannot read.
+    /// </param>
     public SemanticKernelService(
         IAppSettingsService settings,
         IModelProviderCatalog providers,
         ILogger<SemanticKernelService>? logger = null,
-        IFunctionInvocationFilter? functionInvocationFilter = null)
+        IFunctionInvocationFilter? functionInvocationFilter = null,
+        IModelMetadataSource? metadata = null,
+        IChatAttachmentStore? attachments = null,
+        ILocalizationService? localization = null)
     {
         _settings = settings;
         _providers = providers;
         _logger = logger;
         _toolApprovalFilter = functionInvocationFilter;
+        _metadata = metadata;
+        _attachments = attachments;
+        _localization = localization;
 
         // A profile switch must not be hidden behind a stale kernel, and the service cannot know
         // whether the fingerprint changed without being told.
@@ -143,10 +162,11 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         IEnumerable<ChatMessageModel> history,
         AgentConfig? agent = null,
         CancellationToken cancellationToken = default,
-        ToolApprovalContext? approvalContext = null)
+        ToolApprovalContext? approvalContext = null,
+        string? systemHint = null)
     {
         var kernel = GetKernel();
-        var chat = BuildChatHistory(history, agent);
+        var chat = BuildChatHistory(history, agent, systemHint);
         var executionSettings = CreateExecutionSettings(kernel, agent);
         var chatService = kernel.GetRequiredService<IChatCompletionService>();
 
@@ -165,10 +185,11 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         IEnumerable<ChatMessageModel> history,
         AgentConfig? agent = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default,
-        ToolApprovalContext? approvalContext = null)
+        ToolApprovalContext? approvalContext = null,
+        string? systemHint = null)
     {
         var kernel = GetKernel();
-        var chat = BuildChatHistory(history, agent);
+        var chat = BuildChatHistory(history, agent, systemHint);
         var executionSettings = CreateExecutionSettings(kernel, agent);
         var chatService = kernel.GetRequiredService<IChatCompletionService>();
 
@@ -464,7 +485,10 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
             : FunctionChoiceBehavior.Auto(functions, autoInvoke: true);
     }
 
-    private ChatHistory BuildChatHistory(IEnumerable<ChatMessageModel> messages, AgentConfig? agent)
+    private ChatHistory BuildChatHistory(
+        IEnumerable<ChatMessageModel> messages,
+        AgentConfig? agent,
+        string? systemHint = null)
     {
         var history = new ChatHistory();
 
@@ -482,7 +506,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                     history.Add(new ChatMessageContent(AuthorRole.Tool, message.Content));
                     break;
                 default:
-                    history.AddUserMessage(message.Content);
+                    AddUserMessage(history, message);
                     break;
             }
         }
@@ -503,6 +527,90 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
             history.Insert(0, new ChatMessageContent(AuthorRole.System, prompts[index]));
         }
 
+        // The hint of the calling channel (for example "answer in chat style, no file paths") comes
+        // last so it can narrow the rules above without overriding them.
+        if (!string.IsNullOrWhiteSpace(systemHint))
+        {
+            history.AddSystemMessage(systemHint.Trim());
+        }
+
         return history;
+    }
+
+    /// <summary>
+    /// Adds a user message, including the pictures that came with it.
+    /// </summary>
+    /// <remarks>
+    /// A picture reaches the model only when two conditions hold: the model reads images at all, and
+    /// the file is still on disk. Otherwise the picture is described in words, so the model knows
+    /// that something was sent without being handed content it cannot interpret - a silent drop
+    /// would make the answer look wrong to the user.
+    /// </remarks>
+    /// <param name="history">Conversation to append to.</param>
+    /// <param name="message">Message to add.</param>
+    private void AddUserMessage(ChatHistory history, ChatMessageModel message)
+    {
+        var images = message.Attachments?.Where(static attachment =>
+            attachment.Kind == ChatAttachmentKind.Image).ToList();
+
+        if (images is null or { Count: 0 })
+        {
+            history.AddUserMessage(message.Content);
+            return;
+        }
+
+        var supportsVision = SupportsVision();
+        var items = new ChatMessageContentItemCollection { new TextContent(message.Content) };
+
+        foreach (var image in images)
+        {
+            if (supportsVision && TryReadImage(image) is { } data)
+            {
+                items.Add(new ImageContent(data, image.MimeType));
+                continue;
+            }
+
+            items.Add(new TextContent(DescribeImage(image)));
+        }
+
+        history.Add(new ChatMessageContent(AuthorRole.User, items));
+    }
+
+    /// <summary>Reads the bytes of a stored picture; a missing file is not an error.</summary>
+    /// <param name="attachment">Stored picture.</param>
+    /// <returns>The content, or <see langword="null"/> when it cannot be read.</returns>
+    private byte[]? TryReadImage(ChatAttachment attachment)
+    {
+        if (_attachments is null || !_attachments.Exists(attachment))
+        {
+            return null;
+        }
+
+        try
+        {
+            return File.ReadAllBytes(_attachments.GetFullPath(attachment));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger?.LogDebug(ex, "Das Bild {File} konnte nicht gelesen werden.", attachment.FileName);
+            return null;
+        }
+    }
+
+    private string DescribeImage(ChatAttachment attachment)
+        => _localization?.Get("Chat.Attachment.ImageNotSupported", attachment.FileName)
+           ?? $"[{attachment.FileName}]";
+
+    /// <summary>Tells whether the active model reads pictures according to the local model database.</summary>
+    /// <returns><see langword="true"/> when the model supports vision.</returns>
+    private bool SupportsVision()
+    {
+        if (_metadata is null)
+        {
+            return false;
+        }
+
+        var model = _providers.ActiveProfile.Model;
+        return _metadata.Find(model)?.EffectiveCapabilities.SupportsVision == true;
     }
 }

@@ -42,6 +42,16 @@ public sealed class ChatSession
     public ToolApprovalMode ToolApprovalMode { get; set; } = ToolApprovalMode.Autopilot;
 
     /// <summary>
+    /// Gets or sets the Telegram chat this session is bound to, or <see langword="null"/> for a
+    /// session that belongs to the desktop UI.
+    /// </summary>
+    /// <remarks>
+    /// The binding lives on the session instead of in a separate map, so deleting a session
+    /// automatically releases its chat and a chat that comes back gets a fresh conversation.
+    /// </remarks>
+    public string? TelegramChatId { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the title was set by the user. While this is
     /// <see langword="false"/> the title follows the first user message.
     /// </summary>

@@ -25,11 +25,16 @@ public interface ISemanticKernelService
     /// Optional session context that decides whether a tool call stops and asks the user. Without
     /// it every call runs immediately, which is what hosts without a chat session expect.
     /// </param>
+    /// <param name="systemHint">
+    /// Optional extra system text of the calling channel (for example the chat-only rules of the
+    /// Telegram bridge). It is appended after the global instructions and the agent prompt.
+    /// </param>
     Task<string> SendAsync(
         IEnumerable<ChatMessageModel> history,
         AgentConfig? agent = null,
         CancellationToken cancellationToken = default,
-        ToolApprovalContext? approvalContext = null);
+        ToolApprovalContext? approvalContext = null,
+        string? systemHint = null);
 
     /// <summary>
     /// Sends the history as a stream and yields the fragments of the answer, including the separate
@@ -45,6 +50,10 @@ public interface ISemanticKernelService
     /// Optional session context that decides whether a tool call stops and asks the user. Without
     /// it every call runs immediately, which is what hosts without a chat session expect.
     /// </param>
+    /// <param name="systemHint">
+    /// Optional extra system text of the calling channel (for example the chat-only rules of the
+    /// Telegram bridge). It is appended after the global instructions and the agent prompt.
+    /// </param>
     /// <returns>
     /// Fragments in arrival order; a fragment carries either answer text or reasoning, never both.
     /// </returns>
@@ -52,7 +61,8 @@ public interface ISemanticKernelService
         IEnumerable<ChatMessageModel> history,
         AgentConfig? agent = null,
         CancellationToken cancellationToken = default,
-        ToolApprovalContext? approvalContext = null);
+        ToolApprovalContext? approvalContext = null,
+        string? systemHint = null);
 
     /// <summary>Checks whether the configured endpoint is reachable.</summary>
     Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default);

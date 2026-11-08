@@ -1,0 +1,1387 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text;
+using AvaloniaAgentWorkspace.Core.Interfaces;
+using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Settings;
+using Microsoft.Extensions.Logging;
+
+namespace AvaloniaAgentWorkspace.Core.Services.Telegram;
+
+/// <summary>
+/// Runs the Telegram channel: polls updates, binds chats to sessions and forwards messages to an agent.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The channel is a transport. It owns no conversation of its own: a chat is mapped to a
+/// <see cref="ChatSession"/> through <see cref="ChatSession.TelegramChatId"/>, and answers are written
+/// into that session, so a conversation can be continued on the desktop after it started on a phone.
+/// </para>
+/// <para>
+/// Updates are handled one message at a time per chat but in parallel across chats, because a long
+/// answer in one chat must not block another one. A single <c>getUpdates</c> consumer is required by
+/// the Bot API; a second instance of the application therefore reports
+/// <see cref="TelegramBridgeState.Conflict"/> instead of stealing updates.
+/// </para>
+/// </remarks>
+public sealed class TelegramBridge : ITelegramBridge
+{
+    /// <summary>Largest photo the channel downloads; the Bot API rejects larger direct downloads.</summary>
+    private const long MaxPhotoBytes = 10L * 1024 * 1024;
+
+    /// <summary>Largest voice or audio file the channel downloads.</summary>
+    private const long MaxAudioBytes = 20L * 1024 * 1024;
+
+    /// <summary>Interval between two edits of the same message, to stay below Telegram's flood limit.</summary>
+    private static readonly TimeSpan EditInterval = TimeSpan.FromSeconds(1);
+
+    /// <summary>Interval between two "typing …" indicators; the indicator itself expires after five seconds.</summary>
+    private static readonly TimeSpan TypingInterval = TimeSpan.FromSeconds(4);
+
+    /// <summary>How long an approval question waits for an answer before the call is denied.</summary>
+    private static readonly TimeSpan ApprovalTimeout = TimeSpan.FromMinutes(2);
+
+    private readonly IAppSettingsService _settingsService;
+    private readonly ITelegramBotApiFactory _apiFactory;
+    private readonly ITelegramOffsetStore _offsets;
+    private readonly ISecretProtector _protector;
+    private readonly ISemanticKernelService _kernel;
+    private readonly IChatSessionStore _sessions;
+    private readonly IAgentConfigStore _agents;
+    private readonly IChatAttachmentStore _attachments;
+    private readonly ISpeechRecognitionService _speechRecognition;
+    private readonly ISpeechAudioFileService _speechAudio;
+    private readonly ILocalizationService _localization;
+    private readonly ILogger<TelegramBridge> _logger;
+
+    private readonly object _stateLock = new();
+    private readonly object _sessionLock = new();
+    private readonly ConcurrentDictionary<long, SemaphoreSlim> _chatGates = new();
+    private readonly ConcurrentDictionary<long, CancellationTokenSource> _runningChats = new();
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<ToolApprovalChoice?>> _pendingApprovals = new();
+    private readonly ConcurrentDictionary<long, byte> _rejectedChats = new();
+    private readonly List<Task> _inFlight = [];
+
+    private CancellationTokenSource? _loopCts;
+    private Task? _loopTask;
+    private TelegramBridgeState _state = TelegramBridgeState.Stopped;
+    private TelegramBotIdentity? _identity;
+    private string? _lastError;
+    private long _handledMessages;
+
+    /// <summary>Initializes a new instance of the <see cref="TelegramBridge"/> class.</summary>
+    /// <param name="settingsService">Application settings.</param>
+    /// <param name="apiFactory">Creates the Bot API client for the configured token.</param>
+    /// <param name="offsets">Persists the polling position.</param>
+    /// <param name="protector">Decrypts the stored token.</param>
+    /// <param name="kernel">Kernel that answers a message.</param>
+    /// <param name="sessions">Session store the chat is bound to.</param>
+    /// <param name="agents">Agent catalog.</param>
+    /// <param name="attachments">Store for incoming files.</param>
+    /// <param name="speechRecognition">Transcribes voice messages.</param>
+    /// <param name="speechAudio">Renders answers as a voice note.</param>
+    /// <param name="localization">Localized texts.</param>
+    /// <param name="logger">Logger.</param>
+    public TelegramBridge(
+        IAppSettingsService settingsService,
+        ITelegramBotApiFactory apiFactory,
+        ITelegramOffsetStore offsets,
+        ISecretProtector protector,
+        ISemanticKernelService kernel,
+        IChatSessionStore sessions,
+        IAgentConfigStore agents,
+        IChatAttachmentStore attachments,
+        ISpeechRecognitionService speechRecognition,
+        ISpeechAudioFileService speechAudio,
+        ILocalizationService localization,
+        ILogger<TelegramBridge> logger)
+    {
+        _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
+        _apiFactory = apiFactory ?? throw new ArgumentNullException(nameof(apiFactory));
+        _offsets = offsets ?? throw new ArgumentNullException(nameof(offsets));
+        _protector = protector ?? throw new ArgumentNullException(nameof(protector));
+        _kernel = kernel ?? throw new ArgumentNullException(nameof(kernel));
+        _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
+        _agents = agents ?? throw new ArgumentNullException(nameof(agents));
+        _attachments = attachments ?? throw new ArgumentNullException(nameof(attachments));
+        _speechRecognition = speechRecognition ?? throw new ArgumentNullException(nameof(speechRecognition));
+        _speechAudio = speechAudio ?? throw new ArgumentNullException(nameof(speechAudio));
+        _localization = localization ?? throw new ArgumentNullException(nameof(localization));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    /// <inheritdoc />
+    public event EventHandler<TelegramBridgeState>? StateChanged;
+
+    /// <inheritdoc />
+    public event EventHandler? ActivityChanged;
+
+    /// <inheritdoc />
+    public TelegramBridgeState State
+    {
+        get
+        {
+            lock (_stateLock)
+            {
+                return _state;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public TelegramBotIdentity? Identity
+    {
+        get
+        {
+            lock (_stateLock)
+            {
+                return _identity;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public string? LastError
+    {
+        get
+        {
+            lock (_stateLock)
+            {
+                return _lastError;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public long HandledMessages => Interlocked.Read(ref _handledMessages);
+
+    private TelegramChannelSettings Channel => _settingsService.Current.Telegram;
+
+    /// <inheritdoc />
+    public Task StartAsync(CancellationToken cancellationToken = default)
+    {
+        TelegramChannelSettings channel;
+        string? token;
+
+        lock (_stateLock)
+        {
+            if (_loopTask is not null)
+            {
+                return Task.CompletedTask;
+            }
+
+            channel = Channel;
+            token = channel.ResolveBotToken(_protector);
+
+            if (!channel.Enabled)
+            {
+                SetStateLocked(TelegramBridgeState.Stopped, null);
+                return Task.CompletedTask;
+            }
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                SetStateLocked(TelegramBridgeState.Stopped, _localization.Get("Telegram.Error.NoToken"));
+                return Task.CompletedTask;
+            }
+
+            channel.NormalizeAllowedChatIds();
+
+            if (channel.AllowedChatIds.Count == 0)
+            {
+                SetStateLocked(TelegramBridgeState.Failed, _localization.Get("Telegram.Error.NoAllowList"));
+                return Task.CompletedTask;
+            }
+
+            _identity = null;
+            SetStateLocked(TelegramBridgeState.Starting, null);
+
+            _loopCts = new CancellationTokenSource();
+            var loopToken = _loopCts.Token;
+            var capturedToken = token;
+
+            _loopTask = Task.Run(() => RunAsync(capturedToken, loopToken), CancellationToken.None);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public async Task StopAsync(CancellationToken cancellationToken = default)
+    {
+        CancellationTokenSource? cts;
+        Task? loop;
+
+        lock (_stateLock)
+        {
+            cts = _loopCts;
+            loop = _loopTask;
+            _loopCts = null;
+            _loopTask = null;
+        }
+
+        foreach (var running in _runningChats.Values)
+        {
+            TryCancel(running);
+        }
+
+        if (cts is null)
+        {
+            SetState(TelegramBridgeState.Stopped, null);
+            return;
+        }
+
+        TryCancel(cts);
+
+        if (loop is not null)
+        {
+            try
+            {
+                await loop.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "Der Telegram-Poller wurde beim Beenden nicht rechtzeitig fertig.");
+            }
+        }
+
+        cts.Dispose();
+        SetState(TelegramBridgeState.Stopped, null);
+    }
+
+    /// <inheritdoc />
+    public async Task ApplySettingsAsync(CancellationToken cancellationToken = default)
+    {
+        var wasEnabled = State != TelegramBridgeState.Stopped || _loopTask is not null;
+
+        Channel.NormalizeAllowedChatIds();
+
+        if (!Channel.Enabled)
+        {
+            await StopAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (wasEnabled)
+        {
+            await StopAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await StartAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<TelegramBotIdentity?> TestConnectionAsync(
+        string token,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var api = _apiFactory.Create(token.Trim());
+            return await api.GetMeAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Der Telegram-Token konnte nicht geprüft werden.");
+            return null;
+        }
+    }
+
+    private async Task RunAsync(string token, CancellationToken cancellationToken)
+    {
+        ITelegramBotApi? api = null;
+
+        try
+        {
+            api = _apiFactory.Create(token);
+
+            await api.DeleteWebhookAsync(cancellationToken).ConfigureAwait(false);
+
+            var identity = await api.GetMeAsync(cancellationToken).ConfigureAwait(false);
+
+            if (identity is null)
+            {
+                SetState(TelegramBridgeState.Failed, _localization.Get("Telegram.Error.NoIdentity"));
+                return;
+            }
+
+            lock (_stateLock)
+            {
+                _identity = identity;
+            }
+
+            var fingerprint = api.TokenFingerprint;
+            var offset = _offsets.Read(fingerprint);
+
+            SetState(TelegramBridgeState.Running, null);
+            _logger.LogInformation(
+                "Der Telegram-Kanal läuft als {Handle} und verarbeitet ab Update {Offset}.",
+                identity.Handle,
+                offset);
+
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                TelegramPollResult poll;
+
+                try
+                {
+                    poll = await api.GetUpdatesAsync(offset, 25, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Der Telegram-Abruf ist fehlgeschlagen.");
+                    SetError(_localization.Get("Telegram.Error.Poll", ex.Message));
+
+                    if (!await DelayAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false))
+                    {
+                        break;
+                    }
+
+                    continue;
+                }
+
+                if (!poll.Result.Ok)
+                {
+                    if (!await HandlePollFailureAsync(poll.Result, cancellationToken).ConfigureAwait(false))
+                    {
+                        break;
+                    }
+
+                    continue;
+                }
+
+                foreach (var message in poll.Messages)
+                {
+                    offset = message.UpdateId + 1;
+                    _offsets.Write(fingerprint, offset);
+
+                    var capturedApi = api;
+                    var capturedMessage = message;
+                    _inFlight.Add(Task.Run(
+                        () => DispatchAsync(capturedApi, capturedMessage, cancellationToken),
+                        CancellationToken.None));
+                }
+
+                _inFlight.RemoveAll(static task => task.IsCompleted);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutdown.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Der Telegram-Kanal wurde unerwartet beendet.");
+            SetState(TelegramBridgeState.Failed, _localization.Get("Telegram.Error.Generic", ex.Message));
+        }
+        finally
+        {
+            api?.Dispose();
+
+            lock (_stateLock)
+            {
+                _loopTask = null;
+                _loopCts?.Dispose();
+                _loopCts = null;
+
+                if (_state is not (TelegramBridgeState.Failed or TelegramBridgeState.Conflict))
+                {
+                    _state = TelegramBridgeState.Stopped;
+                }
+            }
+
+            StateChanged?.Invoke(this, State);
+        }
+    }
+
+    /// <summary>Reacts to a failed poll; returns <see langword="false"/> when the loop must end.</summary>
+    /// <param name="result">Failed result.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true"/> to continue polling.</returns>
+    private async Task<bool> HandlePollFailureAsync(TelegramBotResult result, CancellationToken cancellationToken)
+    {
+        if (result.IsConflict)
+        {
+            SetState(TelegramBridgeState.Conflict, _localization.Get("Telegram.Error.Conflict"));
+            _logger.LogWarning("Ein weiterer Prozess liest bereits die Telegram-Updates dieses Bots.");
+            return false;
+        }
+
+        if (result.ErrorCode is 401 or 404)
+        {
+            SetState(TelegramBridgeState.Failed, _localization.Get("Telegram.Error.Unauthorized"));
+            _logger.LogWarning("Der Telegram-Token wurde abgelehnt: {Description}", result.Description);
+            return false;
+        }
+
+        SetError(_localization.Get("Telegram.Error.Poll", result.Description ?? string.Empty));
+
+        var wait = result.RetryAfter is > 0
+            ? TimeSpan.FromSeconds(Math.Min(result.RetryAfter.Value, 60))
+            : TimeSpan.FromSeconds(3);
+
+        return await DelayAsync(wait, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Serializes the handling of one chat and ignores further messages while it runs.</summary>
+    /// <param name="api">Bot API client.</param>
+    /// <param name="message">Incoming update.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    private async Task DispatchAsync(
+        ITelegramBotApi api,
+        TelegramIncomingMessage message,
+        CancellationToken cancellationToken)
+    {
+        if (message.IsCallbackQuery)
+        {
+            await HandleCallbackAsync(api, message, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var gate = _chatGates.GetOrAdd(message.ChatId, static _ => new SemaphoreSlim(1, 1));
+
+        try
+        {
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        using var chatCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _runningChats[message.ChatId] = chatCts;
+
+        try
+        {
+            await HandleMessageAsync(api, message, chatCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Stopped or cancelled by /stop.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Eine Telegram-Nachricht konnte nicht verarbeitet werden.");
+            await TrySendAsync(api, message.ChatId, _localization.Get("Telegram.Error.Generic", ex.Message), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _runningChats.TryRemove(message.ChatId, out _);
+            gate.Release();
+        }
+    }
+
+    private async Task HandleMessageAsync(
+        ITelegramBotApi api,
+        TelegramIncomingMessage message,
+        CancellationToken cancellationToken)
+    {
+        var channel = Channel;
+
+        if (!channel.IsAllowed(message.ChatId))
+        {
+            if (_rejectedChats.TryAdd(message.ChatId, 0))
+            {
+                await TrySendAsync(
+                    api,
+                    message.ChatId,
+                    _localization.Get("Telegram.Text.NotAllowed", message.ChatId.ToString(CultureInfo.InvariantCulture)),
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            _logger.LogInformation("Ein Telegram-Chat ({ChatId}) steht nicht auf der Allow-List.", message.ChatId);
+            return;
+        }
+
+        switch (TelegramCommandParser.Parse(message))
+        {
+            case TelegramCommand.Start:
+                await ReplyAsync(api, message.ChatId, BuildWelcomeText(), cancellationToken).ConfigureAwait(false);
+                return;
+
+            case TelegramCommand.Help:
+                await ReplyAsync(api, message.ChatId, BuildHelpText(), cancellationToken).ConfigureAwait(false);
+                return;
+
+            case TelegramCommand.WhoAmI:
+                await ReplyAsync(api, message.ChatId, BuildWhoAmIText(message), cancellationToken).ConfigureAwait(false);
+                return;
+
+            case TelegramCommand.Status:
+                await ReplyAsync(api, message.ChatId, BuildStatusText(message.ChatId), cancellationToken).ConfigureAwait(false);
+                return;
+
+            case TelegramCommand.New:
+                var created = ResetSession(message.ChatId, message.UserName);
+                await ReplyAsync(
+                    api,
+                    message.ChatId,
+                    _localization.Get("Telegram.Text.NewSession", DescribeAgent(created.AgentId)),
+                    cancellationToken).ConfigureAwait(false);
+                return;
+
+            case TelegramCommand.Agent:
+                await HandleAgentCommandAsync(api, message, cancellationToken).ConfigureAwait(false);
+                return;
+
+            case TelegramCommand.Stop:
+                if (_runningChats.TryGetValue(message.ChatId, out var running))
+                {
+                    TryCancel(running);
+                    await ReplyAsync(api, message.ChatId, _localization.Get("Telegram.Text.Stopped"), cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    await ReplyAsync(api, message.ChatId, _localization.Get("Telegram.Text.NothingToStop"), cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                return;
+        }
+
+        await AnswerAsync(api, message, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task HandleAgentCommandAsync(
+        ITelegramBotApi api,
+        TelegramIncomingMessage message,
+        CancellationToken cancellationToken)
+    {
+        var argument = message.CommandArguments;
+        var agents = _agents.Load();
+
+        if (string.IsNullOrWhiteSpace(argument))
+        {
+            if (agents.Count == 0)
+            {
+                await ReplyAsync(api, message.ChatId, _localization.Get("Telegram.Text.NoAgents"), cancellationToken)
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            var list = string.Join(
+                "\n",
+                agents.Select(agent => $"• <code>{TelegramMarkupConverter.Escape(agent.Id)}</code> — {TelegramMarkupConverter.Escape(agent.Name)}"));
+
+            await ReplyAsync(
+                api,
+                message.ChatId,
+                _localization.Get("Telegram.Text.AgentList", list),
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var match = agents.FirstOrDefault(agent =>
+            string.Equals(agent.Id, argument, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(agent.Name, argument, StringComparison.OrdinalIgnoreCase));
+
+        if (match is null)
+        {
+            await ReplyAsync(
+                api,
+                message.ChatId,
+                _localization.Get("Telegram.Text.AgentUnknown", TelegramMarkupConverter.Escape(argument)),
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var session = MutateSession(message.ChatId, message.UserName, current => current.AgentId = match.Id);
+
+        await ReplyAsync(
+            api,
+            message.ChatId,
+            _localization.Get("Telegram.Text.AgentSelected", TelegramMarkupConverter.Escape(match.Name)),
+            cancellationToken).ConfigureAwait(false);
+
+        _logger.LogInformation(
+            "Der Telegram-Chat {ChatId} nutzt jetzt den Agenten {Agent} in Sitzung {Session}.",
+            message.ChatId,
+            match.Name,
+            session.Id);
+    }
+
+    /// <summary>Reads the incoming content, stores it in the session and streams the answer back.</summary>
+    /// <param name="api">Bot API client.</param>
+    /// <param name="message">Incoming message.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    private async Task AnswerAsync(
+        ITelegramBotApi api,
+        TelegramIncomingMessage message,
+        CancellationToken cancellationToken)
+    {
+        var (content, attachments) = await ReadContentAsync(api, message, cancellationToken).ConfigureAwait(false);
+
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            await ReplyAsync(api, message.ChatId, _localization.Get("Telegram.Text.EmptyMessage"), cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        var userMessage = new ChatMessageModel
+        {
+            Role = ChatRole.User,
+            Content = content,
+            AuthorName = message.UserName,
+            Timestamp = DateTimeOffset.UtcNow,
+            Attachments = attachments.Count > 0 ? attachments : null,
+        };
+
+        var session = MutateSession(message.ChatId, message.UserName, current => current.Messages.Add(userMessage));
+        var agent = ResolveAgent(session.AgentId);
+
+        if (agent is null)
+        {
+            await ReplyAsync(api, message.ChatId, _localization.Get("Telegram.Text.NoAgent"), cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        var history = session.Messages.ToList();
+        var approvalMode = Channel.ToolApprovalMode;
+        var approvalContext = new ToolApprovalContext(session.Id, approvalMode);
+
+        using var approvalScope = TelegramApprovalChannel.Begin(
+            (request, token) => AskApprovalAsync(api, message.ChatId, request, token));
+
+        var answer = new StringBuilder();
+        long? messageId = null;
+        var lastEdit = DateTimeOffset.MinValue;
+        var lastTyping = DateTimeOffset.MinValue;
+
+        await TryChatActionAsync(api, message.ChatId, "typing", cancellationToken).ConfigureAwait(false);
+        lastTyping = DateTimeOffset.UtcNow;
+
+        try
+        {
+            await foreach (var fragment in _kernel
+                               .StreamAsync(
+                                   history,
+                                   agent,
+                                   cancellationToken,
+                                   approvalContext,
+                                   _localization.Get("Telegram.SystemPrompt.Hint"))
+                               .WithCancellation(cancellationToken)
+                               .ConfigureAwait(false))
+            {
+                if (string.IsNullOrEmpty(fragment.Text))
+                {
+                    continue;
+                }
+
+                answer.Append(fragment.Text);
+
+                var now = DateTimeOffset.UtcNow;
+
+                if (messageId is null)
+                {
+                    var placeholder = TelegramMarkupConverter.Convert(answer.ToString());
+                    long? created = null;
+
+                    await api.SendMessageAsync(
+                        message.ChatId,
+                        placeholder[0],
+                        cancellationToken,
+                        id => created = id).ConfigureAwait(false);
+
+                    messageId = created;
+                    lastEdit = now;
+                }
+                else if (now - lastEdit >= EditInterval)
+                {
+                    await EditAnswerAsync(api, message.ChatId, messageId.Value, answer.ToString(), cancellationToken)
+                        .ConfigureAwait(false);
+
+                    lastEdit = now;
+
+                    if (now - lastTyping >= TypingInterval)
+                    {
+                        await TryChatActionAsync(api, message.ChatId, "typing", cancellationToken).ConfigureAwait(false);
+                        lastTyping = now;
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            await FinishInterruptedAsync(api, message.ChatId, _localization.Get("Telegram.Text.Cancelled"), cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Der Agent konnte die Telegram-Nachricht nicht beantworten.");
+
+            await TrySendAsync(api, message.ChatId, _localization.Get("Telegram.Error.Generic", ex.Message), CancellationToken.None)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        var text = answer.ToString().Trim();
+
+        if (text.Length == 0)
+        {
+            text = _localization.Get("Telegram.Text.EmptyAnswer");
+        }
+
+        if (messageId is not null)
+        {
+            await EditAnswerAsync(api, message.ChatId, messageId.Value, text, CancellationToken.None).ConfigureAwait(false);
+        }
+        else
+        {
+            await ReplyAsync(api, message.ChatId, text, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        AppendAssistant(session.Id, text);
+        Interlocked.Increment(ref _handledMessages);
+        ActivityChanged?.Invoke(this, EventArgs.Empty);
+
+        await SendVoiceAsync(api, message.ChatId, text, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task FinishInterruptedAsync(
+        ITelegramBotApi api,
+        long chatId,
+        string notice,
+        CancellationToken cancellationToken)
+    {
+        await ReplyAsync(api, chatId, notice, cancellationToken).ConfigureAwait(false);
+        Interlocked.Increment(ref _handledMessages);
+        ActivityChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Turns a message into session content, downloading and storing its media.</summary>
+    /// <param name="api">Bot API client.</param>
+    /// <param name="message">Incoming message.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The text of the user message and the stored attachments.</returns>
+    private async Task<(string Content, List<ChatAttachment> Attachments)> ReadContentAsync(
+        ITelegramBotApi api,
+        TelegramIncomingMessage message,
+        CancellationToken cancellationToken)
+    {
+        var attachments = new List<ChatAttachment>();
+        var caption = message.EffectiveText;
+
+        if (!message.HasMedia)
+        {
+            return (caption ?? string.Empty, attachments);
+        }
+
+        var limit = message.IsImage ? MaxPhotoBytes : MaxAudioBytes;
+
+        if (message.FileSize is > 0 && message.FileSize > limit)
+        {
+            return (_localization.Get("Telegram.Text.MediaTooLarge", limit / (1024 * 1024)), attachments);
+        }
+
+        var bytes = await api.DownloadFileAsync(message.FileId!, cancellationToken).ConfigureAwait(false);
+
+        if (bytes is null || bytes.Length == 0)
+        {
+            return (_localization.Get("Telegram.Text.MediaUnavailable"), attachments);
+        }
+
+        if (bytes.Length > limit)
+        {
+            return (_localization.Get("Telegram.Text.MediaTooLarge", limit / (1024 * 1024)), attachments);
+        }
+
+        if (message.IsImage)
+        {
+            var session = EnsureSession(message.ChatId, message.UserName);
+            var fileName = string.IsNullOrWhiteSpace(message.FileName) ? "photo.jpg" : message.FileName!;
+            var mimeType = string.IsNullOrWhiteSpace(message.MimeType) ? "image/jpeg" : message.MimeType!;
+
+            using var stream = new MemoryStream(bytes, writable: false);
+            var stored = await _attachments
+                .SaveAsync(stream, fileName, mimeType, ChatAttachmentKind.Image, session.Id, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (stored is not null)
+            {
+                attachments.Add(stored);
+            }
+
+            return (string.IsNullOrWhiteSpace(caption)
+                    ? _localization.Get("Telegram.Text.ImageReceived")
+                    : caption!,
+                attachments);
+        }
+
+        if (message.IsAudio)
+        {
+            var transcript = await TranscribeAsync(message, bytes, cancellationToken).ConfigureAwait(false);
+
+            return (transcript, attachments);
+        }
+
+        return (string.IsNullOrWhiteSpace(caption)
+                ? _localization.Get("Telegram.Text.MediaUnsupported")
+                : caption!,
+            attachments);
+    }
+
+    private async Task<string> TranscribeAsync(
+        TelegramIncomingMessage message,
+        byte[] bytes,
+        CancellationToken cancellationToken)
+    {
+        if (!_speechRecognition.IsConfigured)
+        {
+            return _localization.Get("Telegram.Text.TranscriptionNotConfigured");
+        }
+
+        var fileName = string.IsNullOrWhiteSpace(message.FileName) ? "voice.ogg" : message.FileName!;
+
+        using var stream = new MemoryStream(bytes, writable: false);
+        var transcript = await _speechRecognition
+            .TranscribeAsync(stream, fileName, message.LanguageCode, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!transcript.IsSuccess || string.IsNullOrWhiteSpace(transcript.Text))
+        {
+            _logger.LogWarning(
+                "Die Transkription einer Telegram-Sprachnachricht ist fehlgeschlagen: {Reason}",
+                transcript.FailureReason);
+
+            return _localization.Get("Telegram.Text.TranscriptionFailed");
+        }
+
+        return _localization.Get("Telegram.Text.VoiceNote", transcript.Text.Trim());
+    }
+
+    /// <summary>Sends the answer again as a voice note when the setting asks for it.</summary>
+    /// <param name="api">Bot API client.</param>
+    /// <param name="chatId">Target chat.</param>
+    /// <param name="text">Answer text.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    private async Task SendVoiceAsync(
+        ITelegramBotApi api,
+        long chatId,
+        string text,
+        CancellationToken cancellationToken)
+    {
+        if (!Channel.ReplyWithVoice || !_speechAudio.IsAvailable)
+        {
+            return;
+        }
+
+        try
+        {
+            var audio = await _speechAudio.SynthesizeAsync(text, cancellationToken).ConfigureAwait(false);
+
+            if (audio is null || audio.Data.Length == 0)
+            {
+                return;
+            }
+
+            using var stream = new MemoryStream(audio.Data, writable: false);
+            var isVoiceNote = audio.MimeType.Contains("ogg", StringComparison.OrdinalIgnoreCase)
+                              || audio.FileName.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase);
+
+            if (isVoiceNote)
+            {
+                await api.SendVoiceAsync(chatId, stream, audio.FileName, null, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await api.SendAudioAsync(chatId, stream, audio.FileName, null, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Falls back to the text answer that was already sent.
+            _logger.LogWarning(ex, "Die Sprachantwort konnte nicht gesendet werden.");
+        }
+    }
+
+    /// <summary>Asks the chat for a tool approval and waits for the button press.</summary>
+    /// <param name="api">Bot API client.</param>
+    /// <param name="chatId">Target chat.</param>
+    /// <param name="request">Pending tool call.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The decision, or <see langword="null"/> when nobody answered in time.</returns>
+    private async Task<ToolApprovalChoice?> AskApprovalAsync(
+        ITelegramBotApi api,
+        long chatId,
+        ToolApprovalRequest request,
+        CancellationToken cancellationToken)
+    {
+        var key = Guid.NewGuid().ToString("N")[..16];
+        var completion = new TaskCompletionSource<ToolApprovalChoice?>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        _pendingApprovals[key] = completion;
+
+        var arguments = request.Arguments.Length > 500
+            ? request.Arguments[..500] + "…"
+            : request.Arguments;
+
+        var text = _localization.Get(
+            "Telegram.Approval.Prompt",
+            TelegramMarkupConverter.Escape(request.FunctionName),
+            TelegramMarkupConverter.Escape(arguments));
+
+        var buttons = new List<TelegramInlineButton>
+        {
+            new(_localization.Get("Telegram.Approval.AllowOnce"), $"ta:{key}:once"),
+            new(_localization.Get("Telegram.Approval.AllowSession"), $"ta:{key}:session"),
+            new(_localization.Get("Telegram.Approval.Deny"), $"ta:{key}:deny"),
+        };
+
+        long? messageId = null;
+
+        try
+        {
+            var send = await api.SendMessageAsync(
+                chatId,
+                text,
+                cancellationToken,
+                id => messageId = id,
+                buttons).ConfigureAwait(false);
+
+            if (!send.Ok)
+            {
+                _logger.LogWarning("Die Freigabefrage konnte nicht gesendet werden: {Description}", send.Description);
+                return null;
+            }
+
+            using var timeout = new CancellationTokenSource(ApprovalTimeout);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+
+            using var registration = linked.Token.Register(
+                static state => ((TaskCompletionSource<ToolApprovalChoice?>)state!).TrySetResult(null),
+                completion);
+
+            return await completion.Task.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        finally
+        {
+            _pendingApprovals.TryRemove(key, out _);
+
+            if (messageId is not null)
+            {
+                await TryEditAsync(
+                    api,
+                    chatId,
+                    messageId.Value,
+                    _localization.Get("Telegram.Approval.Answered"),
+                    []).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task HandleCallbackAsync(
+        ITelegramBotApi api,
+        TelegramIncomingMessage message,
+        CancellationToken cancellationToken)
+    {
+        var data = message.CallbackData;
+
+        if (string.IsNullOrWhiteSpace(data) || !data.StartsWith("ta:", StringComparison.Ordinal))
+        {
+            await api.AnswerCallbackQueryAsync(message.CallbackQueryId!, null, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var parts = data.Split(':');
+
+        if (parts.Length != 3)
+        {
+            await api.AnswerCallbackQueryAsync(message.CallbackQueryId!, null, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var key = parts[1];
+        var choice = parts[2] switch
+        {
+            "once" => ToolApprovalChoice.AllowOnce,
+            "session" => ToolApprovalChoice.AllowForSession,
+            _ => ToolApprovalChoice.Deny,
+        };
+
+        var answered = _pendingApprovals.TryGetValue(key, out var completion)
+                       && completion is not null
+                       && completion.TrySetResult(choice);
+
+        var confirmation = answered
+            ? _localization.Get("Telegram.Approval.Recorded")
+            : _localization.Get("Telegram.Approval.Expired");
+
+        await api.AnswerCallbackQueryAsync(message.CallbackQueryId!, confirmation, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Sends a markdown answer, split into as many messages as the length limit requires.</summary>
+    /// <param name="api">Bot API client.</param>
+    /// <param name="chatId">Target chat.</param>
+    /// <param name="markdown">Answer in markdown.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    private async Task ReplyAsync(
+        ITelegramBotApi api,
+        long chatId,
+        string markdown,
+        CancellationToken cancellationToken)
+    {
+        foreach (var chunk in TelegramMarkupConverter.Convert(markdown))
+        {
+            var result = await api.SendMessageAsync(chatId, chunk, cancellationToken).ConfigureAwait(false);
+
+            if (!result.Ok)
+            {
+                _logger.LogWarning(
+                    "Eine Telegram-Nachricht konnte nicht gesendet werden ({Code}): {Description}",
+                    result.ErrorCode,
+                    result.Description);
+            }
+        }
+    }
+
+    private async Task EditAnswerAsync(
+        ITelegramBotApi api,
+        long chatId,
+        long messageId,
+        string markdown,
+        CancellationToken cancellationToken)
+    {
+        var chunks = TelegramMarkupConverter.Convert(markdown);
+
+        await TryEditAsync(api, chatId, messageId, chunks[0], cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
+        for (var index = 1; index < chunks.Count; index++)
+        {
+            await api.SendMessageAsync(chatId, chunks[index], cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task TryEditAsync(
+        ITelegramBotApi api,
+        long chatId,
+        long messageId,
+        string html,
+        IReadOnlyList<TelegramInlineButton>? buttons = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await api
+                .EditMessageTextAsync(chatId, messageId, html, cancellationToken, buttons)
+                .ConfigureAwait(false);
+
+            if (!result.Ok && result.Description?.Contains("not modified", StringComparison.OrdinalIgnoreCase) != true)
+            {
+                _logger.LogDebug(
+                    "Eine Telegram-Nachricht konnte nicht bearbeitet werden ({Code}): {Description}",
+                    result.ErrorCode,
+                    result.Description);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Ignored: an aborted stream ends here.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Eine Telegram-Nachricht konnte nicht bearbeitet werden.");
+        }
+    }
+
+    private async Task TrySendAsync(
+        ITelegramBotApi api,
+        long chatId,
+        string markdown,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ReplyAsync(api, chatId, markdown, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Ignored.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Eine Hinweisnachricht konnte nicht gesendet werden.");
+        }
+    }
+
+    private async Task TryChatActionAsync(
+        ITelegramBotApi api,
+        long chatId,
+        string action,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await api.SendChatActionAsync(chatId, action, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Der Tipp-Indikator konnte nicht gesetzt werden.");
+        }
+    }
+
+    private string BuildWelcomeText()
+    {
+        var identity = Identity;
+
+        return _localization.Get(
+            "Telegram.Text.Welcome",
+            identity is null ? _localization.Get("Telegram.Text.Welcome.NoIdentity") : TelegramMarkupConverter.Escape(identity.Handle));
+    }
+
+    private string BuildHelpText() => _localization.Get("Telegram.Text.Help");
+
+    private string BuildWhoAmIText(TelegramIncomingMessage message)
+        => _localization.Get(
+            "Telegram.Text.WhoAmI",
+            message.ChatId.ToString(CultureInfo.InvariantCulture),
+            message.UserId.ToString(CultureInfo.InvariantCulture),
+            TelegramMarkupConverter.Escape(message.UserName ?? "-"));
+
+    private string BuildStatusText(long chatId)
+    {
+        var channel = Channel;
+        var session = FindSession(chatId);
+
+        return _localization.Get(
+            "Telegram.Text.Status",
+            State.ToString(),
+            DescribeAgent(session?.AgentId),
+            session is null ? "0" : session.Messages.Count.ToString(CultureInfo.InvariantCulture),
+            channel.ToolApprovalMode.ToString());
+    }
+
+    private string DescribeAgent(string? agentId)
+    {
+        if (string.IsNullOrWhiteSpace(agentId))
+        {
+            return _localization.Get("Telegram.Text.ActiveAgent");
+        }
+
+        var agent = _agents.Load().FirstOrDefault(candidate =>
+            string.Equals(candidate.Id, agentId, StringComparison.OrdinalIgnoreCase));
+
+        return agent is null ? agentId! : agent.Name;
+    }
+
+    private AgentConfig? ResolveAgent(string? agentId)
+    {
+        var agents = _agents.Load();
+        var preferred = string.IsNullOrWhiteSpace(agentId) ? Channel.AgentId : agentId;
+
+        if (!string.IsNullOrWhiteSpace(preferred))
+        {
+            var match = agents.FirstOrDefault(candidate =>
+                string.Equals(candidate.Id, preferred, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(candidate.Name, preferred, StringComparison.OrdinalIgnoreCase));
+
+            if (match is not null)
+            {
+                return match;
+            }
+        }
+
+        return agents.Count > 0 ? agents[0] : null;
+    }
+
+    private ChatSession? FindSession(long chatId)
+    {
+        var expected = chatId.ToString(CultureInfo.InvariantCulture);
+
+        lock (_sessionLock)
+        {
+            var document = _sessions.Load();
+            return document.Sessions.FirstOrDefault(candidate =>
+                string.Equals(candidate.TelegramChatId, expected, StringComparison.Ordinal));
+        }
+    }
+
+    private ChatSession EnsureSession(long chatId, string? userName)
+    {
+        ChatSession session;
+
+        lock (_sessionLock)
+        {
+            session = FindSessionLocked(chatId, userName);
+        }
+
+        return session;
+    }
+
+    private ChatSession FindSessionLocked(long chatId, string? userName)
+    {
+        var expected = chatId.ToString(CultureInfo.InvariantCulture);
+        var document = _sessions.Load();
+        var existing = document.Sessions.FirstOrDefault(candidate =>
+            string.Equals(candidate.TelegramChatId, expected, StringComparison.Ordinal));
+
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var channel = Channel;
+        var preferred = string.IsNullOrWhiteSpace(channel.AgentId) ? ResolveAgent(null)?.Id : channel.AgentId;
+
+        var created = ChatSession.CreateEmpty(preferred);
+        created.TelegramChatId = expected;
+        created.Title = string.IsNullOrWhiteSpace(userName)
+            ? _localization.Get("Telegram.Session.DefaultTitle")
+            : userName!;
+        created.HasCustomTitle = true;
+        created.ToolApprovalMode = channel.ToolApprovalMode;
+
+        document.Sessions.Add(created);
+        document.ActiveSessionId ??= created.Id;
+        _sessions.Save(document);
+
+        return created;
+    }
+
+    private ChatSession ResetSession(long chatId, string? userName)
+    {
+        lock (_sessionLock)
+        {
+            var expected = chatId.ToString(CultureInfo.InvariantCulture);
+            var document = _sessions.Load();
+            var existing = document.Sessions.FirstOrDefault(candidate =>
+                string.Equals(candidate.TelegramChatId, expected, StringComparison.Ordinal));
+
+            if (existing is not null)
+            {
+                existing.TelegramChatId = null;
+                existing.Touch();
+            }
+
+            return FindSessionLocked(chatId, userName);
+        }
+    }
+
+    private ChatSession MutateSession(long chatId, string? userName, Action<ChatSession> mutation)
+    {
+        lock (_sessionLock)
+        {
+            var expected = chatId.ToString(CultureInfo.InvariantCulture);
+            var document = _sessions.Load();
+            var session = document.Sessions.FirstOrDefault(candidate =>
+                              string.Equals(candidate.TelegramChatId, expected, StringComparison.Ordinal))
+                          ?? FindSessionLocked(chatId, userName);
+
+            mutation(session);
+            session.Touch();
+            _sessions.Save(document);
+
+            return session;
+        }
+    }
+
+    private void AppendAssistant(string sessionId, string text)
+    {
+        lock (_sessionLock)
+        {
+            var document = _sessions.Load();
+            var session = document.Sessions.FirstOrDefault(candidate =>
+                string.Equals(candidate.Id, sessionId, StringComparison.Ordinal));
+
+            if (session is null)
+            {
+                return;
+            }
+
+            session.Messages.Add(new ChatMessageModel
+            {
+                Role = ChatRole.Assistant,
+                Content = text,
+                Timestamp = DateTimeOffset.UtcNow,
+            });
+
+            session.Touch();
+            _sessions.Save(document);
+        }
+    }
+
+    private void SetState(TelegramBridgeState state, string? error)
+    {
+        bool changed;
+
+        lock (_stateLock)
+        {
+            changed = _state != state;
+            _state = state;
+            _lastError = error;
+        }
+
+        if (changed)
+        {
+            StateChanged?.Invoke(this, state);
+        }
+    }
+
+    private void SetStateLocked(TelegramBridgeState state, string? error)
+    {
+        _state = state;
+        _lastError = error;
+    }
+
+    private void SetError(string message)
+    {
+        lock (_stateLock)
+        {
+            _lastError = message;
+        }
+    }
+
+    private static void TryCancel(CancellationTokenSource source)
+    {
+        try
+        {
+            source.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already gone.
+        }
+    }
+}

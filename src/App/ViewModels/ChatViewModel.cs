@@ -33,6 +33,7 @@ public sealed partial class ChatViewModel : ViewModelBase
     private readonly IModelCatalogService _catalog;
     private readonly IModelMetadataSource _metadata;
     private readonly IModelProviderCatalog _providers;
+    private readonly IChatAttachmentStore? _attachments;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private readonly EventHandler _agentsChangedHandler;
     private readonly EventHandler<LlmAvailabilityChangedEventArgs> _availabilityHandler;
@@ -80,7 +81,8 @@ public sealed partial class ChatViewModel : ViewModelBase
         IClipboardWriter clipboardWriter,
         IModelCatalogService catalog,
         IModelMetadataSource metadata,
-        IModelProviderCatalog providers)
+        IModelProviderCatalog providers,
+        IChatAttachmentStore? attachments = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(kernel);
@@ -101,6 +103,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         _catalog = catalog;
         _metadata = metadata;
         _providers = providers;
+        _attachments = attachments;
 
         // The localization service keeps culture handlers in a weak-reference list,
         // so a plain lambda/method group would be collected. Holding the delegate here
@@ -340,6 +343,19 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         var wasActive = ReferenceEquals(item.Session, ActiveSession);
         SessionItems.Remove(item);
+
+        // The pictures of the conversation are copied into the attachment store; without this the
+        // files would stay behind after the session itself is gone.
+        try
+        {
+            _attachments?.DeleteSession(item.Session.Id);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
 
         if (SessionItems.Count == 0)
         {

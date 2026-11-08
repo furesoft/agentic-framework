@@ -1,0 +1,162 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:pui="using:PleasantUI.Controls"
+             xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="800"
+             x:Class="AvaloniaAgentWorkspace.App.Views.TelegramView"
+             x:DataType="vm:TelegramViewModel">
+
+    <ScrollViewer Padding="24">
+        <StackPanel Spacing="24" MaxWidth="720" HorizontalAlignment="Left">
+
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <pui:PleasantBorder>
+                <StackPanel Margin="16" Spacing="12">
+                    <TextBlock Text="{Binding ConnectionHeading}" FontSize="18" FontWeight="SemiBold" />
+
+                    <StackPanel Spacing="2">
+                        <CheckBox Content="{loc:Localize Telegram.Enabled}"
+                                  IsChecked="{Binding Enabled, Mode=TwoWay}" />
+                        <TextBlock Text="{loc:Localize Telegram.Enabled.Hint}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{loc:Localize Telegram.Token}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding Token, Mode=TwoWay}"
+                                 PasswordChar="•"
+                                 PlaceholderText="{loc:Localize Telegram.Token.Placeholder}" />
+                        <TextBlock Text="{loc:Localize Telegram.Token.Hint}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{loc:Localize Telegram.AllowedChats}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding AllowedChatIdsText, Mode=TwoWay}"
+                                 AcceptsReturn="True"
+                                 Height="90"
+                                 TextWrapping="Wrap" />
+                        <TextBlock Text="{loc:Localize Telegram.AllowedChats.Hint}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{loc:Localize Telegram.Agent}" FontWeight="SemiBold" />
+                        <ComboBox ItemsSource="{Binding AgentOptions}"
+                                  SelectedItem="{Binding SelectedAgent, Mode=TwoWay}"
+                                  HorizontalAlignment="Stretch">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TelegramAgentOption">
+                                    <TextBlock Text="{Binding Name}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Text="{loc:Localize Telegram.Agent.Hint}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{loc:Localize Telegram.ApprovalMode}" FontWeight="SemiBold" />
+                        <ComboBox ItemsSource="{Binding ApprovalOptions}"
+                                  SelectedItem="{Binding SelectedApproval, Mode=TwoWay}"
+                                  HorizontalAlignment="Stretch">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TelegramApprovalOption">
+                                    <TextBlock Text="{Binding Name}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Text="{loc:Localize Telegram.ApprovalMode.Hint}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+            </pui:PleasantBorder>
+
+            <pui:PleasantBorder>
+                <StackPanel Margin="16" Spacing="12">
+                    <TextBlock Text="{Binding SpeechHeading}" FontSize="18" FontWeight="SemiBold" />
+
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{loc:Localize Telegram.Transcription.Endpoint}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding TranscriptionEndpoint, Mode=TwoWay}" />
+                        <TextBlock Text="{loc:Localize Telegram.Transcription.EndpointHint}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{loc:Localize Telegram.Transcription.Model}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding TranscriptionModel, Mode=TwoWay}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{loc:Localize Telegram.Transcription.ApiKey}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding TranscriptionApiKey, Mode=TwoWay}"
+                                 PasswordChar="•" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                        <CheckBox Content="{loc:Localize Telegram.ReplyWithVoice}"
+                                  IsChecked="{Binding ReplyWithVoice, Mode=TwoWay}" />
+                        <TextBlock Text="{loc:Localize Telegram.ReplyWithVoice.Hint}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+            </pui:PleasantBorder>
+
+            <pui:PleasantBorder>
+                <StackPanel Margin="16" Spacing="12">
+                    <TextBlock Text="{Binding StatusHeading}" FontSize="18" FontWeight="SemiBold" />
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding StateText}" />
+                        <TextBlock Text="{Binding IdentityText}" IsVisible="{Binding HasIdentity}" />
+                        <TextBlock Text="{Binding MessagesText}" />
+                        <TextBlock Text="{Binding LastErrorText}"
+                                   IsVisible="{Binding HasLastError}"
+                                   TextWrapping="Wrap"
+                                   Foreground="#E5534B" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button Content="{Binding SaveLabel}"
+                                Command="{Binding SaveCommand}" />
+                        <Button Content="{Binding TestLabel}"
+                                Command="{Binding TestCommand}" />
+                        <Button Content="{Binding StartLabel}"
+                                Command="{Binding StartCommand}" />
+                        <Button Content="{Binding StopLabel}"
+                                Command="{Binding StopCommand}" />
+                        <ProgressBar IsIndeterminate="True"
+                                     Width="80"
+                                     IsVisible="{Binding IsBusy}" />
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding StatusMessage}"
+                               IsVisible="{Binding HasStatus}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </pui:PleasantBorder>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

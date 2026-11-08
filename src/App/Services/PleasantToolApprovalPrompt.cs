@@ -21,7 +21,7 @@ namespace AvaloniaAgentWorkspace.App.Services;
 /// <see cref="ToolApprovalChoice.Deny"/>: silently running the call would bypass the very choice the
 /// user selected in the chat.
 /// </remarks>
-public sealed class PleasantToolApprovalPrompt : IToolApprovalPrompt
+public sealed class PleasantToolApprovalPrompt : IModalToolApprovalPrompt
 {
     private readonly ILocalizationService _localization;
 
@@ -33,6 +33,11 @@ public sealed class PleasantToolApprovalPrompt : IToolApprovalPrompt
 
         _localization = localization;
     }
+
+    /// <inheritdoc />
+    public bool IsAvailable =>
+        Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
+        desktop.MainWindow is { IsVisible: true };
 
     /// <inheritdoc />
     public async Task<ToolApprovalChoice> AskAsync(

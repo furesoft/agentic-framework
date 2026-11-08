@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-09 | TG.1–TG.7 | Telegram-Bot: Long-Polling-API, Chat-Brücke mit Befehlen und Streaming, Werkzeug-Freigabe im Chat, Sprache ein/aus, Bild-Anhänge mit Vision-Gate, Einstellungsseite und Kanal-Hinweis im Systemprompt | ✅ |
 | 2026-11-08 | TZ.1–TZ.4 | Zeitpläne in natürlicher Sprache: Parser, Baustein-Editor, Cron-Feld und eingebautes Plugin `Scheduling` | ✅ |
 | 2026-11-08 | TN.3 | Benachrichtigungszentrum: Verlauf im Tray-Menü und als Seite | ✅ |
 | 2026-11-08 | Global-Prompt | Eigene Anweisungen für alle Agenten: ein Freitextfeld in den Einstellungen, das jedem Agenten zusätzlich vor dessen eigenem Systemprompt mitgegeben wird (Antwortsprache, Stil, dauerhafte Vorgaben), inkl. „Vorlage einfügen" | ✅ |
@@ -112,6 +113,31 @@
 ---
 
 ## Details
+
+### [2026-11-09] TG.1–TG.7 – Telegram-Bot als mobiler Zugang
+
+**Status:** ✅ (Solution-Build 0 Fehler, 832 Tests grün, Lokalisierungs-Check grün – 648 Keys je Sprache)
+
+- **Dateien (neu, Core):** `src/Core/Interfaces/ITelegramBotApi.cs`, `ITelegramBridge.cs`, `ITelegramOffsetStore.cs`, `TelegramApprovalChannel.cs`, `IModalToolApprovalPrompt.cs`, `ISpeechServices.cs`, `ISecretProtector.cs`, `IChatAttachmentStore.cs` · `src/Core/Services/Telegram/TelegramBotApi.cs`, `TelegramBotApiFactory.cs`, `TelegramUpdateParser.cs`, `TelegramCommandParser.cs`, `TelegramMarkupConverter.cs`, `TelegramOffsetStore.cs`, `TelegramBridge.cs` · `src/Core/Services/ToolApprovalPromptRouter.cs`, `NullToolApprovalPrompt.cs`, `NullSecretProtector.cs`, `SpeechServices.cs`, `ChatAttachmentStore.cs` · `src/Core/Models/TelegramIncomingMessage.cs`, `TelegramChannelSettings.cs`, `TelegramBotResult.cs`, `TelegramInlineButton.cs`, `ChatAttachment.cs`, `ToolApprovalMode.cs`, `SpeechModels.cs`
+- **Dateien (App):** `src/App/Services/DpapiSecretProtector.cs` (neu), `src/App/ViewModels/TelegramViewModel.cs` (neu), `src/App/Views/TelegramView.axaml` + `.axaml.cs` (neu) · `src/App/App.axaml.cs`, `src/App/ViewModels/MainViewModel.cs`, `src/App/Views/MainWindow.axaml`
+- **Dateien (geändert, Core):** `SemanticKernelService.cs` (Vision-Gate + `systemHint`), `ISemanticKernelService.cs` (neuer optionaler Parameter `systemHint`), `CoreServiceCollectionExtensions.cs` · `src/App/ViewModels/ChatViewModel.cs` (Anhänge beim Löschen einer Sitzung aufräumen) · `de.json`/`en.json` (Phase-TG-Keys, u. a. `Telegram.SystemPrompt.Hint`)
+- **Dateien (Tests):** `tests/AvaloniaAgentWorkspace.Tests/TelegramSupportTests.cs` (neu, 20 Tests) · `McpServerServiceTests.cs`/`PromptVariableResolverTests.cs` (Fake-Signaturen)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ 0 Fehler · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ 832/832 · `powershell -NoProfile -File tools/Test-Localization.ps1` ✅ (648/648 Keys, Exit 0)
+- **Entscheidungen:**
+  - **Long Polling statt Webhook** – die App ist eine Desktop-Anwendung ohne öffentliche HTTPS-Adresse; Polling funktioniert hinter NAT, ohne Zertifikat und ohne offenen Port.
+  - **Allow-List ist Pflicht.** Der Bot hängt am lokalen Rechner und an Werkzeugen mit Dateisystem-Rechten; nicht freigegebene Chat-Ids bekommen eine lokalisierte Absage. Ohne Token oder ohne Allow-List startet der Poller gar nicht (`Telegram.Error.NoToken`/`NoAllowList`).
+  - **Bot = Transport, kein eigener Agent.** Eine Telegram-Chat-Id gehört zu genau einer normalen `ChatSession` (`TelegramChatId`); Agenten, Werkzeuge, Rechte und Freigabestufen sind dieselben wie im Desktop-Chat.
+  - **Freigabe per Router, nicht per Registrierung:** Core registriert `IToolApprovalPrompt` → `ToolApprovalPromptRouter`; die App registriert **nur** `IModalToolApprovalPrompt`. Ein Telegram-Lauf setzt per `TelegramApprovalChannel` (AsyncLocal) einen Kanal, der Router schickt die Rückfrage dorthin und öffnet **keinen** Dialog – sonst würde ein unsichtbarer modaler Dialog den Lauf blockieren.
+  - **Timeout ⇒ Ablehnung.** Ohne Antwort nach 2 Minuten geht ein Ablehnungsergebnis an das Modell (Antwort bricht nicht ab) und die Chat-Warteschlange gibt wieder frei.
+  - **Medien sind Provider-Fähigkeiten.** Bilder gehen nur bei `SupportsVision` als `ImageContent` mit, sonst ersetzt ein lokalisierter Hinweis das Bild. Audio-Rohdaten gehen **nie** an das Chat-Modell, sondern nur der Transkript.
+  - **Token und Transkriptionsschlüssel sind Geheimnisse:** in der Sitzungsdatei steht nur der verschlüsselte Wert (DPAPI via `CryptProtectData`, Fallback `NullSecretProtector` in Core für Headless/Tests).
+  - **Kanal-Hinweis über `systemHint`:** der neue optionale Parameter von `SendAsync`/`StreamAsync` hängt den Text **hinten** an die Systemnachrichten an – die globalen Anweisungen und der Agent-Prompt bleiben unverändert und werden nicht unterdrückt.
+- **Gotchas:**
+  - `TelegramIncomingMessage.Command` liefert für `/` einen **leeren** String (nicht `null`) – die Prüfung muss auf `IsNullOrEmpty` gehen, nicht auf `null`.
+  - `NormalizeAllowedChatIds()` filtert nur Leerraum und Duplikate, **nicht** ungültige Zahlen; die Prüfung auf gültige `long` passiert erst beim Vergleich (`IsAllowed`).
+  - `ChatViewModel` bekommt `IChatAttachmentStore` als **optionalen** letzten Parameter – so bleiben Test-Konstruktionen ohne Anhangsspeicher gültig, und MS.DI füllt ihn, wenn der Dienst registriert ist.
+  - Die App muss `IModalToolApprovalPrompt` registrieren und **nicht** `IToolApprovalPrompt`; eine zweite Registrierung auf `IToolApprovalPrompt` würde den Router überschreiben.
+  - `TelegramMarkupConverter.Convert` erzeugt `<code>`/`<b>` (kein `<pre>`), Zitatzeilen und Links; Split-Grenze ist `MaxMessageLength = 4096` an Zeilengrenzen mit geschlossenem Codeblock je Teil.
 
 ### [2026-11-08] TZ.1–TZ.4 – Zeitpläne in natürlicher Sprache (Parser, Bausteine, Cron, Plugin)
 

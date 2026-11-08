@@ -82,6 +82,11 @@ public partial class App : Application
         // schedule has to fire even while the shell window sits in the notification area.
         _services.GetRequiredService<ITriggerScheduler>().Start();
 
+        // The Telegram channel follows the same rule: it belongs to the application, not to the
+        // window, so it keeps answering while the shell sits in the notification area. The call is
+        // fire-and-forget because a slow network must not delay the window.
+        _ = StartTelegramAsync();
+
         // Decisions that were left unanswered when the application last ended are offered again;
         // the asking caller is gone, so only the history records the answer.
         _ = ReofferOpenDecisionsAsync();
@@ -132,8 +137,14 @@ public partial class App : Application
         // The permission dialog is a PleasantUI ContentDialog, which only exists in the app layer.
         services.AddSingleton<IPluginPermissionDialogService, PleasantPluginPermissionDialogService>();
 
-        // Same for the tool approval question of the chat; replaces the core's deny-only fallback.
-        services.AddSingleton<IToolApprovalPrompt, PleasantToolApprovalPrompt>();
+        // Same for the tool approval question of the chat. Registered as the *modal* interface on
+        // purpose: the core router stays the single IToolApprovalPrompt and forwards a request to
+        // this dialog only when the run does not come from Telegram.
+        services.AddSingleton<IModalToolApprovalPrompt, PleasantToolApprovalPrompt>();
+
+        // The core keeps secrets behind an abstraction so it stays platform neutral; this is the
+        // only place that knows about the Windows data protection API.
+        services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
 
         // The only place that knows where Windows keeps its login entries; replaces the core no-op
         // service so the settings page can offer the switch.
@@ -159,6 +170,7 @@ public partial class App : Application
         services.AddSingleton<PluginManagerViewModel>();
         services.AddSingleton<McpServersViewModel>();
         services.AddSingleton<TriggersViewModel>();
+        services.AddSingleton<TelegramViewModel>();
         services.AddSingleton<NotificationsViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<MainViewModel>();
@@ -633,6 +645,19 @@ public partial class App : Application
 
     private void OnShutdown()
     {
+        // The bridge holds a polling loop; stop it before the container goes away.
+        if (_services?.GetService<ITelegramBridge>() is { } telegram)
+        {
+            try
+            {
+                telegram.StopAsync().GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                _services.GetService<ILogger<App>>()?.LogWarning(ex, "Stopping the Telegram bridge failed.");
+            }
+        }
+
         // The scheduler holds background loops, file watchers and webhook listeners; stop them
         // before the container goes away.
         if (_services?.GetService<ITriggerScheduler>() is { } scheduler)
@@ -679,5 +704,28 @@ public partial class App : Application
     private static void ApplyAppearance(IAppSettingsService settings)
     {
         ThemeApplier.Apply(settings.Current.Theme, settings.Current.AccentColor);
+    }
+
+    /// <summary>
+    /// Starts the Telegram channel with the stored settings. A failure only disables the channel:
+    /// a rejected token or a second polling instance must never keep the application from starting.
+    /// </summary>
+    private async System.Threading.Tasks.Task StartTelegramAsync()
+    {
+        if (_services is null)
+        {
+            return;
+        }
+
+        var bridge = _services.GetRequiredService<ITelegramBridge>();
+
+        try
+        {
+            await bridge.ApplySettingsAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _services.GetService<ILogger<App>>()?.LogWarning(ex, "Starting the Telegram bridge failed.");
+        }
     }
 }

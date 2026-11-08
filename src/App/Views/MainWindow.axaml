@@ -84,6 +84,14 @@
             </pui:NavigationViewItem.Content>
         </pui:NavigationViewItem>
 
+        <pui:NavigationViewItem Header="{loc:Localize Nav.Telegram}"
+                                Title="{loc:Localize Nav.Telegram}"
+                                Icon="{x:Static puiicons:MaterialIcons.SendOutline}">
+            <pui:NavigationViewItem.Content>
+                <views:TelegramView DataContext="{Binding TelegramPage}" />
+            </pui:NavigationViewItem.Content>
+        </pui:NavigationViewItem>
+
         <pui:NavigationViewItem x:Name="NotificationsNavigationItem"
                                 Header="{loc:Localize Nav.Notifications}"
                                 Title="{loc:Localize Nav.Notifications}"

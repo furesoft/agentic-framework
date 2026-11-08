@@ -6,6 +6,8 @@ using AvaloniaAgentWorkspace.Core.Plugins.Composition;
 using AvaloniaAgentWorkspace.Core.Plugins.Marketplace;
 using AvaloniaAgentWorkspace.Core.Plugins.Ui;
 using AvaloniaAgentWorkspace.Core.Services;
+using AvaloniaAgentWorkspace.Core.Services.Telegram;
+using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -150,7 +152,10 @@ public static class CoreServiceCollectionExtensions
                 settingsService,
                 sp.GetRequiredService<IModelProviderCatalog>(),
                 sp.GetService<ILogger<SemanticKernelService>>(),
-                sp.GetRequiredService<ToolApprovalFunctionFilter>());
+                sp.GetRequiredService<ToolApprovalFunctionFilter>(),
+                sp.GetRequiredService<IModelMetadataSource>(),
+                sp.GetRequiredService<IChatAttachmentStore>(),
+                sp.GetService<ILocalizationService>());
 
             foreach (var (name, plugin) in BuiltInPlugins.Create(
                 settingsService,
@@ -290,6 +295,78 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<IClipboardReader>(),
                 null,
                 sp.GetService<ILogger<PromptVariableResolver>>()));
+
+        // Files that travel with a chat message. The bytes live in the data directory; the session
+        // only keeps the reference, so a session file stays readable and portable.
+        services.AddSingleton<IChatAttachmentStore>(sp =>
+        {
+            var settings = sp.GetRequiredService<IAppSettingsService>();
+            return new ChatAttachmentStore(() => AppSettingsPaths.ResolveDataDirectory(settings.Current));
+        });
+
+        // Secrets of the mobile channel. Hosts without a platform key store fall back to the
+        // identity protector, which keeps the token readable instead of pretending it is encrypted.
+        services.TryAddSingleton<ISecretProtector, NullSecretProtector>();
+
+        // Speech: the bridge needs transcription and a renderer for voice answers. Both are
+        // optional - without a transcription endpoint a voice message is answered with a hint, and
+        // without a renderer the answer stays text.
+        services.TryAddSingleton<ISpeechAudioFileService, NullSpeechAudioFileService>();
+
+        services.TryAddSingleton<ISpeechRecognitionService>(sp =>
+        {
+            var settings = sp.GetRequiredService<IAppSettingsService>();
+            var protector = sp.GetRequiredService<ISecretProtector>();
+
+            return new OpenAiSpeechRecognitionService(
+                () =>
+                {
+                    var channel = settings.Current.Telegram;
+
+                    return (
+                        channel.TranscriptionEndpoint,
+                        channel.TranscriptionModel,
+                        channel.ResolveTranscriptionApiKey(protector));
+                },
+                httpClient: null,
+                sp.GetService<ILogger<OpenAiSpeechRecognitionService>>());
+        });
+
+        // The channel that polls Telegram. Registered as a singleton because its state, its offset
+        // and its per-chat queues have to survive a page switch.
+        services.TryAddSingleton<ITelegramBotApiFactory>(_ => new TelegramBotApiFactory());
+
+        services.TryAddSingleton<ITelegramOffsetStore>(sp =>
+        {
+            var settings = sp.GetRequiredService<IAppSettingsService>();
+
+            return new TelegramOffsetStore(
+                Path.Combine(AppSettingsPaths.ResolveDataDirectory(settings.Current), "telegram-offset.json"));
+        });
+
+        // Approval routing: the modal prompt is the host's job, so the core only knows the
+        // abstraction. Without a host implementation every question is denied.
+        services.TryAddSingleton<IModalToolApprovalPrompt, NullToolApprovalPrompt>();
+
+        services.AddSingleton<IToolApprovalPrompt>(sp =>
+            new ToolApprovalPromptRouter(
+                sp.GetRequiredService<IModalToolApprovalPrompt>(),
+                sp.GetService<ILogger<ToolApprovalPromptRouter>>()));
+
+        services.AddSingleton<ITelegramBridge>(sp =>
+            new TelegramBridge(
+                sp.GetRequiredService<IAppSettingsService>(),
+                sp.GetRequiredService<ITelegramBotApiFactory>(),
+                sp.GetRequiredService<ITelegramOffsetStore>(),
+                sp.GetRequiredService<ISecretProtector>(),
+                sp.GetRequiredService<ISemanticKernelService>(),
+                sp.GetRequiredService<IChatSessionStore>(),
+                sp.GetRequiredService<IAgentConfigStore>(),
+                sp.GetRequiredService<IChatAttachmentStore>(),
+                sp.GetRequiredService<ISpeechRecognitionService>(),
+                sp.GetRequiredService<ISpeechAudioFileService>(),
+                sp.GetRequiredService<ILocalizationService>(),
+                sp.GetRequiredService<ILogger<TelegramBridge>>()));
 
         return services;
     }
