@@ -1,6 +1,5 @@
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
-using AvaloniaAgentWorkspace.Core.Telegram;
 using Microsoft.Extensions.Logging;
 
 namespace AvaloniaAgentWorkspace.Core.Services;
@@ -11,8 +10,9 @@ namespace AvaloniaAgentWorkspace.Core.Services;
 /// <remarks>
 /// Only one <see cref="IToolApprovalPrompt"/> is registered in the container, and it cannot know which
 /// surface started the run - the contract has no such parameter. The router reads the ambient
-/// <see cref="TelegramApprovalChannel"/> instead: a handler means the run belongs to a chat, so the
-/// chat answers; no handler means a normal desktop run, so the dialog answers.
+/// <see cref="ToolApprovalChannel"/> instead: a handler means the run belongs to a remote surface
+/// such as a chat, so that surface answers; no handler means a normal desktop run, so the dialog
+/// answers.
 /// </remarks>
 public sealed class ToolApprovalPromptRouter : IToolApprovalPrompt
 {
@@ -39,7 +39,7 @@ public sealed class ToolApprovalPromptRouter : IToolApprovalPrompt
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (TelegramApprovalChannel.Current is { } handler)
+        if (ToolApprovalChannel.Current is { } handler)
         {
             var answer = await handler(request, cancellationToken).ConfigureAwait(false);
 
@@ -49,7 +49,7 @@ public sealed class ToolApprovalPromptRouter : IToolApprovalPrompt
             }
 
             _logger?.LogInformation(
-                "Telegram chat did not answer the approval for {Function}; treating it as denied.",
+                "The remote surface did not answer the approval for {Function}; treating it as denied.",
                 request.FunctionName);
 
             return ToolApprovalChoice.Deny;

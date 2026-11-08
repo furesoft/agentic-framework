@@ -15,7 +15,7 @@ using AvaloniaAgentWorkspace.Core.DependencyInjection;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Localization;
 using AvaloniaAgentWorkspace.Core.Services;
-using AvaloniaAgentWorkspace.Core.Telegram;
+using AvaloniaAgentWorkspace.Telegram;
 using AvaloniaAgentWorkspace.Core.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -127,6 +127,10 @@ public partial class App : Application
 
         services.AddLogging(builder => builder.AddDebug().SetMinimumLevel(LogLevel.Information));
         services.AddCoreServices();
+
+        // The Telegram channel lives in a project of its own; the app is the only place that knows
+        // about the module and pulls it into the container.
+        services.AddTelegramModule();
 
         // The clipboard only exists in the running desktop application.
         services.AddSingleton<IClipboardReader, AvaloniaClipboardReader>();

@@ -1,5 +1,5 @@
 using System.Text.Json;
-namespace AvaloniaAgentWorkspace.Core.Telegram;
+namespace AvaloniaAgentWorkspace.Telegram;
 
 /// <summary>
 /// Offset store backed by a small JSON file in the data directory.

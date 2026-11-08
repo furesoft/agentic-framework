@@ -7,7 +7,6 @@ using AvaloniaAgentWorkspace.Core.Plugins.Marketplace;
 using AvaloniaAgentWorkspace.Core.Plugins.Ui;
 using AvaloniaAgentWorkspace.Core.Services;
 using AvaloniaAgentWorkspace.Core.Settings;
-using AvaloniaAgentWorkspace.Core.Telegram;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -170,12 +169,22 @@ public static class CoreServiceCollectionExtensions
                 kernelService.RegisterPlugin(plugin, name);
             }
 
-            // The Telegram channel contributes one kernel function, so an agent can write into the
-            // chat it is answering. Built lazily: the plugin resolves the bridge's dependencies only
-            // when the first message is sent.
-            if (sp.GetService<Func<TelegramPlugin>>() is { } telegramPlugin)
+            // Modules that live in their own project (the Telegram channel, for example) register a
+            // plugin source in the container; the kernel factory only enumerates them, so the core
+            // never references a module directly.
+            foreach (var source in sp.GetServices<IKernelPluginSource>())
             {
-                kernelService.RegisterPlugin(telegramPlugin(), TelegramPlugin.PluginName);
+                try
+                {
+                    kernelService.RegisterPlugin(source.CreatePlugin(), source.Name);
+                }
+                catch (Exception ex)
+                {
+                    sp.GetService<ILogger<SemanticKernelService>>()?.LogWarning(
+                        ex,
+                        "The kernel plugin source {Source} could not be registered.",
+                        source.Name);
+                }
             }
 
             return kernelService;
@@ -350,10 +359,6 @@ public static class CoreServiceCollectionExtensions
             new ToolApprovalPromptRouter(
                 sp.GetRequiredService<IModalToolApprovalPrompt>(),
                 sp.GetService<ILogger<ToolApprovalPromptRouter>>()));
-
-        // The Telegram channel is a module of its own: models, contracts, Bot API client, bridge and
-        // kernel plugin all live in Core/Telegram and are wired up there.
-        services.AddTelegramModule();
 
         return services;
     }

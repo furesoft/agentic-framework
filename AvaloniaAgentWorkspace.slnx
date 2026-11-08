@@ -6,6 +6,9 @@
   <Folder Name="/src/Core/">
     <Project Path="src/Core/AvaloniaAgentWorkspace.Core.csproj" />
   </Folder>
+  <Folder Name="/src/Telegram/">
+    <Project Path="src/Telegram/AvaloniaAgentWorkspace.Telegram.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AvaloniaAgentWorkspace.Tests/AvaloniaAgentWorkspace.Tests.csproj" />
   </Folder>

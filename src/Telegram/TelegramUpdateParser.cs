@@ -1,5 +1,5 @@
 using System.Text.Json;
-namespace AvaloniaAgentWorkspace.Core.Telegram;
+namespace AvaloniaAgentWorkspace.Telegram;
 
 /// <summary>
 /// Translates Bot API JSON into the models the channel works with. Kept separate from the HTTP

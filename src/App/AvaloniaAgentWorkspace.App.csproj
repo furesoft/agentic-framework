@@ -41,5 +41,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Core\AvaloniaAgentWorkspace.Core.csproj" />
+    <ProjectReference Include="..\Telegram\AvaloniaAgentWorkspace.Telegram.csproj" />
   </ItemGroup>
 </Project>

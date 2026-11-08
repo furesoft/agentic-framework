@@ -328,7 +328,7 @@ Before implementing advanced features, please confirm:
 
 ### 📱 Telegram-Bot (Phase TG – abgeschlossen ✅)
 
-> Token einmalig über **@BotFather** · Zugang nur für freigegebene Chat-Ids (Pflicht) · Werkzeug-Freigabe im Telegram-Chat mit Inline-Tasten, Timeout ⇒ Ablehnung · Spracherkennung optional über OpenAI-kompatiblen Endpunkt, Default nicht konfiguriert · Antworten als Sprachnachricht optional, Default Text · eigener Modulordner `src/Core/Telegram` · Kernel-Funktion `send_telegram_message` für Agent-Nachrichten in den laufenden Chat. Details siehe `implemented.md`.
+> Token einmalig über **@BotFather** · Zugang nur für freigegebene Chat-Ids (Pflicht) · Werkzeug-Freigabe im Telegram-Chat mit Inline-Tasten, Timeout ⇒ Ablehnung · Spracherkennung optional über OpenAI-kompatiblen Endpunkt, Default nicht konfiguriert · Antworten als Sprachnachricht optional, Default Text · eigenes Projekt `src/Telegram` · `/model` wechselt das Modell je Chat · Kernel-Funktion `send_telegram_message` für Agent-Nachrichten in den laufenden Chat. Details siehe `implemented.md`.
 
 ---
 

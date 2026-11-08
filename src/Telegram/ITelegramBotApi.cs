@@ -1,4 +1,4 @@
-namespace AvaloniaAgentWorkspace.Core.Telegram;
+namespace AvaloniaAgentWorkspace.Telegram;
 
 /// <summary>
 /// The subset of the Telegram Bot API this application uses: long polling for updates, sending and

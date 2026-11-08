@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 
-namespace AvaloniaAgentWorkspace.Core.Telegram;
+namespace AvaloniaAgentWorkspace.Core.Settings;
 
 /// <summary>
 /// Settings of the Telegram channel: credentials, the allow-list and how answers are shaped.

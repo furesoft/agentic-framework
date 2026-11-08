@@ -5,7 +5,8 @@ using System.Linq;
 using System.Text.Json;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
-using AvaloniaAgentWorkspace.Core.Telegram;
+using AvaloniaAgentWorkspace.Core.Settings;
+using AvaloniaAgentWorkspace.Telegram;
 using Xunit;
 
 namespace AvaloniaAgentWorkspace.Tests;
@@ -148,6 +149,8 @@ public sealed class TelegramSupportTests : IDisposable
         Assert.Equal(TelegramCommand.Start, TelegramCommandParser.Parse(new TelegramIncomingMessage { Text = "/start" }));
         Assert.Equal(TelegramCommand.New, TelegramCommandParser.Parse(new TelegramIncomingMessage { Text = "/new" }));
         Assert.Equal(TelegramCommand.Help, TelegramCommandParser.Parse(new TelegramIncomingMessage { Text = "/help" }));
+        Assert.Equal(TelegramCommand.Model, TelegramCommandParser.Parse(new TelegramIncomingMessage { Text = "/model" }));
+        Assert.Equal(TelegramCommand.Model, TelegramCommandParser.Parse(new TelegramIncomingMessage { Text = "/models" }));
         Assert.Equal(TelegramCommand.None, TelegramCommandParser.Parse(new TelegramIncomingMessage { Text = "Hallo" }));
         Assert.Equal(TelegramCommand.None, TelegramCommandParser.Parse(new TelegramIncomingMessage { Text = "/gibtsnicht" }));
     }

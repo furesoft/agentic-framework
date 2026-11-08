@@ -8,7 +8,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Settings;
-using AvaloniaAgentWorkspace.Core.Telegram;
+using AvaloniaAgentWorkspace.Core.Settings;
+using AvaloniaAgentWorkspace.Telegram;
 using Xunit;
 
 namespace AvaloniaAgentWorkspace.Tests;

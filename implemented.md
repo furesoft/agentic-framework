@@ -183,6 +183,27 @@
   - `Dispatcher.UIThread.InvokeAsync(() => ShowAsync(...))` liefert bereits `Task<bool>` (der Dispatcher entpackt), ein zweites `await` würde auf `bool` laufen – genau der Compilerfehler CS1929.
   - Das Label des Entzugs-Buttons kommt als `RevokeLabel` aus dem Listeneintrag; eine `$parent[UserControl]`-Bindung auf das ViewModel wäre unnötig fragil.
 
+### [2026-11-10] TG-Projekt – Telegram als eigenes csproj + `/model` mit Modellauswahl
+
+**Status:** ✅ (Solution-Build 0 Fehler, 843 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien:**
+  - **neu:** `src/Telegram/AvaloniaAgentWorkspace.Telegram.csproj` (net10.0, `ProjectReference` auf Core) · `src/Telegram/TelegramKernelPluginSource.cs` (`IKernelPluginSource`-Umsetzung) · `src/Core/Interfaces/IKernelPluginSource.cs` · `src/Core/Services/ToolApprovalChannel.cs` (Ersatz für `TelegramApprovalChannel`)
+  - **verschoben:** alle 19 Telegram-Dateien von `src/Core/Telegram/` nach `src/Telegram/`, Namespace `AvaloniaAgentWorkspace.Telegram`; `TelegramChannelSettings` und `TelegramAllowedChat` bleiben in Core (`AvaloniaAgentWorkspace.Core.Settings`), weil `AppSettings` sie hält
+  - **geändert:** `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (Telegram-Wissen entfernt, enumeriert nun `IKernelPluginSource`) · `src/Core/Services/ToolApprovalPromptRouter.cs` · `src/App/App.axaml.cs` (`AddTelegramModule()`), `src/App/AvaloniaAgentWorkspace.App.csproj`, `PleasantTelegramChatApprovalPrompt.cs`, `TelegramViewModel.cs` · `AvaloniaAgentWorkspace.slnx` (Ordner `/src/Telegram/`) · `tests/…/AvaloniaAgentWorkspace.Tests.csproj`
+  - **`/model`:** `src/Telegram/TelegramCommandParser.cs` (`TelegramCommand.Model`, `model`/`models`) · `src/Telegram/TelegramBridge.cs` (`HandleModelCommandAsync`, `ShowModelListAsync`, `SelectModelAsync`, `HandleModelCallbackAsync`, `MatchModel`, `DescribeDefaultModel`, `ApplySessionOverrides`, optionaler `IModelCatalogService`) · `src/Telegram/TelegramBotApi.cs` (eine Taste pro Zeile) · `src/Telegram/TelegramModule.cs` (Katalog in die Bridge) · `de.json`/`en.json` (`Telegram.Text.Model*`, Hilfe erweitert) · `tests/…/TelegramSupportTests.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ 0 Fehler · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ 843/843 · `tools/Test-Localization.ps1` ✅ Exit 0
+- **Entscheidungen:**
+  - **Eigenes Projekt statt Ordner.** Der Channel hängt jetzt nur noch über zwei Verträge an Core: `IKernelPluginSource` (Kernel-Funktion) und `ITelegramBridge` (Einstellungsseite). Core kennt den Kanal nicht mehr und muss beim Löschen des Projekts nicht angefasst werden.
+  - **`ToolApprovalChannel` statt `TelegramApprovalChannel`.** Der Freigabekanal ist kanalneutral (eine `AsyncLocal`-Delegatesammlung), deshalb wandert er nach Core; die konkrete Frage stellt weiterhin der Kanal.
+  - **Auswahl per Index, nicht per Modell-ID.** `callback_data` ist auf 64 Byte begrenzt – Modell-IDs wie `qwen/qwen2.5-7b-instruct-…` sprengen das. Die Bridge merkt sich pro Chat die Liste und schickt nur den Index (`mdl:3`).
+  - **`/model` ohne Argument zeigt die Liste als Inline-Tasten**, `/model <nr|id|name>` wechselt direkt, `/model reset` fällt auf den Agenten-Standard zurück. Eine gewählte ID landet in `ChatSession.ModelOverride`, nicht im `AgentConfig` – andere Chats behalten ihr Modell.
+  - **`ApplySessionOverrides`** klont den Agenten mit den Session-Overrides (Modell + Reasoning), damit beide Oberflächen (Desktop, Telegram) denselben Codepfad haben.
+- **Gotchas:**
+  - Der Telegram-Bot muss in BotFather die Befehle selbst kennen – `/model` muss dort als Command eingetragen werden, sonst zeigt Telegram keine Vorschläge (siehe Antwort im Chat).
+  - Eine Tastenreihe pro Modell: mehrere Modellnamen in einer Zeile wurden auf dem Handy abgeschnitten.
+  - Der Katalog wird erst beim Aufruf geladen; ist der Anbieter nicht erreichbar, antwortet der Bot mit `Telegram.Text.ModelFailed` statt zu schweigen.
+
 ### [2026-11-09] TG-Modul – Telegram als eigenes Modul + Agent-Nachrichten aus dem Kernel
 
 **Status:** ✅ (Solution-Build 0 Fehler, 843 Tests grün, Lokalisierungs-Check grün)

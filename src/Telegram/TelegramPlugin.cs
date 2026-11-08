@@ -6,7 +6,7 @@ using AvaloniaAgentWorkspace.Core.Interfaces;
 using Microsoft.Extensions.Logging;
 using Microsoft.SemanticKernel;
 
-namespace AvaloniaAgentWorkspace.Core.Telegram;
+namespace AvaloniaAgentWorkspace.Telegram;
 
 /// <summary>
 /// Lets an agent write into the Telegram chat it is currently answering.

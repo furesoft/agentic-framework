@@ -5,16 +5,16 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
-namespace AvaloniaAgentWorkspace.Core.Telegram;
+namespace AvaloniaAgentWorkspace.Telegram;
 
 /// <summary>
 /// Registers the Telegram channel as one self-contained module.
 /// </summary>
 /// <remarks>
-/// Everything the module needs lives in <c>src/Core/Telegram</c>: the models, the contracts, the Bot
-/// API client, the bridge and the kernel plugin. The rest of the core only knows the entry points it
-/// has to call - <see cref="ITelegramBridge"/> for the settings page and <see cref="TelegramPlugin"/>
-/// for the kernel - so the channel can be changed or removed without touching the other services.
+/// Everything the module needs lives in <c>src/Telegram</c>: the models, the contracts, the Bot API
+/// client, the bridge and the kernel plugin. The core only knows what it has to call -
+/// <see cref="ITelegramBridge"/> for the settings page and <see cref="IKernelPluginSource"/> for the
+/// kernel - so the channel can be changed or removed without touching a core service.
 /// </remarks>
 public static class TelegramModule
 {
@@ -55,18 +55,12 @@ public static class TelegramModule
                 sp.GetRequiredService<ISpeechAudioFileService>(),
                 sp.GetRequiredService<ILocalizationService>(),
                 sp.GetRequiredService<ILogger<TelegramBridge>>(),
-                sp.GetRequiredService<ITelegramChatApprovalPrompt>()));
+                sp.GetRequiredService<ITelegramChatApprovalPrompt>(),
+                sp.GetService<IModelCatalogService>()));
 
-        // Builds the kernel plugin on demand: the kernel service is a singleton that is created
-        // lazily, so resolving the plugin eagerly would create the bridge before its settings are
-        // loaded.
-        services.AddSingleton<Func<TelegramPlugin>>(sp => () =>
-            new TelegramPlugin(
-                sp.GetRequiredService<IAppSettingsService>(),
-                sp.GetRequiredService<ITelegramBotApiFactory>(),
-                sp.GetRequiredService<ISecretProtector>(),
-                sp.GetRequiredService<ILocalizationService>(),
-                sp.GetService<ILogger<TelegramPlugin>>()));
+        // Contributes the kernel function: the core enumerates every plugin source instead of
+        // knowing the channel.
+        services.AddSingleton<IKernelPluginSource, TelegramKernelPluginSource>();
 
         return services;
     }

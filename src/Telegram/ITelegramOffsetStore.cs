@@ -1,4 +1,4 @@
-namespace AvaloniaAgentWorkspace.Core.Telegram;
+namespace AvaloniaAgentWorkspace.Telegram;
 
 /// <summary>
 /// Remembers the <c>update_id</c> that was handled last, per bot.

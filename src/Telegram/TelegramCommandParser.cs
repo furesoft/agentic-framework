@@ -1,4 +1,4 @@
-namespace AvaloniaAgentWorkspace.Core.Telegram;
+namespace AvaloniaAgentWorkspace.Telegram;
 
 /// <summary>
 /// Commands the bot understands in a chat.
@@ -25,6 +25,9 @@ public enum TelegramCommand
 
     /// <summary>Shows the chat and user identifiers, needed for the allow-list.</summary>
     WhoAmI,
+
+    /// <summary>Switches the chat to another model or lists the ones the provider offers.</summary>
+    Model,
 
     /// <summary>Lists the commands.</summary>
     Help,
@@ -55,6 +58,8 @@ public static class TelegramCommandParser
             "stop" => TelegramCommand.Stop,
             "status" => TelegramCommand.Status,
             "whoami" => TelegramCommand.WhoAmI,
+            "model" => TelegramCommand.Model,
+            "models" => TelegramCommand.Model,
             "help" => TelegramCommand.Help,
             _ => TelegramCommand.None,
         };

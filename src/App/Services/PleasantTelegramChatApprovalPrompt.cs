@@ -8,7 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Threading;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
-using AvaloniaAgentWorkspace.Core.Telegram;
+using AvaloniaAgentWorkspace.Telegram;
 using PleasantUI.Controls;
 
 namespace AvaloniaAgentWorkspace.App.Services;

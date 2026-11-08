@@ -2,7 +2,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-namespace AvaloniaAgentWorkspace.Core.Telegram;
+namespace AvaloniaAgentWorkspace.Telegram;
 
 /// <summary>
 /// Minimal client for the Telegram Bot API over HTTPS.
@@ -181,19 +181,21 @@ public sealed class TelegramBotApi : ITelegramBotApi, IDisposable
         return await PostAsync("editMessageText", payload, cancellationToken).ConfigureAwait(false);
     }
 
+    // The Bot API expects a list of rows. One button per row keeps long labels - model ids, for
+    // example - readable on a phone; the previous single row squeezed several buttons together.
     private static Dictionary<string, object?> BuildKeyboard(IReadOnlyList<TelegramInlineButton> buttons)
         => new()
         {
-            ["inline_keyboard"] = new[]
-            {
-                buttons
-                    .Select(static button => new Dictionary<string, object?>
+            ["inline_keyboard"] = buttons
+                .Select(static button => new[]
+                {
+                    new Dictionary<string, object?>
                     {
                         ["text"] = button.Text,
                         ["callback_data"] = button.CallbackData,
-                    })
-                    .ToArray(),
-            },
+                    },
+                })
+                .ToArray(),
         };
 
     /// <inheritdoc />

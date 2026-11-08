@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace AvaloniaAgentWorkspace.Core.Telegram;
+namespace AvaloniaAgentWorkspace.Telegram;
 
 /// <summary>
 /// Media type of a Telegram message that is not plain text.

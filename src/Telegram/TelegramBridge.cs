@@ -3,10 +3,11 @@ using System.Globalization;
 using System.Text;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Services;
 using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.Extensions.Logging;
 
-namespace AvaloniaAgentWorkspace.Core.Telegram;
+namespace AvaloniaAgentWorkspace.Telegram;
 
 /// <summary>
 /// Runs the Telegram channel: polls updates, binds chats to sessions and forwards messages to an agent.
@@ -55,6 +56,7 @@ public sealed class TelegramBridge : ITelegramBridge
     private readonly ISpeechRecognitionService _speechRecognition;
     private readonly ISpeechAudioFileService _speechAudio;
     private readonly ILocalizationService _localization;
+    private readonly IModelCatalogService? _models;
     private readonly ITelegramChatApprovalPrompt? _approvalPrompt;
     private readonly ILogger<TelegramBridge> _logger;
 
@@ -65,6 +67,14 @@ public sealed class TelegramBridge : ITelegramBridge
     private readonly ConcurrentDictionary<string, TaskCompletionSource<ToolApprovalChoice?>> _pendingApprovals = new();
     private readonly ConcurrentDictionary<long, byte> _rejectedChats = new();
     private readonly ConcurrentDictionary<long, byte> _pendingChatApprovals = new();
+
+    /// <summary>
+    /// Model ids behind the short callback data of the last <c>/model</c> list per chat. The Bot API
+    /// caps callback data at 64 bytes, and a model id can be longer than that, so the buttons only
+    /// carry an index into this list.
+    /// </summary>
+    private readonly ConcurrentDictionary<long, IReadOnlyList<string>> _modelChoices = new();
+
     private readonly List<Task> _inFlight = [];
 
     private CancellationTokenSource? _loopCts;
@@ -91,6 +101,10 @@ public sealed class TelegramBridge : ITelegramBridge
     /// Asks the host whether an unknown chat may talk to the bot. Without a prompt the chat is told
     /// its own identifier instead.
     /// </param>
+    /// <param name="modelCatalog">
+    /// Lists the models of the active provider for <c>/model</c>. Without a catalog the command
+    /// reports that the list is unavailable.
+    /// </param>
     public TelegramBridge(
         IAppSettingsService settingsService,
         ITelegramBotApiFactory apiFactory,
@@ -104,7 +118,8 @@ public sealed class TelegramBridge : ITelegramBridge
         ISpeechAudioFileService speechAudio,
         ILocalizationService localization,
         ILogger<TelegramBridge> logger,
-        ITelegramChatApprovalPrompt? approvalPrompt = null)
+        ITelegramChatApprovalPrompt? approvalPrompt = null,
+        IModelCatalogService? modelCatalog = null)
     {
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _apiFactory = apiFactory ?? throw new ArgumentNullException(nameof(apiFactory));
@@ -119,6 +134,7 @@ public sealed class TelegramBridge : ITelegramBridge
         _localization = localization ?? throw new ArgumentNullException(nameof(localization));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _approvalPrompt = approvalPrompt;
+        _models = modelCatalog;
     }
 
     /// <inheritdoc />
@@ -705,6 +721,10 @@ public sealed class TelegramBridge : ITelegramBridge
                 await HandleAgentCommandAsync(api, message, cancellationToken).ConfigureAwait(false);
                 return;
 
+            case TelegramCommand.Model:
+                await HandleModelCommandAsync(api, message, cancellationToken).ConfigureAwait(false);
+                return;
+
             case TelegramCommand.Stop:
                 if (_runningChats.TryGetValue(message.ChatId, out var running))
                 {
@@ -793,6 +813,204 @@ public sealed class TelegramBridge : ITelegramBridge
             session.Id);
     }
 
+    /// <summary>Caps how many models the list prints, so the message stays under the Bot API limit.</summary>
+    private const int MaxListedModels = 30;
+
+    /// <summary>Longest label a model button carries before it is shortened with an ellipsis.</summary>
+    private const int MaxButtonLabel = 48;
+
+    /// <summary>Lists the models the provider offers, or switches the chat to one.</summary>
+    /// <param name="api">Bot API client.</param>
+    /// <param name="message">Incoming message.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    private async Task HandleModelCommandAsync(
+        ITelegramBotApi api,
+        TelegramIncomingMessage message,
+        CancellationToken cancellationToken)
+    {
+        var argument = message.CommandArguments?.Trim();
+        var session = FindSession(message.ChatId);
+
+        if (string.Equals(argument, "reset", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(argument, "default", StringComparison.OrdinalIgnoreCase))
+        {
+            var reset = MutateSession(message.ChatId, message.UserName, current => current.ModelOverride = null);
+            var defaultModel = DescribeDefaultModel(reset.AgentId);
+
+            await ReplyAsync(
+                api,
+                message.ChatId,
+                _localization.Get("Telegram.Text.ModelReset", TelegramMarkupConverter.Escape(defaultModel)),
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(argument))
+        {
+            await ShowModelListAsync(api, message, session, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var models = await LoadModelsAsync(cancellationToken).ConfigureAwait(false);
+
+        if (models is null)
+        {
+            await ReplyAsync(api, message.ChatId, _localization.Get("Telegram.Text.ModelFailed"), cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        if (models.Count == 0)
+        {
+            await ReplyAsync(api, message.ChatId, _localization.Get("Telegram.Text.ModelNone"), cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        // Accepts a number from the printed list as well as the id or the display name, because the
+        // chat shows both and a phone keyboard makes long ids painful to type.
+        var match = MatchModel(models, argument);
+
+        if (match is null)
+        {
+            await ReplyAsync(
+                api,
+                message.ChatId,
+                _localization.Get("Telegram.Text.ModelUnknown", TelegramMarkupConverter.Escape(argument)),
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await SelectModelAsync(api, message.ChatId, message.UserName, match, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Sends the current model plus one button per selectable model.</summary>
+    private async Task ShowModelListAsync(
+        ITelegramBotApi api,
+        TelegramIncomingMessage message,
+        ChatSession? session,
+        CancellationToken cancellationToken)
+    {
+        var models = await LoadModelsAsync(cancellationToken).ConfigureAwait(false);
+
+        if (models is null)
+        {
+            await ReplyAsync(api, message.ChatId, _localization.Get("Telegram.Text.ModelFailed"), cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        if (models.Count == 0)
+        {
+            await ReplyAsync(api, message.ChatId, _localization.Get("Telegram.Text.ModelNone"), cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        var overrideModel = session?.ModelOverride;
+        var active = string.IsNullOrWhiteSpace(overrideModel)
+            ? DescribeDefaultModel(session?.AgentId)
+            : overrideModel!;
+
+        // The index is what a button sends back: ids easily exceed the 64-byte callback limit.
+        _modelChoices[message.ChatId] = [.. models.Select(static model => model.Id)];
+
+        var listed = models.Count > MaxListedModels ? models.Take(MaxListedModels).ToList() : models;
+
+        var lines = listed.Select((model, index) =>
+        {
+            var selected = string.Equals(model.Id, overrideModel, StringComparison.OrdinalIgnoreCase);
+            var marker = selected ? "▸ " : string.Empty;
+
+            return $"{marker}{index + 1}. <code>{TelegramMarkupConverter.Escape(model.Id)}</code>";
+        });
+
+        var html = _localization.Get(
+            "Telegram.Text.ModelList",
+            TelegramMarkupConverter.Escape(active),
+            string.Join("\n", lines));
+
+        var buttons = listed
+            .Select((model, index) => new TelegramInlineButton(
+                ShortenLabel($"{index + 1}. {model.Caption}"),
+                $"mdl:{index}"))
+            .ToList();
+
+        if (string.IsNullOrWhiteSpace(overrideModel) is false)
+        {
+            buttons.Add(new TelegramInlineButton(_localization.Get("Telegram.Text.ModelResetButton"), "mdl:reset"));
+        }
+
+        var result = await api
+            .SendMessageAsync(message.ChatId, html, cancellationToken, null, buttons)
+            .ConfigureAwait(false);
+
+        if (!result.Ok)
+        {
+            _logger.LogWarning(
+                "Die Modellliste konnte nicht gesendet werden ({Code}): {Description}",
+                result.ErrorCode,
+                result.Description);
+        }
+    }
+
+    /// <summary>Stores the chosen model as the override of the chat and confirms it.</summary>
+    private async Task SelectModelAsync(
+        ITelegramBotApi api,
+        long chatId,
+        string? userName,
+        ModelCatalogEntry model,
+        CancellationToken cancellationToken)
+    {
+        var updated = MutateSession(chatId, userName, current => current.ModelOverride = model.Id);
+
+        await ReplyAsync(
+            api,
+            chatId,
+            _localization.Get("Telegram.Text.ModelSelected", TelegramMarkupConverter.Escape(model.Caption)),
+            cancellationToken).ConfigureAwait(false);
+
+        _logger.LogInformation(
+            "Der Telegram-Chat {ChatId} nutzt jetzt das Modell {Model} in Sitzung {Session}.",
+            chatId,
+            model.Id,
+            updated.Id);
+    }
+
+    /// <summary>Reads the catalog of the active provider; <see langword="null"/> means it failed.</summary>
+    private async Task<IReadOnlyList<ModelCatalogEntry>?> LoadModelsAsync(CancellationToken cancellationToken)
+    {
+        if (_models is null)
+        {
+            return null;
+        }
+
+        var result = await _models.GetModelsAsync(cancellationToken).ConfigureAwait(false);
+
+        return result.IsSuccess ? result.Models : null;
+    }
+
+    /// <summary>Finds a model by number of the printed list, by id or by display name.</summary>
+    private static ModelCatalogEntry? MatchModel(IReadOnlyList<ModelCatalogEntry> models, string argument)
+    {
+        if (int.TryParse(argument, CultureInfo.InvariantCulture, out var number)
+            && number >= 1
+            && number <= models.Count)
+        {
+            return models[number - 1];
+        }
+
+        return models.FirstOrDefault(model =>
+                   string.Equals(model.Id, argument, StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(model.Caption, argument, StringComparison.OrdinalIgnoreCase))
+               ?? models.FirstOrDefault(model =>
+                   model.Id.Contains(argument, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Shortens a button label; the Bot API rejects overlong captions.</summary>
+    private static string ShortenLabel(string label)
+        => label.Length <= MaxButtonLabel ? label : string.Concat(label.AsSpan(0, MaxButtonLabel - 1), "…");
+
     /// <summary>Reads the incoming content, stores it in the session and streams the answer back.</summary>
     /// <param name="api">Bot API client.</param>
     /// <param name="message">Incoming message.</param>
@@ -821,7 +1039,7 @@ public sealed class TelegramBridge : ITelegramBridge
         };
 
         var session = MutateSession(message.ChatId, message.UserName, current => current.Messages.Add(userMessage));
-        var agent = ResolveAgent(session.AgentId);
+        var agent = ApplySessionOverrides(ResolveAgent(session.AgentId), session);
 
         if (agent is null)
         {
@@ -834,7 +1052,7 @@ public sealed class TelegramBridge : ITelegramBridge
         var approvalMode = Channel.ToolApprovalMode;
         var approvalContext = new ToolApprovalContext(session.Id, approvalMode);
 
-        using var approvalScope = TelegramApprovalChannel.Begin(
+        using var approvalScope = ToolApprovalChannel.Begin(
             (request, token) => AskApprovalAsync(api, message.ChatId, request, token));
 
         // Sagt der Kernel-Funktion des Telegram-Moduls, in welchen Chat sie schreiben darf.
@@ -1188,6 +1406,12 @@ public sealed class TelegramBridge : ITelegramBridge
     {
         var data = message.CallbackData;
 
+        if (data?.StartsWith("mdl:", StringComparison.Ordinal) == true)
+        {
+            await HandleModelCallbackAsync(api, message, data[4..], cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(data) || !data.StartsWith("ta:", StringComparison.Ordinal))
         {
             await api.AnswerCallbackQueryAsync(message.CallbackQueryId!, null, cancellationToken).ConfigureAwait(false);
@@ -1220,6 +1444,55 @@ public sealed class TelegramBridge : ITelegramBridge
 
         await api.AnswerCallbackQueryAsync(message.CallbackQueryId!, confirmation, cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    /// <summary>Handles a press on one of the model buttons of the last <c>/model</c> list.</summary>
+    /// <param name="api">Bot API client.</param>
+    /// <param name="message">The callback query.</param>
+    /// <param name="payload">The part after <c>mdl:</c>, either an index or <c>reset</c>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    private async Task HandleModelCallbackAsync(
+        ITelegramBotApi api,
+        TelegramIncomingMessage message,
+        string payload,
+        CancellationToken cancellationToken)
+    {
+        if (string.Equals(payload, "reset", StringComparison.OrdinalIgnoreCase))
+        {
+            var reset = MutateSession(message.ChatId, message.UserName, current => current.ModelOverride = null);
+
+            await api.AnswerCallbackQueryAsync(
+                message.CallbackQueryId!,
+                _localization.Get("Telegram.Text.ModelReset", DescribeDefaultModel(reset.AgentId)),
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (!_modelChoices.TryGetValue(message.ChatId, out var choices)
+            || !int.TryParse(payload, CultureInfo.InvariantCulture, out var index)
+            || index < 0
+            || index >= choices.Count)
+        {
+            await api.AnswerCallbackQueryAsync(
+                message.CallbackQueryId!,
+                _localization.Get("Telegram.Text.ModelStale"),
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var modelId = choices[index];
+        var updated = MutateSession(message.ChatId, message.UserName, current => current.ModelOverride = modelId);
+
+        await api.AnswerCallbackQueryAsync(
+            message.CallbackQueryId!,
+            _localization.Get("Telegram.Text.ModelSelected", modelId),
+            cancellationToken).ConfigureAwait(false);
+
+        _logger.LogInformation(
+            "Der Telegram-Chat {ChatId} nutzt jetzt das Modell {Model} in Sitzung {Session}.",
+            message.ChatId,
+            modelId,
+            updated.Id);
     }
 
     /// <summary>Sends a markdown answer, split into as many messages as the length limit requires.</summary>
@@ -1403,8 +1676,65 @@ public sealed class TelegramBridge : ITelegramBridge
         return agent is null ? agentId! : agent.Name;
     }
 
-    private AgentConfig? ResolveAgent(string? agentId)
+    /// <summary>
+    /// Applies the per-chat model and reasoning choices to the agent the chat is bound to.
+    /// </summary>
+    /// <remarks>
+    /// A session may keep its own model (<see cref="ChatSession.ModelOverride"/>, set with
+    /// <c>/model</c>) without changing the agent for everybody else. The clone mirrors what the chat
+    /// view model does for the desktop session, so both surfaces behave the same.
+    /// </remarks>
+    /// <param name="agent">Resolved agent, may be <see langword="null"/>.</param>
+    /// <param name="session">Session of the chat.</param>
+    /// <returns>The agent with the overrides applied, or <see langword="null"/>.</returns>
+    private static AgentConfig? ApplySessionOverrides(AgentConfig? agent, ChatSession session)
     {
+        if (agent is null)
+        {
+            return null;
+        }
+
+        var modelOverride = session.ModelOverride;
+        var reasoningOverride = session.ReasoningEffortOverride;
+
+        var hasModelOverride = !string.IsNullOrEmpty(modelOverride)
+            && !string.Equals(agent.Model, modelOverride, StringComparison.Ordinal);
+
+        var hasReasoningOverride = reasoningOverride is not null
+            && reasoningOverride != agent.ReasoningEffort;
+
+        if (!hasModelOverride && !hasReasoningOverride)
+        {
+            return agent;
+        }
+
+        return new AgentConfig
+        {
+            Id = agent.Id,
+            Name = agent.Name,
+            Description = agent.Description,
+            SystemPrompt = agent.SystemPrompt,
+            Model = hasModelOverride ? modelOverride! : agent.Model,
+            Temperature = agent.Temperature,
+            MaxTokens = agent.MaxTokens,
+            ReasoningEffort = reasoningOverride ?? agent.ReasoningEffort,
+            EnabledPlugins = [.. agent.EnabledPlugins],
+            CreatedAt = agent.CreatedAt,
+            UpdatedAt = agent.UpdatedAt,
+        };
+    }
+
+    /// <summary>Names the model an agent would use, for the "current model" line of the list.</summary>
+    private string DescribeDefaultModel(string? agentId)
+    {
+        var agent = ResolveAgent(agentId);
+
+        return string.IsNullOrWhiteSpace(agent?.Model)
+            ? _localization.Get("Telegram.Text.ModelDefault")
+            : agent!.Model!;
+    }
+
+    private AgentConfig? ResolveAgent(string? agentId)    {
         var agents = _agents.Load();
         var preferred = string.IsNullOrWhiteSpace(agentId) ? Channel.AgentId : agentId;
 
