@@ -143,7 +143,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                         tools.Add(new ToolCatalogEntry(
                             name,
                             pluginName ?? string.Empty,
-                            function.Description ?? string.Empty));
+                            function.Description ?? string.Empty,
+                            ToolSafety.IsReadOnly(name)));
                     }
                 }
 

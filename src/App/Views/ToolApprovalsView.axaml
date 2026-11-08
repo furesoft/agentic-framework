@@ -1,0 +1,118 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+             x:Class="AvaloniaAgentWorkspace.App.Views.ToolApprovalsView"
+             x:DataType="vm:ToolApprovalsViewModel">
+
+    <ScrollViewer Padding="24">
+        <StackPanel Spacing="24" MaxWidth="640" HorizontalAlignment="Left">
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding ToolsLabel}"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                    <Button Grid.Column="1"
+                            Content="{Binding ToolsRefreshLabel}"
+                            Command="{Binding RefreshToolsCommand}" />
+                </Grid>
+                <TextBlock Text="{Binding ToolsHint}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ToolsEmpty}"
+                           Opacity="0.6"
+                           IsVisible="{Binding !HasRegisteredTools}" />
+                <ScrollViewer MaxHeight="360"
+                              IsVisible="{Binding HasRegisteredTools}">
+                    <ItemsControl ItemsSource="{Binding RegisteredTools}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ToolApprovalItemViewModel">
+                                <Border Background="#0F000000"
+                                        CornerRadius="4"
+                                        Padding="8"
+                                        Margin="0,0,0,4">
+                                    <StackPanel Spacing="2">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <CheckBox Grid.Column="0"
+                                                      Content="{Binding FunctionName}"
+                                                      IsChecked="{Binding IsAllowed, Mode=TwoWay}"
+                                                      IsEnabled="{Binding IsEditable}"
+                                                      FontFamily="Consolas, Menlo, monospace" />
+                                            <Border Grid.Column="1"
+                                                    Background="#1A2E7D32"
+                                                    CornerRadius="4"
+                                                    Padding="6,1"
+                                                    VerticalAlignment="Center"
+                                                    IsVisible="{Binding IsReadOnly}">
+                                                <TextBlock Text="{Binding $parent[ItemsControl].((vm:ToolApprovalsViewModel)DataContext).ReadOnlyLabel}"
+                                                           FontSize="11"
+                                                           Opacity="0.8" />
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock Text="{Binding Description}"
+                                                   IsVisible="{Binding HasDescription}"
+                                                   Margin="28,0,0,0"
+                                                   Opacity="0.6"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="{Binding ToolApprovalsLabel}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding ToolApprovalsHint}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ToolApprovalsEmpty}"
+                           Opacity="0.6"
+                           IsVisible="{Binding !HasGlobalToolApprovals}" />
+                <ItemsControl ItemsSource="{Binding GlobalToolApprovals}"
+                              IsVisible="{Binding HasGlobalToolApprovals}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <Border Background="#0F000000"
+                                    CornerRadius="4"
+                                    Padding="8"
+                                    Margin="0,0,0,4">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <SelectableTextBlock Grid.Column="0"
+                                                         Text="{Binding}"
+                                                         FontFamily="Consolas, Menlo, monospace"
+                                                         TextWrapping="Wrap"
+                                                         VerticalAlignment="Center" />
+                                    <Button Grid.Column="1"
+                                            Content="{Binding $parent[ItemsControl].((vm:ToolApprovalsViewModel)DataContext).ToolApprovalsRevokeLabel}"
+                                            Command="{Binding $parent[ItemsControl].((vm:ToolApprovalsViewModel)DataContext).RevokeGlobalApprovalCommand}"
+                                            CommandParameter="{Binding}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <TextBox Text="{Binding NewGlobalToolApproval, Mode=TwoWay}"
+                             PlaceholderText="{Binding ToolApprovalsPlaceholder}"
+                             MinWidth="240" />
+                    <Button Content="{Binding ToolApprovalsAddLabel}"
+                            Command="{Binding AddGlobalApprovalCommand}" />
+                </StackPanel>
+                <TextBlock Text="{Binding GlobalApprovalStatus}"
+                           IsVisible="{Binding HasGlobalApprovalStatus}"
+                           Foreground="#C0392B"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

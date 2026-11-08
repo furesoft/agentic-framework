@@ -29,6 +29,26 @@ public sealed class ToolApprovalTests
     public void NeedsApproval_FollowsModeAndGrant(ToolApprovalMode mode, bool granted, bool expected)
         => Assert.Equal(expected, ToolApprovalPolicy.NeedsApproval(mode, granted));
 
+    [Theory]
+    [InlineData(ToolApprovalMode.Manual)]
+    [InlineData(ToolApprovalMode.AllowForSession)]
+    [InlineData(ToolApprovalMode.Autopilot)]
+    public void NeedsApproval_ReadOnlyToolNeverAsks(ToolApprovalMode mode)
+        => Assert.False(ToolApprovalPolicy.NeedsApproval(
+            mode,
+            alreadyGranted: false,
+            globallyGranted: false,
+            isReadOnly: true));
+
+    [Fact]
+    public void NeedsApproval_ReadOnlyFlagKeepsTheExistingRulesForWriters()
+        => Assert.True(ToolApprovalPolicy.NeedsApproval(
+            ToolApprovalMode.Manual,
+            alreadyGranted: false,
+            globallyGranted: false,
+            isReadOnly: false));
+
+
     [Fact]
     public void Options_IndexMatchesEnumValue()
     {
@@ -119,7 +139,7 @@ public sealed class ToolApprovalTests
 
         Assert.False(ran);
         Assert.Single(prompt.Requests);
-        Assert.Equal("FileIO.read_file", prompt.Requests[0].FunctionName);
+        Assert.Equal("FileIO.write_file", prompt.Requests[0].FunctionName);
     }
 
     [Fact]
@@ -196,11 +216,27 @@ public sealed class ToolApprovalTests
     }
 
     [Fact]
+    public async Task Filter_ReadOnlyToolRunsWithoutAskingInManualMode()
+    {
+        var prompt = new RecordingPrompt(ToolApprovalChoice.Deny);
+        var filter = new ToolApprovalFunctionFilter(new ToolApprovalService(), prompt);
+        bool ran;
+
+        using (ToolApprovalScope.Begin(new ToolApprovalContext("s", ToolApprovalMode.Manual)))
+        {
+            ran = await InvokeReadAsync(filter);
+        }
+
+        Assert.True(ran);
+        Assert.Empty(prompt.Requests);
+    }
+
+    [Fact]
     public async Task Filter_GlobalGrantSkipsTheQuestionInManualMode()
     {
         var prompt = new RecordingPrompt(ToolApprovalChoice.Deny);
         var service = new ToolApprovalService(new FakeSettings());
-        service.GrantGlobally("FileIO.read_file");
+        service.GrantGlobally("FileIO.write_file");
         var filter = new ToolApprovalFunctionFilter(service, prompt);
 
         using (ToolApprovalScope.Begin(new ToolApprovalContext("s", ToolApprovalMode.Manual)))
@@ -226,8 +262,8 @@ public sealed class ToolApprovalTests
         }
 
         Assert.Single(prompt.Requests);
-        Assert.True(service.IsGrantedGlobally("FileIO.read_file"));
-        Assert.Contains("FileIO.read_file", settings.Current.GlobalToolApprovals);
+        Assert.True(service.IsGrantedGlobally("FileIO.write_file"));
+        Assert.Contains("FileIO.write_file", settings.Current.GlobalToolApprovals);
     }
 
     /// <summary>
@@ -242,13 +278,43 @@ public sealed class ToolApprovalTests
         builder.Plugins.Add(KernelPluginFactory.CreateFromType<ProbePlugin>("FileIO"));
 
         var kernel = builder.Build();
-        await kernel.InvokeAsync("FileIO", "read_file");
+        await kernel.InvokeAsync("FileIO", "write_file");
 
         return ProbePlugin.Runs > before;
     }
 
+    /// <summary>Same probe for a read-only function, which must never trigger a dialog.</summary>
+    private static async Task<bool> InvokeReadAsync(ToolApprovalFunctionFilter filter)
+    {
+        var before = ReadProbePlugin.Runs;
+        var builder = Kernel.CreateBuilder();
+        builder.Services.AddSingleton<IFunctionInvocationFilter>(filter);
+        builder.Plugins.Add(KernelPluginFactory.CreateFromType<ReadProbePlugin>("FileIO"));
+
+        var kernel = builder.Build();
+        await kernel.InvokeAsync("FileIO", "read_file");
+
+        return ReadProbePlugin.Runs > before;
+    }
+
     /// <summary>Minimal plugin whose only function counts how often it really ran.</summary>
     public sealed class ProbePlugin
+    {
+        /// <summary>Gets or sets the number of calls that reached the function.</summary>
+        public static int Runs { get; set; }
+
+        /// <summary>Counts the call and returns a fixed answer.</summary>
+        /// <returns>The answer.</returns>
+        [KernelFunction("write_file")]
+        public string WriteFile()
+        {
+            Runs++;
+            return "ok";
+        }
+    }
+
+    /// <summary>Same idea for a function name the classifier treats as read-only.</summary>
+    public sealed class ReadProbePlugin
     {
         /// <summary>Gets or sets the number of calls that reached the function.</summary>
         public static int Runs { get; set; }

@@ -66,8 +66,13 @@ public sealed class ToolApprovalFunctionFilter : IFunctionInvocationFilter
         var arguments = GetArguments(context);
         var granted = _approvals.IsGrantedForSession(approvalContext.SessionId, functionName);
         var grantedGlobally = _approvals.IsGrantedGlobally(functionName);
+        var readOnly = ToolSafety.IsReadOnly(functionName);
 
-        if (!ToolApprovalPolicy.NeedsApproval(approvalContext.Mode, granted, grantedGlobally))
+        if (!ToolApprovalPolicy.NeedsApproval(
+            approvalContext.Mode,
+            granted,
+            grantedGlobally,
+            readOnly))
         {
             _approvals.Record(
                 approvalContext.SessionId,

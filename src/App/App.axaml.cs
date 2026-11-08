@@ -191,6 +191,7 @@ public partial class App : Application
         services.AddSingleton<TelegramViewModel>();
         services.AddSingleton<NotificationsViewModel>();
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<ToolApprovalsViewModel>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
 

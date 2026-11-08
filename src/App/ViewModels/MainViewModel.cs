@@ -24,6 +24,7 @@ public sealed class MainViewModel : ViewModelBase
         TelegramViewModel telegram,
         NotificationsViewModel notifications,
         SettingsViewModel settings,
+        ToolApprovalsViewModel toolApprovals,
         IPluginUiRegistry pluginUiRegistry)
     {
         ArgumentNullException.ThrowIfNull(chat);
@@ -36,6 +37,7 @@ public sealed class MainViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(telegram);
         ArgumentNullException.ThrowIfNull(notifications);
         ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(toolApprovals);
         ArgumentNullException.ThrowIfNull(pluginUiRegistry);
 
         ChatPage = chat;
@@ -48,6 +50,7 @@ public sealed class MainViewModel : ViewModelBase
         TelegramPage = telegram;
         NotificationsPage = notifications;
         SettingsPage = settings;
+        ToolApprovalsPage = toolApprovals;
 
         _pluginUiRegistry = pluginUiRegistry;
         PluginPages = pluginUiRegistry.Pages;
@@ -89,6 +92,9 @@ public sealed class MainViewModel : ViewModelBase
 
     /// <summary>Page of the settings.</summary>
     public SettingsViewModel SettingsPage { get; }
+
+    /// <summary>Page of the tool approval settings, a sub page of the settings.</summary>
+    public ToolApprovalsViewModel ToolApprovalsPage { get; }
 
     /// <summary>
     /// Navigation pages the loaded plugins contribute. The window builds the navigation entries

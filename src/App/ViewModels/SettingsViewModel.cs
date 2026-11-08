@@ -27,8 +27,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IFilePickerService _filePicker;
     private readonly IUpdateService _updates;
     private readonly IAutostartService _autostart;
-    private readonly IToolApprovalService _approvals;
-    private readonly ISemanticKernelService _kernel;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
 
     /// <summary>Set while the view model copies profile values into its own properties.</summary>
@@ -46,9 +44,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ILlmConnectionProbe probe,
         IFilePickerService filePicker,
         IUpdateService updates,
-        IAutostartService autostart,
-        IToolApprovalService approvals,
-        ISemanticKernelService kernel)
+        IAutostartService autostart)
     {
         _localization = localization;
         _settings = settings;
@@ -59,8 +55,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _filePicker = filePicker;
         _updates = updates;
         _autostart = autostart;
-        _approvals = approvals;
-        _kernel = kernel;
 
         Cultures = new ObservableCollection<CultureOption>(
             _localization.AvailableCultures.Select(static culture => new CultureOption(culture)));
@@ -106,9 +100,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         SyncAutostartEntry();
 
-        RefreshGlobalApprovals();
-        RefreshRegisteredTools();
-
         // The localization service stores culture handlers as weak references, so the
         // delegate needs a strong root here to stay subscribed.
         _cultureHandler = OnCultureChanged;
@@ -125,18 +116,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     /// <summary>Gets the configured model providers, in the order the catalog keeps them.</summary>
     public ObservableCollection<ProviderOption> Providers { get; }
-
-    /// <summary>
-    /// Gets the tools the user allowed permanently. They run without asking in every session and at
-    /// every approval level; the list is the only way to withdraw such a grant again.
-    /// </summary>
-    public ObservableCollection<string> GlobalToolApprovals { get; } = [];
-
-    /// <summary>
-    /// Gets every function that is currently registered with the kernel. Each row switches the
-    /// permanent approval of that single tool, so the user never has to type a function name.
-    /// </summary>
-    public ObservableCollection<ToolApprovalItemViewModel> RegisteredTools { get; } = [];
 
     /// <summary>Gets the models the selected provider reported. Empty until a listing was requested - the
     /// dropdown is a convenience, the model can always be typed by hand.
@@ -190,17 +169,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
     /// </summary>
     [ObservableProperty]
     private string _globalSystemPrompt;
-
-    /// <summary>The function name the user is adding to the permanently allowed tools.</summary>
-    [ObservableProperty]
-    private string _newGlobalToolApproval = string.Empty;
-
-    /// <summary>Complains about an unusable function name; cleared on the next successful add.</summary>
-    [ObservableProperty]
-    private string? _globalApprovalStatus;
-
-    /// <summary>Gets a value indicating whether <see cref="GlobalApprovalStatus"/> has text.</summary>
-    public bool HasGlobalApprovalStatus => !string.IsNullOrEmpty(GlobalApprovalStatus);
 
     /// <summary>Gets or sets the outcome of the last connection test.</summary>
     [ObservableProperty]
@@ -305,7 +273,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private object?[] _discoveryStatusArguments = [];
     private string? _autostartStatusKey;
     private object?[] _autostartStatusArguments = [];
-    private string? _globalApprovalStatusKey;
 
     public string Title => _localization["Settings.Title"];
 
@@ -384,146 +351,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
     /// <summary>Label of the button that inserts a ready-made instruction block.</summary>
     public string InsertGlobalPromptTemplateLabel => _localization["Settings.GlobalPrompt.Insert"];
 
-    /// <summary>Heading of the section with the permanently allowed tools.</summary>
-    public string ToolApprovalsLabel => _localization["Settings.ToolApprovals.Label"];
-
-    /// <summary>Explains what a permanent grant means and how it is withdrawn.</summary>
-    public string ToolApprovalsHint => _localization["Settings.ToolApprovals.Hint"];
-
-    /// <summary>Shown instead of the list while nothing was allowed permanently.</summary>
-    public string ToolApprovalsEmpty => _localization["Settings.ToolApprovals.Empty"];
-
-    /// <summary>Label of the button next to a grant.</summary>
-    public string ToolApprovalsRevokeLabel => _localization["Settings.ToolApprovals.Revoke"];
-
-    /// <summary>Label of the button that adds a function name by hand.</summary>
-    public string ToolApprovalsAddLabel => _localization["Settings.ToolApprovals.Add"];
-
-    /// <summary>Example text shown while the name field is empty.</summary>
-    public string ToolApprovalsPlaceholder => _localization["Settings.ToolApprovals.Placeholder"];
-
-    /// <summary>Gets a value indicating whether the list has entries.</summary>
-    public bool HasGlobalToolApprovals => GlobalToolApprovals.Count > 0;
-
-    /// <summary>Heading of the registered tool catalog.</summary>
-    public string ToolsLabel => _localization["Settings.Tools.Label"];
-
-    /// <summary>Explains what the switches of the catalog do.</summary>
-    public string ToolsHint => _localization["Settings.Tools.Hint"];
-
-    /// <summary>Shown instead of the catalog while no tool is registered.</summary>
-    public string ToolsEmpty => _localization["Settings.Tools.Empty"];
-
-    /// <summary>Label of the button that re-reads the kernel registrations.</summary>
-    public string ToolsRefreshLabel => _localization["Settings.Tools.Refresh"];
-
-    /// <summary>Gets a value indicating whether the catalog has entries.</summary>
-    public bool HasRegisteredTools => RegisteredTools.Count > 0;
-
     /// <summary>
     /// The folder that is actually used: the configured one, or the default when the field is empty.
     /// </summary>
     public string EffectiveDataDirectory => AppSettingsPaths.ResolveDataDirectory(_settings.Current);
-
-    /// <summary>Re-reads the kernel registrations, for example after a plugin was loaded.</summary>
-    [RelayCommand]
-    private void RefreshTools() => RefreshRegisteredTools();
-
-    /// <summary>Adds the typed function name to the permanently allowed tools.</summary>
-    [RelayCommand]
-    private void AddGlobalApproval()
-    {
-        var name = NewGlobalToolApproval?.Trim() ?? string.Empty;
-
-        // Only the plugin-qualified form is useful: the approval matches the exact function name,
-        // so a bare "screenshot" would never be honoured.
-        if (name.Length == 0 || !name.Contains('.', StringComparison.Ordinal))
-        {
-            SetGlobalApprovalStatus("Settings.ToolApprovals.Invalid");
-            return;
-        }
-
-        _approvals.GrantGlobally(name);
-        NewGlobalToolApproval = string.Empty;
-        ClearGlobalApprovalStatus();
-        RefreshGlobalApprovals();
-    }
-
-    /// <summary>Withdraws a permanent grant, so the tool asks again.</summary>
-    /// <param name="functionName">The function to remove.</param>
-    [RelayCommand]
-    private void RevokeGlobalApproval(string? functionName)
-    {
-        if (string.IsNullOrWhiteSpace(functionName))
-        {
-            return;
-        }
-
-        _approvals.RevokeGlobal(functionName);
-        ClearGlobalApprovalStatus();
-        RefreshGlobalApprovals();
-    }
-
-    private void ClearGlobalApprovalStatus()
-    {
-        _globalApprovalStatusKey = null;
-        GlobalApprovalStatus = null;
-    }
-
-    private void SetGlobalApprovalStatus(string key)
-    {
-        _globalApprovalStatusKey = key;
-        GlobalApprovalStatus = _localization[key];
-    }
-
-    partial void OnGlobalApprovalStatusChanged(string? value) =>
-        OnPropertyChanged(nameof(HasGlobalApprovalStatus));
-
-    private void RefreshGlobalApprovals()
-    {
-        GlobalToolApprovals.Clear();
-
-        foreach (var name in _approvals.GetGlobalGrants())
-        {
-            GlobalToolApprovals.Add(name);
-        }
-
-        OnPropertyChanged(nameof(HasGlobalToolApprovals));
-    }
-
-    private void RefreshRegisteredTools()
-    {
-        foreach (var item in RegisteredTools)
-        {
-            item.PropertyChanged -= OnToolItemChanged;
-        }
-
-        RegisteredTools.Clear();
-
-        foreach (var entry in _kernel.RegisteredTools)
-        {
-            var item = new ToolApprovalItemViewModel(entry, _approvals);
-            item.PropertyChanged += OnToolItemChanged;
-            RegisteredTools.Add(item);
-        }
-
-        OnPropertyChanged(nameof(HasRegisteredTools));
-    }
-
-    /// <summary>
-    /// Keeps the list of permanent grants in sync when a switch of the catalog is flipped, so both
-    /// views of the same state never disagree.
-    /// </summary>
-    private void OnToolItemChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName != nameof(ToolApprovalItemViewModel.IsAllowed))
-        {
-            return;
-        }
-
-        ClearGlobalApprovalStatus();
-        RefreshGlobalApprovals();
-    }
 
     /// <summary>Runs an update check on demand and reports the outcome in the status line.</summary>
     [RelayCommand]
@@ -1088,16 +919,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(GlobalSystemPromptHint));
         OnPropertyChanged(nameof(GlobalSystemPromptPlaceholder));
         OnPropertyChanged(nameof(InsertGlobalPromptTemplateLabel));
-        OnPropertyChanged(nameof(ToolApprovalsLabel));
-        OnPropertyChanged(nameof(ToolApprovalsHint));
-        OnPropertyChanged(nameof(ToolApprovalsEmpty));
-        OnPropertyChanged(nameof(ToolApprovalsRevokeLabel));
-        OnPropertyChanged(nameof(ToolApprovalsAddLabel));
-        OnPropertyChanged(nameof(ToolApprovalsPlaceholder));
-        OnPropertyChanged(nameof(ToolsLabel));
-        OnPropertyChanged(nameof(ToolsHint));
-        OnPropertyChanged(nameof(ToolsEmpty));
-        OnPropertyChanged(nameof(ToolsRefreshLabel));
         OnPropertyChanged(nameof(UpdatesLabel));
         OnPropertyChanged(nameof(CheckUpdatesLabel));
         OnPropertyChanged(nameof(UpdateCurrentVersionLabel));
@@ -1131,11 +952,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
         if (_autostartStatusKey is not null)
         {
             AutostartStatus = _localization.Get(_autostartStatusKey, _autostartStatusArguments);
-        }
-
-        if (_globalApprovalStatusKey is not null)
-        {
-            GlobalApprovalStatus = _localization[_globalApprovalStatusKey];
         }
 
         RefreshApiKeyStatus();

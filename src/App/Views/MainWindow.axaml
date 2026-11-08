@@ -103,6 +103,13 @@
                 </pui:NavigationViewItem.Content>
             </pui:NavigationViewItem>
 
+            <pui:NavigationViewItem Header="{loc:Localize Nav.Settings.Tools}"
+                                    Title="{loc:Localize Nav.Settings.Tools}">
+                <pui:NavigationViewItem.Content>
+                    <views:ToolApprovalsView DataContext="{Binding ToolApprovalsPage}" />
+                </pui:NavigationViewItem.Content>
+            </pui:NavigationViewItem>
+
             <pui:NavigationViewItem Header="{loc:Localize Nav.Telegram}"
                                     Title="{loc:Localize Nav.Telegram}">
                 <pui:NavigationViewItem.Content>

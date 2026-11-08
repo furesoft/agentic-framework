@@ -28,9 +28,10 @@ public sealed partial class ToolApprovalItemViewModel : ObservableObject
         FunctionName = entry.FunctionName;
         PluginName = entry.PluginName;
         Description = entry.Description;
+        IsReadOnly = entry.IsReadOnly;
 
         _isInitializing = true;
-        IsAllowed = _approvals.IsGrantedGlobally(FunctionName);
+        IsAllowed = IsReadOnly || _approvals.IsGrantedGlobally(FunctionName);
         _isInitializing = false;
     }
 
@@ -47,6 +48,15 @@ public sealed partial class ToolApprovalItemViewModel : ObservableObject
     public bool HasDescription => Description.Length > 0;
 
     /// <summary>
+    /// Gets a value indicating whether the tool only reads. Such a tool runs without asking, so the
+    /// row is shown as allowed and cannot be switched off.
+    /// </summary>
+    public bool IsReadOnly { get; }
+
+    /// <summary>Gets a value indicating whether the switch can be used at all.</summary>
+    public bool IsEditable => !IsReadOnly;
+
+    /// <summary>
     /// Gets or sets a value indicating whether the tool may run without asking. Switching the value
     /// grants or withdraws the permanent approval immediately.
     /// </summary>
@@ -55,7 +65,7 @@ public sealed partial class ToolApprovalItemViewModel : ObservableObject
         get => _isAllowed;
         set
         {
-            if (!SetProperty(ref _isAllowed, value) || _isInitializing)
+            if (!SetProperty(ref _isAllowed, value) || _isInitializing || IsReadOnly)
             {
                 return;
             }

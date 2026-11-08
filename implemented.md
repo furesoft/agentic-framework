@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | SETTINGS-TOOL-PAGE | Werkzeuge & Freigaben sind ein eigener Unterpunkt der Einstellungen; Lesezugriffe erlaubt der Host standardmäßig ohne Rückfrage | ✅ |
 | 2026-11-11 | SETTINGS-TOOL-CATALOG | Die Einstellungen listen alle registrierten Werkzeuge mit Schalter auf – dauerhaft erlauben ohne Namen zu tippen | ✅ |
 | 2026-11-11 | TELEGRAM-APPROVAL-NODONE | Die Freigabenachricht im Telegram-Chat zeigt die getroffene Entscheidung statt eines nichtssagenden „Erledigt.“ | ✅ |
 | 2026-11-11 | TELEGRAM-APPROVAL-ALWAYS | Auch im Telegram-Chat lässt sich ein Werkzeug dauerhaft erlauben (vierter Knopf), die Bestätigung weist auf das Entziehen in den Einstellungen hin | ✅ |
@@ -160,6 +161,26 @@
 ---
 
 ## Details
+
+### [2026-11-11] SETTINGS-TOOL-PAGE – Nur-Lese-Werkzeuge ohne Rückfrage, Werkzeug-Seite als eigener Unterpunkt
+
+**Status:** ✅ (Build 0 Fehler, 1043 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** „readonly tools sollten standardmäßig allowed sein. außerdem die ui zum approven in ein eigenen unterpunkt von settings“ – Lesezugriffe sollen den Benutzer nicht mehr unterbrechen, und die gesamte Werkzeug-Oberfläche gehört nicht mehr in die allgemeinen Einstellungen.
+
+**Geänderte Dateien:** `src/Core/Models/ToolSafety.cs` (neu), `src/Core/Models/ToolCatalogEntry.cs`, `src/Core/Models/ToolApprovalPolicy.cs`, `src/Core/Services/SemanticKernelService.cs`, `src/Core/Services/ToolApprovalFunctionFilter.cs`, `src/App/ViewModels/ToolApprovalsViewModel.cs` (neu), `src/App/ViewModels/ToolApprovalItemViewModel.cs`, `src/App/Views/ToolApprovalsView.axaml` + `.axaml.cs` (neu), `src/App/Views/SettingsView.axaml`, `src/App/ViewModels/SettingsViewModel.cs`, `src/App/ViewModels/MainViewModel.cs`, `src/App/Views/MainWindow.axaml`, `src/App/App.axaml.cs`, `src/Core/Localization/Lang/{de,en}.json`, `tests/…/ToolSafetyTests.cs` (neu), `tests/…/ToolApprovalTests.cs`.
+
+**Entscheidungen:**
+- **Klassifikation am Namen, nicht an Metadaten:** Weder `[KernelFunction]` noch MCP liefern ein Schreib-Flag (`readOnlyHint` wird von `McpToolDescriptor` nicht durchgereicht), und fremde NuGet-Plugins lassen sich nicht ändern. `ToolSafety.IsReadOnly` zerlegt deshalb den Funktionsnamen (Plugin-Präfix ab, Camel-Humps und Trennzeichen als Token) und wertet eine Erlaubnisliste (lesen/abrufen/suchen/…) gegen eine übersteuernde Verbotsliste (schreiben/löschen/senden/…) aus. Unbekannte Namen bleiben gesperrt und fragen weiter – lieber einmal zu viel nachfragen.
+- **Nur-Lese heißt in jeder Stufe ohne Rückfrage:** Die Prüfung sitzt in `ToolApprovalPolicy.NeedsApproval(... , isReadOnly)` vor dem Stufen-Schalter. „Manuell“ bedeutet damit „alles nachfragen, was etwas verändern kann“.
+- **Verwaltung umgezogen statt dupliziert:** Katalog und Freigabenliste wandern unverändert in `ToolApprovalsViewModel`; `SettingsViewModel` gibt `IToolApprovalService`/`ISemanticKernelService` ab. Die Freigabe-Befehle aktualisieren zusätzlich den Katalog, damit beide Listen nie auseinanderlaufen.
+- **Nur-Lese-Zeilen sind fest angehakt und nicht schaltbar:** `IsEditable`/`IsReadOnly` steuern `IsEnabled` des Kontrollkästchens; ein Badge (`Settings.Tools.ReadOnly`) erklärt, warum.
+- **Keine Schlüssel-Umbenennung:** Die bestehenden `Settings.Tools.*`/`Settings.ToolApprovals.*` wandern mit auf die neue Seite, nur `Nav.Settings.Tools`, `Settings.Tools.Title/Description/ReadOnly` kamen hinzu.
+
+**Gotchas:**
+- Der Freigabe-Filter prüfte im Test bisher `FileIO.read_file` – unter der neuen Klassifikation wäre der Probe-Aufruf stillschweigend erlaubt gewesen. Der Probe heißt jetzt `write_file`, ein zweiter Probe (`read_file`) deckt den neuen Pfad ab.
+- `ToolCatalogEntry` bekam einen vierten Positionsparameter (`IsReadOnly`); Test-Fakes, die den Record von Hand bauen, brauchen ihn.
+- `SettingsView.axaml` enthält nach dem Umzug keine Werkzeug-Abschnitte mehr; die Bindungen der neuen Seite zeigen auf `ToolApprovalsViewModel`, die `$parent[ItemsControl]`-Bindungen mussten entsprechend umgeschrieben werden.
 
 ### [2026-11-11] SETTINGS-TOOL-CATALOG – Werkzeugkatalog mit Schaltern in den Einstellungen
 
