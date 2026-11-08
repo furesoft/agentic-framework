@@ -959,6 +959,24 @@ public sealed partial class ChatViewModel : ViewModelBase
         // model only ever reads them and would otherwise answer with a bare "done".
         var toolImages = new List<ToolImage>();
 
+        // The kernel reports tool calls from the streaming thread while the bubble already exists,
+        // so each event is applied on the UI thread. The bubble is optional here because a session
+        // switch aborts the stream and must not throw into the producer.
+        void ObserveTool(ToolActivity activity)
+        {
+            if (_uiDispatcher is null)
+            {
+                answer.ApplyToolActivity(activity);
+                return;
+            }
+
+            _ = _uiDispatcher.InvokeAsync(() =>
+            {
+                answer.ApplyToolActivity(activity);
+                return Task.CompletedTask;
+            });
+        }
+
         try
         {
             await foreach (var fragment in _kernel.StreamAsync(
@@ -967,7 +985,8 @@ public sealed partial class ChatViewModel : ViewModelBase
                 cancellation.Token,
                 CreateToolApprovalContext(),
                 todoList: ActiveSession?.Todos,
-                toolImages: toolImages))
+                toolImages: toolImages,
+                toolObserver: ObserveTool))
             {
                 if (fragment.Usage is { } reportedUsage)
                 {
@@ -1417,7 +1436,7 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         foreach (var message in newValue?.Messages ?? [])
         {
-            Messages.Add(new ChatMessageItemViewModel(
+            var restored = new ChatMessageItemViewModel(
                 _localization,
                 _clipboardWriter,
                 message.Role,
@@ -1426,7 +1445,14 @@ public sealed partial class ChatViewModel : ViewModelBase
                 message.Usage,
                 message.EstimatedCost,
                 ResolveStoredImages(message),
-                message.AttachedText));
+                message.AttachedText);
+
+            foreach (var call in message.ToolCalls ?? [])
+            {
+                restored.RestoreToolCall(call);
+            }
+
+            Messages.Add(restored);
         }
 
         foreach (var item in SessionItems)

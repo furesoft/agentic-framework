@@ -181,6 +181,14 @@
             <Setter Property="BorderBrush" Value="#33808080" />
             <Setter Property="Background" Value="#11808080" />
         </Style>
+
+        <!-- One tool call of an answer; the header stays visible, the details open on click. -->
+        <Style Selector="Border.toolCall">
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="#22808080" />
+            <Setter Property="Background" Value="#0C808080" />
+        </Style>
     </UserControl.Styles>
 
     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" Margin="24,24,24,16">
@@ -378,6 +386,90 @@
                                                                  TextWrapping="Wrap" />
                                         </ScrollViewer>
                                     </StackPanel>
+
+                                    <!-- Tool calls are accordions above the answer: the bubble stays
+                                         readable while every parameter and result remains reachable. -->
+                                    <ItemsControl ItemsSource="{Binding ToolCalls}"
+                                                  IsVisible="{Binding HasToolCalls}"
+                                                  Margin="0,0,0,6">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Spacing="4" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:ToolCallViewModel">
+                                                <Border Classes="toolCall" Padding="8,4">
+                                                    <StackPanel Spacing="4">
+                                                        <Button Command="{Binding ToggleCommand}"
+                                                                Classes="bubbleAction"
+                                                                Background="Transparent"
+                                                                BorderThickness="0"
+                                                                Padding="0"
+                                                                HorizontalAlignment="Stretch"
+                                                                HorizontalContentAlignment="Left"
+                                                                ToolTip.Tip="{Binding ToggleTooltip}">
+                                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                <PathIcon Data="{x:Static puiicons:MaterialIcons.ChevronRight}"
+                                                                          Width="9"
+                                                                          Height="9"
+                                                                          VerticalAlignment="Center"
+                                                                          Opacity="0.6"
+                                                                          IsVisible="{Binding !IsExpanded}" />
+                                                                <PathIcon Data="{x:Static puiicons:MaterialIcons.ChevronDown}"
+                                                                          Width="9"
+                                                                          Height="9"
+                                                                          VerticalAlignment="Center"
+                                                                          Opacity="0.6"
+                                                                          IsVisible="{Binding IsExpanded}" />
+                                                                <PathIcon Data="{x:Static puiicons:MaterialIcons.Wrench}"
+                                                                          Width="11"
+                                                                          Height="11"
+                                                                          VerticalAlignment="Center"
+                                                                          Opacity="0.6" />
+                                                                <TextBlock Text="{Binding FunctionName}"
+                                                                           FontSize="12"
+                                                                           FontWeight="SemiBold"
+                                                                           VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding StatusText}"
+                                                                           FontSize="11"
+                                                                           Opacity="0.55"
+                                                                           VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Button>
+
+                                                        <StackPanel Spacing="2"
+                                                                    IsVisible="{Binding IsExpanded}">
+                                                            <TextBlock Text="{Binding ArgumentsHeader}"
+                                                                       FontSize="10"
+                                                                       FontWeight="SemiBold"
+                                                                       Opacity="0.55" />
+                                                            <SelectableTextBlock Text="{Binding Arguments}"
+                                                                                 FontSize="11"
+                                                                                 FontFamily="Consolas,Menlo,monospace"
+                                                                                 TextWrapping="Wrap"
+                                                                                 MaxHeight="160" />
+                                                            <TextBlock Text="{Binding ResultHeader}"
+                                                                       FontSize="10"
+                                                                       FontWeight="SemiBold"
+                                                                       Opacity="0.55"
+                                                                       Margin="0,4,0,0" />
+                                                            <SelectableTextBlock Text="{Binding Result}"
+                                                                                 IsVisible="{Binding HasResult}"
+                                                                                 FontSize="11"
+                                                                                 FontFamily="Consolas,Menlo,monospace"
+                                                                                 TextWrapping="Wrap"
+                                                                                 MaxHeight="220" />
+                                                            <TextBlock Text="{Binding EmptyResultText}"
+                                                                       IsVisible="{Binding !HasResult}"
+                                                                       FontSize="11"
+                                                                       Opacity="0.5" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
 
                                     <SelectableTextBlock Text="{Binding PlainText}"
                                                          TextWrapping="Wrap"

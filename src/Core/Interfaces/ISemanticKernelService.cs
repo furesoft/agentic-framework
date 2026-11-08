@@ -43,6 +43,10 @@ public interface ISemanticKernelService
     /// Optional sink for the images the called tools return (for example a screenshot). Without it
     /// those images only reach the model, exactly as before.
     /// </param>
+    /// <param name="toolObserver">
+    /// Optional sink that receives a live event for every tool call this request makes, once when
+    /// the call starts and once when it ends. Without it the calls stay invisible to the host.
+    /// </param>
     Task<string> SendAsync(
         IEnumerable<ChatMessageModel> history,
         AgentConfig? agent = null,
@@ -50,7 +54,8 @@ public interface ISemanticKernelService
         ToolApprovalContext? approvalContext = null,
         string? systemHint = null,
         TodoList? todoList = null,
-        ICollection<ToolImage>? toolImages = null);
+        ICollection<ToolImage>? toolImages = null,
+        Action<ToolActivity>? toolObserver = null);
 
     /// <summary>
     /// Sends the history as a stream and yields the fragments of the answer, including the separate
@@ -78,6 +83,10 @@ public interface ISemanticKernelService
     /// Optional sink for the images the called tools return (for example a screenshot). Without it
     /// those images only reach the model, exactly as before.
     /// </param>
+    /// <param name="toolObserver">
+    /// Optional sink that receives a live event for every tool call this request makes, once when
+    /// the call starts and once when it ends. Without it the calls stay invisible to the host.
+    /// </param>
     /// <returns>
     /// Fragments in arrival order; a fragment carries either answer text or reasoning, never both.
     /// </returns>
@@ -88,7 +97,8 @@ public interface ISemanticKernelService
         ToolApprovalContext? approvalContext = null,
         string? systemHint = null,
         TodoList? todoList = null,
-        ICollection<ToolImage>? toolImages = null);
+        ICollection<ToolImage>? toolImages = null,
+        Action<ToolActivity>? toolObserver = null);
 
     /// <summary>Checks whether the configured endpoint is reachable.</summary>
     Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default);

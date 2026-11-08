@@ -113,6 +113,61 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     /// <summary>Gets the images of this message, for example a screenshot a tool returned.</summary>
     public ObservableCollection<ChatMessageImage> Images { get; } = [];
 
+    /// <summary>
+    /// Gets the tool calls this message caused. They are shown above the answer text so the user can
+    /// follow what the agent did before it answered.
+    /// </summary>
+    public ObservableCollection<ToolCallViewModel> ToolCalls { get; } = [];
+
+    /// <summary>Gets a value indicating whether the bubble has to show a tool log.</summary>
+    public bool HasToolCalls => ToolCalls.Count > 0;
+
+    /// <summary>
+    /// Applies one event of a tool call: the first event opens an entry, a later event fills in the
+    /// result of the still running entry of the same function.
+    /// </summary>
+    /// <param name="activity">The event reported by the kernel.</param>
+    public void ApplyToolActivity(ToolActivity activity)
+    {
+        ArgumentNullException.ThrowIfNull(activity);
+
+        var running = FindRunning(activity.FunctionName);
+
+        if (running is null)
+        {
+            ToolCalls.Add(new ToolCallViewModel(_localization, activity));
+            OnPropertyChanged(nameof(HasToolCalls));
+            return;
+        }
+
+        running.Apply(activity);
+    }
+
+    /// <summary>Adds a call restored from a stored message.</summary>
+    /// <param name="record">The stored call.</param>
+    public void RestoreToolCall(ToolCallRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+
+        ToolCalls.Add(new ToolCallViewModel(_localization, record));
+        OnPropertyChanged(nameof(HasToolCalls));
+    }
+
+    private ToolCallViewModel? FindRunning(string functionName)
+    {
+        for (var index = ToolCalls.Count - 1; index >= 0; index--)
+        {
+            var candidate = ToolCalls[index];
+
+            if (!candidate.IsComplete && string.Equals(candidate.FunctionName, functionName, StringComparison.Ordinal))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Gets a value indicating whether the bubble has to show image content.</summary>
     public bool HasImages => Images.Count > 0;
 
@@ -395,6 +450,11 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         EstimatedCost = _estimatedCost,
         Attachments = Images.Count == 0 ? null : Images.Select(static image => image.Attachment).ToList(),
         AttachedText = AttachedText,
+        ToolCalls = ToolCalls.Count == 0
+            ? []
+            : ToolCalls
+                .Select(static call => new ToolCallRecord(call.FunctionName, call.Arguments, call.Result))
+                .ToList(),
     };
 
     /// <summary>Copies the visible text of the message to the clipboard.</summary>
@@ -417,9 +477,13 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         OnPropertyChanged(nameof(CopyMarkdownTooltip));
         OnPropertyChanged(nameof(ReasoningHeader));
         OnPropertyChanged(nameof(UsageTooltip));
-
         // Re-rendering keeps the culture-specific number formatting of the new culture.
         SetUsage(_usage, _estimatedCost);
+
+        foreach (var call in ToolCalls)
+        {
+            call.RefreshLocalizedText();
+        }
 
         // The previous message names the old culture only, so it is dropped rather than translated.
         CopyError = null;

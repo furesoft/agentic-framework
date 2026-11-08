@@ -155,7 +155,8 @@ public sealed class PromptVariableResolverTests
             ToolApprovalContext? approvalContext = null,
             string? systemHint = null,
             TodoList? todoList = null,
-            ICollection<ToolImage>? toolImages = null)
+            ICollection<ToolImage>? toolImages = null,
+            Action<ToolActivity>? toolObserver = null)
             => throw new NotSupportedException();
 
         public IAsyncEnumerable<ChatStreamFragment> StreamAsync(
@@ -165,7 +166,8 @@ public sealed class PromptVariableResolverTests
             ToolApprovalContext? approvalContext = null,
             string? systemHint = null,
             TodoList? todoList = null,
-            ICollection<ToolImage>? toolImages = null)
+            ICollection<ToolImage>? toolImages = null,
+            Action<ToolActivity>? toolObserver = null)
             => throw new NotSupportedException();
 
         public Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default)

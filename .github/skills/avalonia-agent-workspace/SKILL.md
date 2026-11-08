@@ -310,8 +310,16 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **Debugging „Bild kommt nie an“:** Fehlt `<Datenverzeichnis>/attachments` komplett, wurde nie ein Bild gespeichert – der Fehler liegt *vor* `AttachToolImagesAsync` (Plugin, Sink, Freigabemodus), nicht in der Ablage (`ChatAttachmentStore.SaveAsync` hat keine Größenbeschränkung, gibt nur bei IO-/Rechtefehlern `null` zurück). Zweiter Blick: `toolApprovalMode` in `chat-sessions.json`.
 - **Filter laufen auch bei direktem Aufruf:** `IFunctionInvocationFilter` greift bei `KernelFunction.InvokeAsync(...)` – der Pfad für als Text geschriebene Werkzeugaufrufe fängt Bilder also ebenfalls ein. SK 1.82 hat **kein** `FunctionInvokingChatCompletionService` (Auto-Invoke steckt im OpenAI-Connector via `FunctionChoiceBehavior.Auto(autoInvoke: true)`).
 
-## Werkzeugaufruf als Text (TextualToolCall)
+## Werkzeug-Logs im Chat (ToolActivity)
 
+- **Kette:** `ToolActivityCaptureFilter` (`IFunctionInvocationFilter`) → `ToolActivityScope` (AsyncLocal-Callback) → `ISemanticKernelService.SendAsync/StreamAsync(toolObserver: …)` → `ChatViewModel` (Dispatcher) → `ChatMessageItemViewModel.ApplyToolActivity` → `ToolCallViewModel` → Akkordeon in `ChatView.axaml`.
+- **Reihenfolge:** Filter laufen in Registrierungsreihenfolge. Der Activity-Filter muss **zuerst** registriert sein: so erscheint der Aufruf schon während der Freigabe-Frage, und ein abgelehnter Aufruf läuft durch sein `next(...)` zurück und wird über `ToolApprovalFunctionFilter.DeniedResultText` als `Denied` erkannt.
+- **Sink ist ein Callback, keine Sammlung:** Nur so lässt sich ein *laufender* Eintrag zeigen, der später aktualisiert wird (`ToolActivityState.Started` → `Succeeded`/`Denied`/`Failed`). Ohne aktives `ToolActivityScope.Begin(...)` kostet der Filter praktisch nichts.
+- **Kürzen:** `ToolActivityFormatter` begrenzt Parameter und Ergebnis auf 4000 Zeichen – die Records landen in `chat-sessions.json` und dürfen die Datei nicht aufblähen.
+- **Persistenz:** `ChatMessageModel.ToolCalls` (`ToolCallRecord`) wird über `ChatMessageItemViewModel.ToModel()` gefüllt und beim Sitzungswechsel mit `RestoreToolCall` wieder aufgebaut; wiederhergestellte Aufrufe gelten immer als beendet und haben keine Dauer.
+- **i18n-Falle:** `Chat.ToolCall.Result` hat Formatargumente (`{0}`/`{1}`) für den Systemhinweis und taugt **nicht** als Beschriftung – dafür gibt es `Chat.ToolCall.ResultLabel`.
+
+## Werkzeugaufruf als Text (TextualToolCall)
 - **Problem:** Lokale Modelle schreiben den Aufruf manchmal in die Antwort, statt `tool_calls` zu liefern (`{ "name": "Window_screenshot", "arguments": { "monitor": 0 } }`). SK sieht dann keinen `FunctionCallContent`, nichts wird ausgeführt und der Benutzer bekommt rohes JSON.
 - **Erkennung:** `TextualToolCallParser.TryParse` (in `Core/Services/TextualToolCall.cs`) akzeptiert flaches `name`/`arguments`, verschachteltes `function.name`, ```` ```json ````-Zäune und `<tool_call>…</tool_call>`. Geprüft wird nur der **Anfang** der Antwort – ein Aufruf hinter erklärendem Text bleibt Text.
 - **Ausführung:** `SemanticKernelService.TryRunTextualToolCallAsync` löst den Namen über `ResolveFunction` gegen `kernel.Plugins` auf (`Plugin_func`, `Plugin.func`, `Plugin-func`, `func`), filtert die Argumente über `function.Metadata.Parameters` und ruft die Funktion normal auf – Freigabe-Filter und Bild-Sink greifen also mit. Ergebnis geht als **User**-Nachricht (`Chat.ToolCall.Result`) zurück, dann wird erneut gefragt.

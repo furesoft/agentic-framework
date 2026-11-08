@@ -220,7 +220,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         ToolApprovalContext? approvalContext = null,
         string? systemHint = null,
         TodoList? todoList = null,
-        ICollection<ToolImage>? toolImages = null)
+        ICollection<ToolImage>? toolImages = null,
+        Action<ToolActivity>? toolObserver = null)
     {
         var kernel = GetKernel();
         var chat = await BuildChatHistoryAsync(history, agent, systemHint, cancellationToken).ConfigureAwait(false);
@@ -233,6 +234,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         using var approvalScope = ToolApprovalScope.Begin(approvalContext);
         using var todoScope = TodoScope.Begin(todoList);
         using var imageScope = ToolImageScope.Begin(toolImages);
+        using var activityScope = ToolActivityScope.Begin(toolObserver);
 
         // Tools must know what the answering model can do, not what the profile model can do.
         using var visionScope = ModelVisionScope.Begin(SupportsVision(ResolveAnswerModel(agent)));
@@ -262,7 +264,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         ToolApprovalContext? approvalContext = null,
         string? systemHint = null,
         TodoList? todoList = null,
-        ICollection<ToolImage>? toolImages = null)
+        ICollection<ToolImage>? toolImages = null,
+        Action<ToolActivity>? toolObserver = null)
     {
         var kernel = GetKernel();
         var chat = await BuildChatHistoryAsync(history, agent, systemHint, cancellationToken).ConfigureAwait(false);
@@ -286,6 +289,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                 using var todoScope = TodoScope.Begin(todoList);
 
                 using var imageScope = ToolImageScope.Begin(toolImages);
+
+                using var activityScope = ToolActivityScope.Begin(toolObserver);
 
                 // Tools must know what the answering model can do, not what the profile model can do.
                 using var visionScope = ModelVisionScope.Begin(SupportsVision(ResolveAnswerModel(agent)));
@@ -471,8 +476,11 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                 httpClient: _kernelHttpClient);
 
             // Registered on the builder, so the filters are in place before the kernel is built.
-            // The order is the invocation order: the approval filter decides whether the tool runs
-            // at all, the image filter then sees the result the tool produced.
+            // The order is the invocation order: the activity filter only observes and reports the
+            // call, the approval filter then decides whether the tool runs at all, and the image
+            // filter finally sees the result the tool produced.
+            builder.Services.AddSingleton<IFunctionInvocationFilter>(new ToolActivityCaptureFilter());
+
             if (_toolApprovalFilter is not null)
             {
                 builder.Services.AddSingleton(_toolApprovalFilter);

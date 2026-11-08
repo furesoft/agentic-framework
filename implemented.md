@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | 5.4 | Tool-Ausführungs-Logs: jede Werkzeugausführung erscheint als einklappbares Akkordeon in der Chat-Blase (Funktion, Parameter, Ergebnis, Dauer, Status) und überlebt einen Neustart | ✅ |
 | 2026-11-11 | 5.13 | Anhänge im Chat: Knopf und Drag & Drop hängen Bilder und Textdateien an, Chips lassen sich entfernen, nur Modelle mit Bildverständnis bekommen den Knopf | ✅ |
 | 2026-11-11 | 5.14 | Bilder einfügen (Strg+V, Dateiauswahl, Drag & Drop) und als Vorschaubild in der Chat-Blase rendern, per Klick vergrößerbar | ✅ |
 | 2026-11-11 | PLUGIN-OCR | Eingebautes Plugin `Ocr`: `read_image_text` liest Text aus Bildern, `read_screen_text` aus dem aktiven oder einem gesuchten Fenster; ohne Vision-Modell wird ein gesendetes Bild automatisch per OCR beschrieben, optional immer (Einstellung) | ✅ |
@@ -171,6 +172,13 @@
 ---
 
 ## Details
+
+### [2026-11-11] 5.4 – Tool-Ausführungs-Logs als Akkordeons
+- **Status:** ✅
+- **Dateien:** `src/Core/Models/ToolActivity.cs` (neu), `src/Core/Services/ToolActivityScope.cs` (neu), `src/Core/Services/ToolActivityFormatter.cs` (neu), `src/Core/Services/ToolActivityCaptureFilter.cs` (neu), `src/Core/Services/ToolApprovalFunctionFilter.cs`, `src/Core/Services/SemanticKernelService.cs`, `src/Core/Interfaces/ISemanticKernelService.cs`, `src/Core/Models/ChatMessageModel.cs`, `src/App/ViewModels/ToolCallViewModel.cs` (neu), `src/App/ViewModels/ChatMessageItemViewModel.cs`, `src/App/ViewModels/ChatViewModel.cs`, `src/App/Views/ChatView.axaml`, `src/Core/Localization/Lang/{de,en}.json`, `tests/AvaloniaAgentWorkspace.Tests/ToolActivityFormatterTests.cs` (neu), `tests/AvaloniaAgentWorkspace.Tests/McpServerServiceTests.cs`, `tests/AvaloniaAgentWorkspace.Tests/PromptVariableResolverTests.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1166/1166) · `tools/Test-Localization.ps1` ✅ (628 Schlüssel, „Localization check passed.")
+- **Entscheidungen:** Der Kanal ist ein `AsyncLocal`-Callback (`ToolActivityScope.Begin(Action<ToolActivity>)`) statt einer Sammlung – nur so kann die Blase einen **laufenden** Eintrag zeigen, der später aktualisiert wird. Der `ToolActivityCaptureFilter` ist **vor** dem Freigabe-Filter registriert (Filter laufen in Registrierungsreihenfolge): dadurch erscheint ein Aufruf schon, während der Nutzer noch gefragt wird, und ein abgelehnter Aufruf läuft trotzdem durch `next(...)` zurück, sodass er über `ToolApprovalFunctionFilter.DeniedResultText` als *abgelehnt* erkannt wird. Parameter und Ergebnis werden von `ToolActivityFormatter` auf 4000 Zeichen gekürzt, damit die Sitzungsdatei lesbar bleibt. Die Logs werden als `ToolCallRecord` in `ChatMessageModel.ToolCalls` mitgespeichert und beim Öffnen einer Sitzung über `RestoreToolCall` wieder aufgebaut (ein wiederhergestellter Aufruf gilt immer als beendet, Dauer gibt es nicht).
+- **Gotchas:** `Chat.ToolCall.Result` enthielt bereits Formatargumente (`„{0}" … {1}`) für den Systemhinweis – die Beschriftung im Akkordeon nutzt deshalb den eigenen Schlüssel `Chat.ToolCall.ResultLabel`. `Chat.ToolCall.ImageDelivered` bleibt ein reiner Hinweistext.
 
 ### [2026-11-11] 5.13 / 5.14 – Anhänge und Bilder im Chat
 - **Status:** ✅

@@ -25,6 +25,12 @@ namespace AvaloniaAgentWorkspace.Core.Services;
 /// </remarks>
 public sealed class ToolApprovalFunctionFilter : IFunctionInvocationFilter
 {
+    /// <summary>
+    /// The text a denied call returns to the model. It is public because the activity log uses it
+    /// to mark the entry as denied instead of showing it as a successful call.
+    /// </summary>
+    public const string DeniedResultText = "The user denied this tool call.";
+
     private readonly IToolApprovalService _approvals;
     private readonly IToolApprovalPrompt _prompt;
     private readonly ILogger<ToolApprovalFunctionFilter>? _logger;
@@ -116,7 +122,7 @@ public sealed class ToolApprovalFunctionFilter : IFunctionInvocationFilter
 
             // Not next(): the call must not run. The result travels back to the model so it can
             // answer instead of failing the request.
-            context.Result = new FunctionResult(context.Function, "The user denied this tool call.");
+            context.Result = new FunctionResult(context.Function, DeniedResultText);
             return;
         }
 
