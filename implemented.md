@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | TELEGRAM-FILES | Dateien per Telegram an den Agent senden: Textdokumente (txt, md, csv, json, Quellcode) werden gelesen, gekürzt und als Anhang an das Modell gegeben, alles andere wird mit lokalisiertem Hinweis abgelehnt | ✅ |
 | 2026-11-11 | 7.6 | Optionale Code-Signierung im Release-Pfad: das Pack-Skript und der Release-Workflow können signieren, wenn ein Zertifikat oder ein Signatur-Befehl hinterlegt ist – ohne Signier-Secrets bleibt der Release unverändert unsigniert | ✅ |
 | 2026-11-11 | 5.16 | Slash-Commands im Chat: `/` öffnet eine gefilterte Vorschlagsliste (Pfeiltasten/Tab/Escape/Enter), `/compact` fasst den Verlauf per LLM zusammen, `/new`, `/clear`, `/model`, `/agent`, `/help`; unbekannte Befehle werden nie gesendet | ✅ |
 | 2026-11-08 | UX-INPUT-MULTILINE | Das Eingabefeld im Chat ist mehrzeilig: es wächst mit dem Text (bis 160 px, danach scrollt es), Enter sendet, Shift+Enter fügt einen Zeilenumbruch ein | ✅ |
@@ -181,6 +182,13 @@
 ---
 
 ## Details
+
+### [2026-11-11] TELEGRAM-FILES – Dateien per Telegram an den Agent senden
+- **Status:** ✅
+- **Dateien:** `src/Telegram/TelegramFileReader.cs` (neu: `TelegramFileKind`, `Classify`, `LimitFor`, `DecodeText`, `ComposeBlock`, `MaxTextBytes`, `MaxDocumentBytes`), `src/Telegram/TelegramBridge.cs` (`AnswerAsync` nutzt `ReadContentAsync` → `TelegramContent`, neue `ReadTextFile`, `ReadContentAsync` unterscheidet jetzt Bild/Text/Audio/sonstiges), `src/Core/Localization/Lang/de.json`/`en.json` (`Telegram.Text.FileReceived`, `Telegram.Text.FileUnsupported`, `Telegram.Text.FileNotReadable`; `Telegram.Text.Help` und `Telegram.Text.EmptyMessage` erweitert), `tests/AvaloniaAgentWorkspace.Tests/TelegramFileReaderTests.cs` (neu, 25 Tests)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1276/1276, davon 25 neue) · `tools/Test-Localization.ps1` ✅ („Localization check passed.", 664 referenzierte Schlüssel / 2 Kataloge)
+- **Entscheidungen:** Textdokumente (`.txt`, `.md`, `.csv`, `.json`, Quellcode u. ä.) gehen **denselben Weg wie ein Desktop-Anhang**: der Inhalt landet als `AttachedText` an der `ChatMessageModel`, nicht als `Content`. `ChatMessageModel.Content` bleibt der Chat-Text (Caption, sonst `Telegram.Text.FileReceived`), damit die Blase im Verlauf weiterhin eine sinnvolle Überschrift hat und Modell wie Desktop-Chat identisch mit dem Block umgehen. Die Erkennung liegt in `TelegramFileReader` und ist **ohne IO** testbar (`Classify`, `LimitFor`, `DecodeText`, `ComposeBlock`); der Mime-Typ wird zusätzlich zum Dateinamen ausgewertet, weil Telegram bei Dokumenten oft nur den Mime setzt. Grenzen: Text 2 MB (`ChatAttachmentComposer.MaxTextBytes`, danach gekürzt), Dokument-Download 20 MB, Bilder weiterhin 10 MB, Audio 20 MB. Alles Nicht-Textliche (PDF, Office, ZIP) wird mit lokalisiertem Hinweis **inklusive Dateinamen** abgelehnt statt still zu verschwinden. Binärdateien werden nach dem Download verworfen (`NUL` in den ersten 8000 Bytes), damit eine umbenannte `.exe` keinen Müll ins Modell schiebt.
+- **Gotchas:** Die Binärerkennung muss das **UTF-16-BOM** respektieren – UTF-16-Text enthält naturgemäß NUL-Bytes und wäre sonst komplett abgelehnt worden (`HasUtf16Bom` `FF FE`/`FE FF` schaltet die Prüfung ab, `StreamReader` mit `detectEncodingFromByteOrderMarks` liest dann korrekt). UTF-8 wird strikt dekodiert (`UTF8Encoding(false, throwOnInvalidBytes: true)`), bei `DecoderFallbackException` übernimmt `Encoding.Latin1` – so bleiben deutsche Umlaute aus alten Windows-1252-Dateien lesbar, statt als Ersatzzeichen zu enden. Ein `\uFEFF` am Textanfang wird entfernt, sonst steht ein unsichtbares Zeichen vor der ersten Zeile. `ChatAttachmentComposer.Classify` wertet nur die **Endung** aus und liefert nur `Text`/`Image` – die Mime-Prüfung ist deshalb separat und muss Office-Container (`…officedocument…`, enthält „xml") vor den Text-Markern ausschließen.
 
 ### [2026-11-11] 7.6 – Code-Signing vorbereitet
 - **Status:** ✅

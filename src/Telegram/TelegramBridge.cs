@@ -1032,9 +1032,9 @@ public sealed class TelegramBridge : ITelegramBridge
         TelegramIncomingMessage message,
         CancellationToken cancellationToken)
     {
-        var (content, attachments) = await ReadContentAsync(api, message, cancellationToken).ConfigureAwait(false);
+        var content = await ReadContentAsync(api, message, cancellationToken).ConfigureAwait(false);
 
-        if (string.IsNullOrWhiteSpace(content))
+        if (string.IsNullOrWhiteSpace(content.Content))
         {
             await ReplyAsync(api, message.ChatId, _localization.Get("Telegram.Text.EmptyMessage"), cancellationToken)
                 .ConfigureAwait(false);
@@ -1044,10 +1044,11 @@ public sealed class TelegramBridge : ITelegramBridge
         var userMessage = new ChatMessageModel
         {
             Role = ChatRole.User,
-            Content = content,
+            Content = content.Content,
             AuthorName = message.UserName,
             Timestamp = DateTimeOffset.UtcNow,
-            Attachments = attachments.Count > 0 ? attachments : null,
+            AttachedText = content.AttachedText,
+            Attachments = content.Attachments.Count > 0 ? content.Attachments : null,
         };
 
         var session = MutateSession(message.ChatId, message.UserName, current => current.Messages.Add(userMessage));
@@ -1201,8 +1202,8 @@ public sealed class TelegramBridge : ITelegramBridge
     /// <param name="api">Bot API client.</param>
     /// <param name="message">Incoming message.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The text of the user message and the stored attachments.</returns>
-    private async Task<(string Content, List<ChatAttachment> Attachments)> ReadContentAsync(
+    /// <returns>The text of the user message, the text of a sent text file and the stored attachments.</returns>
+    private async Task<TelegramContent> ReadContentAsync(
         ITelegramBotApi api,
         TelegramIncomingMessage message,
         CancellationToken cancellationToken)
@@ -1212,26 +1213,42 @@ public sealed class TelegramBridge : ITelegramBridge
 
         if (!message.HasMedia)
         {
-            return (caption ?? string.Empty, attachments);
+            return new TelegramContent(caption ?? string.Empty, null, attachments);
         }
 
-        var limit = message.IsImage ? MaxPhotoBytes : MaxAudioBytes;
+        // Ein Dokument ist entweder ein Bild, eine Audiodatei oder eine Textdatei; die drei Fälle
+        // haben unterschiedliche Grenzen und unterschiedliche Ziele im Kernel.
+        var isTextFile = !message.IsImage &&
+                         !message.IsAudio &&
+                         TelegramFileReader.Classify(message.FileName, message.MimeType) == TelegramFileKind.Text;
+
+        var limit = message.IsImage
+            ? MaxPhotoBytes
+            : isTextFile
+                ? TelegramFileReader.MaxTextBytes
+                : MaxAudioBytes;
 
         if (message.FileSize is > 0 && message.FileSize > limit)
         {
-            return (_localization.Get("Telegram.Text.MediaTooLarge", limit / (1024 * 1024)), attachments);
+            return new TelegramContent(
+                _localization.Get("Telegram.Text.MediaTooLarge", limit / (1024 * 1024)),
+                null,
+                attachments);
         }
 
         var bytes = await api.DownloadFileAsync(message.FileId!, cancellationToken).ConfigureAwait(false);
 
         if (bytes is null || bytes.Length == 0)
         {
-            return (_localization.Get("Telegram.Text.MediaUnavailable"), attachments);
+            return new TelegramContent(_localization.Get("Telegram.Text.MediaUnavailable"), null, attachments);
         }
 
         if (bytes.Length > limit)
         {
-            return (_localization.Get("Telegram.Text.MediaTooLarge", limit / (1024 * 1024)), attachments);
+            return new TelegramContent(
+                _localization.Get("Telegram.Text.MediaTooLarge", limit / (1024 * 1024)),
+                null,
+                attachments);
         }
 
         if (message.IsImage)
@@ -1250,24 +1267,87 @@ public sealed class TelegramBridge : ITelegramBridge
                 attachments.Add(stored);
             }
 
-            return (string.IsNullOrWhiteSpace(caption)
-                    ? _localization.Get("Telegram.Text.ImageReceived")
-                    : caption!,
+            return new TelegramContent(
+                string.IsNullOrWhiteSpace(caption) ? _localization.Get("Telegram.Text.ImageReceived") : caption!,
+                null,
                 attachments);
+        }
+
+        if (isTextFile)
+        {
+            return ReadTextFile(message, bytes, caption, attachments);
         }
 
         if (message.IsAudio)
         {
             var transcript = await TranscribeAsync(message, bytes, cancellationToken).ConfigureAwait(false);
 
-            return (transcript, attachments);
+            return new TelegramContent(transcript, null, attachments);
         }
 
-        return (string.IsNullOrWhiteSpace(caption)
+        var name = message.FileName;
+
+        return new TelegramContent(
+            string.IsNullOrWhiteSpace(name)
                 ? _localization.Get("Telegram.Text.MediaUnsupported")
-                : caption!,
+                : _localization.Get("Telegram.Text.FileUnsupported", name!),
+            null,
             attachments);
     }
+
+    /// <summary>
+    /// Turns a text file sent as a document into prompt content.
+    /// </summary>
+    /// <param name="message">Incoming message.</param>
+    /// <param name="bytes">Already downloaded content of the file.</param>
+    /// <param name="caption">Caption the user wrote along with the file, if any.</param>
+    /// <param name="attachments">Attachments collected so far.</param>
+    /// <returns>The message content: a short notice plus the file text as separate context.</returns>
+    /// <remarks>
+    /// The content of the file does not go into <c>Content</c>: that field is what the chat bubble
+    /// shows, and a sender does not want to read their own file again in the conversation. It
+    /// travels as <c>AttachedText</c>, exactly like a file attached on the desktop.
+    /// </remarks>
+    private TelegramContent ReadTextFile(
+        TelegramIncomingMessage message,
+        byte[] bytes,
+        string? caption,
+        List<ChatAttachment> attachments)
+    {
+        var fileName = string.IsNullOrWhiteSpace(message.FileName) ? "file.txt" : message.FileName!;
+        var text = TelegramFileReader.DecodeText(bytes);
+
+        if (text is null)
+        {
+            _logger.LogWarning("Die Telegram-Datei {FileName} konnte nicht als Text gelesen werden.", fileName);
+
+            return new TelegramContent(
+                _localization.Get("Telegram.Text.FileNotReadable", fileName),
+                null,
+                attachments);
+        }
+
+        var block = TelegramFileReader.ComposeBlock(
+            _localization.Get("Chat.Attachment.TextHeader"),
+            fileName,
+            text);
+
+        return new TelegramContent(
+            string.IsNullOrWhiteSpace(caption) ? _localization.Get("Telegram.Text.FileReceived", fileName) : caption!,
+            block,
+            attachments);
+    }
+
+    /// <summary>
+    /// What one incoming message contributes to the conversation.
+    /// </summary>
+    /// <param name="Content">What the chat bubble shows and what the model reads as the message.</param>
+    /// <param name="AttachedText">Text of a sent text file, kept apart from the typed words.</param>
+    /// <param name="Attachments">Files that were stored for the session (pictures).</param>
+    private sealed record TelegramContent(
+        string Content,
+        string? AttachedText,
+        List<ChatAttachment> Attachments);
 
     private async Task<string> TranscribeAsync(
         TelegramIncomingMessage message,
