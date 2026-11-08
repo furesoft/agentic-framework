@@ -83,6 +83,22 @@ public sealed class ChatSession
 
     private TodoList _todos = new();
 
+    /// <summary>
+    /// Gets or sets the messages the user composed while the model was still answering. The queue
+    /// belongs to the conversation, so switching away and back keeps what is still waiting.
+    /// </summary>
+    /// <remarks>
+    /// The property never yields <see langword="null"/>: a session file written before the queue
+    /// existed simply starts with an empty one.
+    /// </remarks>
+    public List<QueuedChatMessage> PendingMessages
+    {
+        get => _pendingMessages;
+        set => _pendingMessages = value ?? [];
+    }
+
+    private List<QueuedChatMessage> _pendingMessages = [];
+
     /// <summary>Stamps the session as changed.</summary>
     public void Touch() => UpdatedAt = DateTimeOffset.UtcNow;
 

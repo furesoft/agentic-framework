@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | 5.15 | Nachrichten-Warteschlange: eine während der Antwort abgeschickte Nachricht wartet sichtbar unter dem Eingabefeld (Chips mit Position, Verschieben, Entfernen), wird danach automatisch gesendet und überlebt Sitzungswechsel und *Stop* | ✅ |
 | 2026-11-11 | CARD-COPY-JSON | Unter jeder Adaptive Card kopiert ein Knopf das Karten-JSON in die Zwischenablage | ✅ |
 | 2026-11-11 | FIX-CHAT-PICKERS | Die Auswahlfelder *Reasoning effort* und *Tool calls* über dem Eingabefeld sind ab dem Start gefüllt – sie wurden bisher erst nach einem Sprachwechsel befüllt | ✅ |
 | 2026-11-11 | 5.10 | Adaptive Cards: tolerante Erkennung – `"type": "card"`/`"adaptivecard"`, erfundene oder fehlende `$schema`, fehlende `version` und Karten ohne Fence im Fließtext werden jetzt gerendert statt als JSON-Codeblock zu erscheinen | ✅ |
@@ -175,6 +176,13 @@
 ---
 
 ## Details
+
+### [2026-11-11] 5.15 – Nachrichten-Warteschlange während laufender Antwort
+- **Status:** ✅
+- **Dateien:** `src/Core/Models/QueuedChatMessage.cs` (neu), `src/Core/Models/ChatMessageQueue.cs` (neu), `src/Core/Models/ChatSession.cs`, `src/App/ViewModels/QueuedMessageItemViewModel.cs` (neu), `src/App/ViewModels/ChatViewModel.cs`, `src/App/Views/ChatView.axaml`, `src/Core/Localization/Lang/{de,en}.json`, `tests/AvaloniaAgentWorkspace.Tests/ChatMessageQueueTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1189/1189, 10 neue Tests) · `tools/Test-Localization.ps1` ✅ (885 Schlüssel je Katalog, 635 referenziert)
+- **Entscheidungen:** Die Warteschlange liegt als **Daten** an der Sitzung (`ChatSession.PendingMessages`), nicht als Event-Quelle wie `TodoList` – dadurch wird sie automatisch mit der Sitzung gespeichert und ein Sitzungswechsel zeigt die Queue der neu gewählten Sitzung. Die Regeln (Einreihen, Abarbeiten, Entfernen, Verschieben) stehen in `ChatMessageQueue` als statische Operationen auf `IList<QueuedChatMessage>` und sind ohne UI testbar; das ViewModel spiegelt sie nur in `ObservableCollection<QueuedMessageItemViewModel>`. Statt `SendAsync` rekursiv aufzurufen, arbeitet eine `while`-Schleife die Queue ab: sie bricht bei `IsBusy`, fehlender Modellverfügbarkeit oder abgebrochenem Austausch ab – deshalb leert *Stop* die Warteschlange nicht. `CanSend` prüft `IsBusy` bewusst nicht mehr, damit Senden/Enter während des Streamings einreihen statt wirkungslos zu sein. Der ehemalige `SendAsync`-Rumpf lebt als `RunExchangeAsync(text, drafts)` weiter und meldet per `bool`, ob der Austausch abgeschlossen wurde.
+- **Gotchas:** `PendingMessages` hat einen `?? []`-Setter, damit Sitzungsdateien aus der Zeit vor 5.15 weiter laden. Die Chips tragen ihre Position als vorberechnetes Label (`SetPosition`), weil `ItemsControl` keinen Index liefert; nach jedem Einreihen/Entfernen/Verschieben muss `UpdateQueuePositions()` laufen. `MaterialIcons.ArrowUpward`/`ArrowDownward` gibt es im PleasantUI-Icon-Satz **nicht** (Avalonia-Fehler `AVLN2000`) – die Verschiebe-Knöpfe nutzen `ChevronUp`/`ChevronDown`. Position-Labels werden über `RebuildQueue` in `OnCultureChanged` erneuert, nicht über `RefreshLocalizedText`.
 
 ### [2026-11-11] CARD-COPY-JSON – Karten-JSON in die Zwischenablage kopieren
 - **Status:** ✅

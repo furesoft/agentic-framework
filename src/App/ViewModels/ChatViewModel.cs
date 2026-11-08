@@ -152,6 +152,8 @@ public sealed partial class ChatViewModel : ViewModelBase
         // send button is enabled, so every change has to reach the view.
         PendingAttachments.CollectionChanged += (_, _) => OnPendingAttachmentsChanged();
 
+        Queue.CollectionChanged += (_, _) => OnQueueChanged();
+
         ReloadAgents();
         ReloadSessions();
 
@@ -233,6 +235,23 @@ public sealed partial class ChatViewModel : ViewModelBase
 
     /// <summary>Gets a value indicating whether the strip of attached files is shown.</summary>
     public bool HasPendingAttachments => PendingAttachments.Count > 0;
+
+    /// <summary>
+    /// Gets the messages the user wrote while the model was still answering. The queue is stored
+    /// with the conversation, so switching away and back keeps what is still waiting.
+    /// </summary>
+    public ObservableCollection<QueuedMessageItemViewModel> Queue { get; } = [];
+
+    /// <summary>Gets a value indicating whether the queue strip above the input is shown.</summary>
+    public bool HasQueuedMessages => Queue.Count > 0;
+
+    /// <summary>Gets the header of the queue strip, for example <c>Queue (2)</c>.</summary>
+    public string QueueTitle => _localization.Get(
+        "Chat.Queue.Title",
+        Queue.Count.ToString(System.Globalization.CultureInfo.CurrentCulture));
+
+    /// <summary>Gets the hint that explains when a queued message is sent.</summary>
+    public string QueueHint => _localization["Chat.Queue.Hint"];
 
     /// <summary>
     /// Gets a value indicating whether pictures can reach the model right now: the store must exist
@@ -775,6 +794,151 @@ public sealed partial class ChatViewModel : ViewModelBase
         SendCommand.NotifyCanExecuteChanged();
     }
 
+    /// <summary>Announces a change of the queue to the view.</summary>
+    private void OnQueueChanged()
+    {
+        OnPropertyChanged(nameof(HasQueuedMessages));
+        OnPropertyChanged(nameof(QueueTitle));
+    }
+
+    /// <summary>Rebuilds the queue strip from a conversation and refreshes its ordering labels.</summary>
+    /// <param name="session">Conversation whose queue is shown, or <see langword="null"/>.</param>
+    private void RebuildQueue(ChatSession? session)
+    {
+        Queue.Clear();
+
+        foreach (var message in session?.PendingMessages ?? [])
+        {
+            Queue.Add(CreateQueueItem(message));
+        }
+
+        UpdateQueuePositions();
+    }
+
+    /// <summary>Wraps one stored queue entry for the view.</summary>
+    private QueuedMessageItemViewModel CreateQueueItem(QueuedChatMessage message) =>
+        new(message, _localization, RemoveQueuedMessage, MoveQueuedMessage);
+
+    /// <summary>Keeps the position labels and the move buttons in line with the current order.</summary>
+    private void UpdateQueuePositions()
+    {
+        for (var index = 0; index < Queue.Count; index++)
+        {
+            var item = Queue[index];
+            item.SetPosition(index);
+            item.CanMoveUp = index > 0;
+            item.CanMoveDown = index < Queue.Count - 1;
+        }
+    }
+
+    /// <summary>
+    /// Queues the current input instead of cancelling the answer that is still streaming. The text
+    /// is sent automatically once the running exchange is done.
+    /// </summary>
+    private void EnqueueCurrentInput()
+    {
+        var text = Input.Trim();
+
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        Input = string.Empty;
+        AddQueuedMessage(text);
+    }
+
+    /// <summary>Appends a message to the queue of the active conversation.</summary>
+    /// <param name="text">The text to queue.</param>
+    private void AddQueuedMessage(string text)
+    {
+        var session = ActiveSession;
+
+        if (session is null)
+        {
+            return;
+        }
+
+        var entry = ChatMessageQueue.Enqueue(session.PendingMessages, text);
+
+        if (entry is null)
+        {
+            return;
+        }
+
+        Queue.Add(CreateQueueItem(entry));
+        UpdateQueuePositions();
+        session.Touch();
+        PersistSessions();
+    }
+
+    /// <summary>Takes the next queued message off the queue of the active conversation.</summary>
+    /// <returns>The text to send, or <see langword="null"/> when nothing is waiting.</returns>
+    private string? DequeueNextQueuedMessage()
+    {
+        var session = ActiveSession;
+
+        if (session is null)
+        {
+            return null;
+        }
+
+        var entry = ChatMessageQueue.Dequeue(session.PendingMessages);
+
+        if (entry is null)
+        {
+            return null;
+        }
+
+        var item = Queue.FirstOrDefault(candidate => string.Equals(candidate.Id, entry.Id, StringComparison.Ordinal));
+
+        if (item is not null)
+        {
+            Queue.Remove(item);
+        }
+
+        UpdateQueuePositions();
+        session.Touch();
+        PersistSessions();
+        return entry.Text;
+    }
+
+    /// <summary>Drops one entry the user removed from the strip.</summary>
+    /// <param name="item">The entry to drop.</param>
+    private void RemoveQueuedMessage(QueuedMessageItemViewModel item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        var items = ActiveSession?.PendingMessages;
+
+        if (items is not null)
+        {
+            ChatMessageQueue.Remove(items, item.Id);
+        }
+
+        Queue.Remove(item);
+        UpdateQueuePositions();
+        PersistSessions();
+    }
+
+    /// <summary>Moves one entry of the strip, so the order of the waiting messages can be changed.</summary>
+    /// <param name="item">The entry to move.</param>
+    /// <param name="offset">-1 for towards the front, +1 for towards the end.</param>
+    private void MoveQueuedMessage(QueuedMessageItemViewModel item, int offset)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        var items = ActiveSession?.PendingMessages;
+
+        if (items is null || !ChatMessageQueue.Move(items, item.Id, offset))
+        {
+            return;
+        }
+
+        RebuildQueue(ActiveSession);
+        PersistSessions();
+    }
+
     /// <summary>
     /// Stores the pictures of the pending files so the model can reach them, and reads the text
     /// files so their content travels with the message.
@@ -861,10 +1025,21 @@ public sealed partial class ChatViewModel : ViewModelBase
     }
 
     /// <summary>Sends the current input and streams the answer into the history.</summary>
+    /// <remarks>
+    /// While an answer is still streaming the message is not sent but queued, and the queue is
+    /// drained one message after another once the running exchange finishes. A cancellation keeps
+    /// the rest of the queue, because stopping one answer is not a reason to drop the others.
+    /// </remarks>
     /// <returns>A task representing the asynchronous operation.</returns>
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendAsync()
     {
+        if (IsBusy)
+        {
+            EnqueueCurrentInput();
+            return;
+        }
+
         var text = Input.Trim();
 
         if (text.Length == 0 && PendingAttachments.Count == 0)
@@ -873,6 +1048,43 @@ public sealed partial class ChatViewModel : ViewModelBase
         }
 
         Input = string.Empty;
+
+        var drafts = PendingAttachments.ToList();
+        ClearPendingAttachments();
+
+        if (!await RunExchangeAsync(text, drafts).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        while (!IsBusy && _availability.IsAvailable)
+        {
+            var next = DequeueNextQueuedMessage();
+
+            if (next is null)
+            {
+                break;
+            }
+
+            if (!await RunExchangeAsync(next, []).ConfigureAwait(true))
+            {
+                break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sends one message and streams its answer into the history of the conversation that is active
+    /// when the exchange starts.
+    /// </summary>
+    /// <param name="text">The text of the message.</param>
+    /// <param name="drafts">The files that go with the message.</param>
+    /// <returns>
+    /// <see langword="true"/> when the answer completed; <see langword="false"/> when the exchange
+    /// was cancelled or failed, which also ends the draining of the queue.
+    /// </returns>
+    private async Task<bool> RunExchangeAsync(string text, IReadOnlyList<ChatAttachmentDraftViewModel> drafts)
+    {
         StatusMessage = null;
         IsBusy = true;
 
@@ -882,9 +1094,6 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         var cancellation = new CancellationTokenSource();
         _cancellation = cancellation;
-
-        var drafts = PendingAttachments.ToList();
-        ClearPendingAttachments();
 
         PreparedAttachments prepared;
 
@@ -898,7 +1107,7 @@ public sealed partial class ChatViewModel : ViewModelBase
             _cancellation = null;
             cancellation.Dispose();
             IsBusy = false;
-            return;
+            return false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -906,8 +1115,10 @@ public sealed partial class ChatViewModel : ViewModelBase
             _cancellation = null;
             cancellation.Dispose();
             IsBusy = false;
-            return;
+            return false;
         }
+
+        var completed = false;
 
         var history = new List<ChatMessageModel>(Messages.Count + 1);
 
@@ -1029,6 +1240,8 @@ public sealed partial class ChatViewModel : ViewModelBase
             answer.SetUsage(usage, usage?.EstimateCost(pricing));
 
             await AttachToolImagesAsync(answer, toolImages, session, cancellation.Token).ConfigureAwait(true);
+
+            completed = true;
         }
         catch (OperationCanceledException)
         {
@@ -1070,11 +1283,12 @@ public sealed partial class ChatViewModel : ViewModelBase
 
             PersistSessions();
         }
+
+        return completed;
     }
 
     private bool CanSend() =>
-        !IsBusy
-        && _availability.IsAvailable
+        _availability.IsAvailable
         && (!string.IsNullOrWhiteSpace(Input) || PendingAttachments.Count > 0);
 
     /// <summary>
@@ -1213,6 +1427,11 @@ public sealed partial class ChatViewModel : ViewModelBase
         OnPropertyChanged(nameof(AttachDialogTitle));
         OnPropertyChanged(nameof(AttachFilterName));
         OnPropertyChanged(nameof(AttachmentHint));
+
+        // The queue chips carry localized tooltips, so they are rebuilt instead of refreshed.
+        RebuildQueue(ActiveSession);
+        OnPropertyChanged(nameof(QueueTitle));
+        OnPropertyChanged(nameof(QueueHint));
 
         foreach (var draft in PendingAttachments)
         {
@@ -1473,6 +1692,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         SyncReasoningSelection();
         SyncToolApprovalSelection();
         AttachTaskList(newValue);
+        RebuildQueue(newValue);
         PersistSessions();
     }
 

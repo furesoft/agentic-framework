@@ -296,6 +296,16 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **Sichtbarkeit:** `HasTasks` = Liste nicht leer; Klappzustand `IsTaskListExpanded` lebt nur im ViewModel (nicht persistiert). Kopfzeile `Tasks.Header` = `"{0}/{1}"` mit erledigt/gesamt.
 - **Systemprompt:** `BuildChatHistory` hängt `Tasks.SystemHint` nur an, wenn `RegisteredPlugins` den Namen `Tasks` enthält – sonst würde das Modell ein Werkzeug suchen, das nicht registriert ist.
 
+## Nachrichten-Warteschlange im Chat (5.15)
+
+- **Wo sie liegt:** `ChatSession.PendingMessages` (`List<QueuedChatMessage>`) – **pro Sitzung** und damit automatisch persistiert. Der Setter macht aus `null` eine leere Liste (alte Sitzungsdateien laden weiter).
+- **Regeln in Core:** `Core/Models/ChatMessageQueue.cs` (statisch auf `IList<QueuedChatMessage>`): `Enqueue` (trimmt, leerer Text → `null`), `Dequeue` (Index 0), `Remove`, `Move(id, offset)` (Swap, an den Rändern `false`), `IndexOf`. Ohne UI testbar (`ChatMessageQueueTests`), auch der Roundtrip durch `ChatSessionSerializer`.
+- **ViewModel-Spiegel:** `ChatViewModel.Queue` (`ObservableCollection<QueuedMessageItemViewModel>`) wird bei Sitzungswechsel über `RebuildQueue` neu aufgebaut; nach jeder Änderung `UpdateQueuePositions()` (setzt `PositionLabel`, `CanMoveUp`, `CanMoveDown`), weil ein `ItemsControl` keinen Index liefert.
+- **Kein Rekursions-Send:** `SendAsync` reiht nur ein, wenn `IsBusy`; sonst läuft der eigentliche Austausch in `RunExchangeAsync(text, drafts)` (liefert `bool` = abgeschlossen). Danach arbeitet eine `while`-Schleife mit `DequeueNextQueuedMessage()` die Queue ab und bricht bei `IsBusy`, fehlender Modellverfügbarkeit oder `false` ab – **deshalb leert *Stop* die Warteschlange nicht**.
+- **`CanSend` ohne `IsBusy`:** der Senden-Knopf/Enter bleibt während des Streamings aktiv, sonst wäre Einreihen unmöglich.
+- **Gotcha (Icons):** `MaterialIcons.ArrowUpward`/`ArrowDownward` existieren im PleasantUI-Satz **nicht** (`AVLN2000: Unable to resolve … as static field`). Für Verschieben `ChevronUp`/`ChevronDown` nehmen.
+- **Gotcha (Kultur):** Chip-Positionen sind vorformatierte Strings; ein Sprachwechsel braucht `RebuildQueue(ActiveSession)` in `OnCultureChanged` (kein `RefreshLocalizedText`).
+
 ## Bilder aus Werkzeug-Ergebnissen (Screenshots)
 
 - **Problem:** Ein Werkzeug wie `WindowContextPlugin.screenshot` gibt `ImageContent` zurück – das sieht **nur** das Modell. Der Benutzer bekommt „done“. Deshalb hängt sich ein `IFunctionInvocationFilter` (`Core/Services/ToolImageCaptureFilter.cs`) an, prüft nach jedem Aufruf `context.Result` und sammelt die Bilder in `ToolImageScope` (AsyncLocal-Sink, gleiches Muster wie `TodoScope`). Ohne `ToolImageScope.Begin(list)` passiert nichts.
