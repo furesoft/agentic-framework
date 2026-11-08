@@ -14,6 +14,12 @@ public interface ISemanticKernelService
     /// <summary>Names of the registered plugins.</summary>
     IReadOnlyList<string> RegisteredPlugins { get; }
 
+    /// <summary>
+    /// Gets every function that is currently registered with the kernel, sorted by name. The list is
+    /// what the settings page shows so the user can allow a tool permanently without typing names.
+    /// </summary>
+    IReadOnlyList<ToolCatalogEntry> RegisteredTools { get; }
+
     /// <summary>Sends the history without streaming and returns the complete answer.</summary>
     /// <param name="history">The conversation so far.</param>
     /// <param name="agent">

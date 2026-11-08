@@ -321,6 +321,8 @@ public sealed class McpServerServiceTests
 
         public IReadOnlyList<string> RegisteredPlugins => Registered;
 
+        public IReadOnlyList<ToolCatalogEntry> RegisteredTools { get; } = [];
+
         public Task<string> SendAsync(
             IEnumerable<ChatMessageModel> history,
             AgentConfig? agent = null,

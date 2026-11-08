@@ -28,6 +28,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IUpdateService _updates;
     private readonly IAutostartService _autostart;
     private readonly IToolApprovalService _approvals;
+    private readonly ISemanticKernelService _kernel;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
 
     /// <summary>Set while the view model copies profile values into its own properties.</summary>
@@ -46,7 +47,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         IFilePickerService filePicker,
         IUpdateService updates,
         IAutostartService autostart,
-        IToolApprovalService approvals)
+        IToolApprovalService approvals,
+        ISemanticKernelService kernel)
     {
         _localization = localization;
         _settings = settings;
@@ -58,6 +60,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _updates = updates;
         _autostart = autostart;
         _approvals = approvals;
+        _kernel = kernel;
 
         Cultures = new ObservableCollection<CultureOption>(
             _localization.AvailableCultures.Select(static culture => new CultureOption(culture)));
@@ -104,6 +107,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         SyncAutostartEntry();
 
         RefreshGlobalApprovals();
+        RefreshRegisteredTools();
 
         // The localization service stores culture handlers as weak references, so the
         // delegate needs a strong root here to stay subscribed.
@@ -127,6 +131,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
     /// every approval level; the list is the only way to withdraw such a grant again.
     /// </summary>
     public ObservableCollection<string> GlobalToolApprovals { get; } = [];
+
+    /// <summary>
+    /// Gets every function that is currently registered with the kernel. Each row switches the
+    /// permanent approval of that single tool, so the user never has to type a function name.
+    /// </summary>
+    public ObservableCollection<ToolApprovalItemViewModel> RegisteredTools { get; } = [];
 
     /// <summary>Gets the models the selected provider reported. Empty until a listing was requested - the
     /// dropdown is a convenience, the model can always be typed by hand.
@@ -395,10 +405,29 @@ public sealed partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether the list has entries.</summary>
     public bool HasGlobalToolApprovals => GlobalToolApprovals.Count > 0;
 
+    /// <summary>Heading of the registered tool catalog.</summary>
+    public string ToolsLabel => _localization["Settings.Tools.Label"];
+
+    /// <summary>Explains what the switches of the catalog do.</summary>
+    public string ToolsHint => _localization["Settings.Tools.Hint"];
+
+    /// <summary>Shown instead of the catalog while no tool is registered.</summary>
+    public string ToolsEmpty => _localization["Settings.Tools.Empty"];
+
+    /// <summary>Label of the button that re-reads the kernel registrations.</summary>
+    public string ToolsRefreshLabel => _localization["Settings.Tools.Refresh"];
+
+    /// <summary>Gets a value indicating whether the catalog has entries.</summary>
+    public bool HasRegisteredTools => RegisteredTools.Count > 0;
+
     /// <summary>
     /// The folder that is actually used: the configured one, or the default when the field is empty.
     /// </summary>
     public string EffectiveDataDirectory => AppSettingsPaths.ResolveDataDirectory(_settings.Current);
+
+    /// <summary>Re-reads the kernel registrations, for example after a plugin was loaded.</summary>
+    [RelayCommand]
+    private void RefreshTools() => RefreshRegisteredTools();
 
     /// <summary>Adds the typed function name to the permanently allowed tools.</summary>
     [RelayCommand]
@@ -460,6 +489,40 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
 
         OnPropertyChanged(nameof(HasGlobalToolApprovals));
+    }
+
+    private void RefreshRegisteredTools()
+    {
+        foreach (var item in RegisteredTools)
+        {
+            item.PropertyChanged -= OnToolItemChanged;
+        }
+
+        RegisteredTools.Clear();
+
+        foreach (var entry in _kernel.RegisteredTools)
+        {
+            var item = new ToolApprovalItemViewModel(entry, _approvals);
+            item.PropertyChanged += OnToolItemChanged;
+            RegisteredTools.Add(item);
+        }
+
+        OnPropertyChanged(nameof(HasRegisteredTools));
+    }
+
+    /// <summary>
+    /// Keeps the list of permanent grants in sync when a switch of the catalog is flipped, so both
+    /// views of the same state never disagree.
+    /// </summary>
+    private void OnToolItemChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(ToolApprovalItemViewModel.IsAllowed))
+        {
+            return;
+        }
+
+        ClearGlobalApprovalStatus();
+        RefreshGlobalApprovals();
     }
 
     /// <summary>Runs an update check on demand and reports the outcome in the status line.</summary>
@@ -1031,6 +1094,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(ToolApprovalsRevokeLabel));
         OnPropertyChanged(nameof(ToolApprovalsAddLabel));
         OnPropertyChanged(nameof(ToolApprovalsPlaceholder));
+        OnPropertyChanged(nameof(ToolsLabel));
+        OnPropertyChanged(nameof(ToolsHint));
+        OnPropertyChanged(nameof(ToolsEmpty));
+        OnPropertyChanged(nameof(ToolsRefreshLabel));
         OnPropertyChanged(nameof(UpdatesLabel));
         OnPropertyChanged(nameof(CheckUpdatesLabel));
         OnPropertyChanged(nameof(UpdateCurrentVersionLabel));

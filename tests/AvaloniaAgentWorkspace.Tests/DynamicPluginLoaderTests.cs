@@ -127,6 +127,25 @@ public sealed class DynamicPluginLoaderTests
     }
 
     [Fact]
+    public async Task LoadAsync_ExposesLoadedFunctionsInTheToolCatalog()
+    {
+        var plugin = new KernelFunctionPlugin("tests.weather");
+        var kernel = new SemanticKernelService(new FakeSettingsService(dataDirectory: null));
+
+        await using var loader = CreateLoader(
+            dataDirectory: null,
+            composition: new FakeCompositionService(plugin),
+            kernel: kernel);
+
+        await loader.LoadAsync("Tests.Weather", "1.0.0");
+
+        var tool = Assert.Single(kernel.RegisteredTools);
+        Assert.Equal("tests_weather.CurrentWeather", tool.FunctionName);
+        Assert.Equal("tests_weather", tool.PluginName);
+        Assert.Equal("Returns the current weather for a city.", tool.Description);
+    }
+
+    [Fact]
     public async Task LoadAsync_FillsLoadedPluginsAndRaisesChanged()
     {
         var plugin = new KernelFunctionPlugin("tests.weather");

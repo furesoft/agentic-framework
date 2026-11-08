@@ -146,6 +146,8 @@ public sealed class PromptVariableResolverTests
     {
         public IReadOnlyList<string> RegisteredPlugins { get; } = plugins ?? [];
 
+        public IReadOnlyList<ToolCatalogEntry> RegisteredTools { get; } = [];
+
         public Task<string> SendAsync(
             IEnumerable<ChatMessageModel> history,
             AgentConfig? agent = null,

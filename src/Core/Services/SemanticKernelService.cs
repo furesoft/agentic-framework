@@ -118,6 +118,43 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         }
     }
 
+    public IReadOnlyList<ToolCatalogEntry> RegisteredTools
+    {
+        get
+        {
+            lock (_sync)
+            {
+                var tools = new List<ToolCatalogEntry>();
+
+                foreach (var plugin in _plugins)
+                {
+                    foreach (var function in plugin)
+                    {
+                        // The approval filter builds the same name from the metadata, so the catalog
+                        // must not fall back to the plugin instance name on its own.
+                        var pluginName = string.IsNullOrWhiteSpace(function.Metadata.PluginName)
+                            ? plugin.Name
+                            : function.Metadata.PluginName;
+
+                        var name = string.IsNullOrWhiteSpace(pluginName)
+                            ? function.Name
+                            : $"{pluginName}.{function.Name}";
+
+                        tools.Add(new ToolCatalogEntry(
+                            name,
+                            pluginName ?? string.Empty,
+                            function.Description ?? string.Empty));
+                    }
+                }
+
+                tools.Sort(static (left, right) =>
+                    string.Compare(left.FunctionName, right.FunctionName, StringComparison.OrdinalIgnoreCase));
+
+                return tools;
+            }
+        }
+    }
+
     public void RegisterPlugin(object plugin, string? pluginName = null)
     {
         ArgumentNullException.ThrowIfNull(plugin);
