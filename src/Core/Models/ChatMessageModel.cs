@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace AvaloniaAgentWorkspace.Core.Models;
 
@@ -40,6 +41,34 @@ public sealed class ChatMessageModel
     public DateTimeOffset Timestamp { get; set; } = DateTimeOffset.UtcNow;
 
     public List<ToolCallRecord> ToolCalls { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the tokens the provider reported for the prompt of this exchange. Only an
+    /// answer carries them; older session files deserialize the value as <see langword="null"/>.
+    /// </summary>
+    public int? PromptTokens { get; set; }
+
+    /// <summary>
+    /// Gets or sets the tokens the provider reported for the answer itself. <see langword="null"/>
+    /// means the provider reported nothing, which is the normal case for a local model.
+    /// </summary>
+    public int? CompletionTokens { get; set; }
+
+    /// <summary>
+    /// Gets or sets the cost estimated from the reported tokens and the reference price of the
+    /// model. It is never filled in without reported tokens: an estimate needs a number to work
+    /// with, so a missing one stays missing instead of pretending the answer was free.
+    /// </summary>
+    public decimal? EstimatedCost { get; set; }
+
+    /// <summary>
+    /// Gets the usage the answer was billed with, or <see langword="null"/> when the provider
+    /// reported none.
+    /// </summary>
+    [JsonIgnore]
+    public ChatTokenUsage? Usage => PromptTokens is { } prompt && CompletionTokens is { } completion
+        ? new ChatTokenUsage(prompt, completion)
+        : null;
 
     /// <summary>
     /// Gets or sets the files that were sent with this message. Only the reference is stored here;
