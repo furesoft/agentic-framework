@@ -113,6 +113,9 @@ public partial class App : Application
         // File dialogs need the main window, so the core no-op picker is replaced here.
         services.AddSingleton<IFilePickerService, AvaloniaFilePickerService>();
 
+        // The permission dialog is a PleasantUI ContentDialog, which only exists in the app layer.
+        services.AddSingleton<IPluginPermissionDialogService, PleasantPluginPermissionDialogService>();
+
         // The only place that knows where Windows keeps its login entries; replaces the core no-op
         // service so the settings page can offer the switch.
         services.AddSingleton<IAutostartService, WindowsAutostartService>();

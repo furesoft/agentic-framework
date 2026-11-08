@@ -112,6 +112,25 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - `IMCPServerAdapter`/`LocalMcpAdapter` übersetzen MCP-Tools in SK-Funktionen (`CreateKernelPlugin`); Transport/Protokoll kommt aus dem `ModelContextProtocol`-SDK 2.4.0
 - `Models/McpServerConfiguration` beschreibt Stdio- (Command/Arguments) und SSE-Server (Url/Headers) in einem JSON-serialisierbaren Objekt
 
+## Plugin-Berechtigungen (fest + eigene)
+
+- **Feste Rechte:** `PluginPermission` ist ein `[Flags]`-Enum (`None`/`FileSystem`/`Network`/`System`). Deklaration über `IPluginPermissions.Permissions`, Speicherung als Text je Paket-ID in `AppSettings.PluginPermissions`.
+- **Eigene Rechte:** optionaler MEF-Vertrag `IPluginCustomPermissions.CustomPermissions` → `IReadOnlyList<PluginCustomPermission>` (`Id`, `DisplayName`, `Description`, `IsDestructive`). Die `Id` **muss** `{pluginId}/{name}` sein; `PluginCustomPermissions.Validate` verwirft fremde IDs und meldet sie als ungültig, entdoppelt Duplikate, normalisiert auf trim+lower invariant.
+- **Eine Freigabe pro Paket, nicht pro Plugin:** `ComposedPlugin.Declaration` vereinigt die Enum-Flags **und** alle Custom-IDs aller Beitragenden.
+- **Persistenz:** `AppSettings.PluginCustomPermissions` (`Dictionary<string, List<string>>`). Beim Aktivieren räumt `DynamicPluginLoader.PruneCustomApprovals` IDs ab, die die aktuelle Deklaration nicht mehr kennt – eine handbearbeitete Settings-Datei darf nie ein Recht vergeben.
+- **Durchsetzung:** `IPluginPermissionService` (`GetGranted`/`IsGranted`/`SetGranted` + `GetGrantedCustom`/`IsCustomGranted`/`SetGrantedCustom`/`HasAnyGrant`/`Revoke`). `SetGranted(None)` löscht **nur** die festen Rechte, `Revoke` löscht beides. `PermissionsChanged` feuert nur bei echter Änderung.
+- **Prüfung:** nach der Komposition prüft der Loader beide Mengen; bei fehlender Freigabe wirft er `PluginPermissionDeniedException` mit den fehlenden IDs (`MissingCustomPermissions`).
+- **UI:** `PluginPermissionDialogService` (Interface in Core, `Pleasant`-Umsetzung in `src/App`) zeigt einen `ContentDialog`; die Zustandslogik (`PluginPermissionEditor` + `PluginPermissionToggle`) liegt UI-frei in Core, damit das Test-Projekt (nur Core-Referenz) sie prüfen kann. Der Inline-Bereich im Plugin-Manager (`PluginPermissionRows`) bleibt als Schnellzugriff und persistiert sofort.
+
+## ContentDialog-Muster mit Ergebnis
+
+PleasantUIs `ContentDialog` hat **keinen** `Title` und **keine** Button-Properties, und `ShowAsync()` liefert nur `Task`:
+
+1. Überschrift in den `Content` legen (eigene `UserControl` + `x:DataType`), Buttons in den `BottomPanelContent`.
+2. Ergebnis über ein `RequestClose`-Event des ViewModels transportieren: Handler merkt sich die Auswahl und ruft `_ = dialog.CloseAsync();`.
+3. `await dialog.ShowAsync(window)`; danach die gemerkte Auswahl zurückgeben. Ohne Hauptfenster (`desktop.MainWindow` fehlt) `null` liefern – der Aufrufer behält die bestehende Freigabe.
+4. In Core eine `Null`-Umsetzung + `TryAddSingleton` bereitstellen, damit headless Hosts und Tests auflösen können.
+
 ## PleasantUI-Controls – Kurzreferenz
 
 > Quelle: `PleasantUI.xml` (XML-Doku) + Reflection über `PleasantUI.dll` **5.2.2**. Property-Namen sind verifiziert – bei einem Bump gegenprüfen.
@@ -200,6 +219,8 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 ## Gotchas (gesammelt)
 
 <!-- Format: - **[Bereich]** Problem -> Lösung -->
+
+- **[Plugins/Rechte]** `PluginCustomPermission` ist ein `readonly record struct` – `FirstOrDefault(...)?.DisplayName` ist ein Compilerfehler (`CS0023`). Anzeigenamen über eine explizite Schleife auflösen. `PluginPermissionEditor` darf `IsDirty` **nur** bei `PropertyChanged` auf `IsChanged` melden, sonst feuert es pro Klick doppelt (`IsGranted` **und** `IsChanged`). `HasAnyGrant` beschreibt die **bestehende** Freigabe (`InitiallyGranted`), nicht die offene Auswahl – nach „Alle entziehen“ bleibt es bis zum Übernehmen `true`.
 
 - **[CI]** „Kein passender Runner online mit Label: windows-latest“ (Forgejo Actions) heißt nur, dass es dieses Label auf `git.furesoft.de` nicht gibt – verfügbar ist `ubuntu-latest`. Der Label-Wechsel allein bricht den Job trotzdem, weil die Windows-Fassung PowerShell-Syntax in `run:` nutzt (`$env:SOLUTION`); unter Bash gilt `"$SOLUTION"`, und `shell: pwsh` gehört nur an Schritte, die wirklich ein `.ps1` aufrufen.
 - **[Semantic Kernel]** **Reasoning von Thinking-Modellen kommt in SK 1.82 nicht an.** In `Microsoft.SemanticKernel.Connectors.OpenAI.dll` kommen die Zeichenketten `reasoning_content`, `ReasoningContent` und `StreamingReasoningContent` **je 0-mal** vor (nur `Reasoning`/`ReasoningEffort` als Optionen); die Abstractions-DLL *definiert* `StreamingReasoningContent`, der Connector erzeugt es aber nie – `chunk.Items` bleibt leer. LM Studio liefert die Deltas dagegen im SSE-Strom (`choices[0].delta.reasoning_content`, im Test 30 Deltas vor 1 Content-Delta). Lösung: eigener `DelegatingHandler` am `HttpClient` des Kernels, der den Antwort-Body mit einem lesenden `Stream`-Durchreicher umwickelt (SSE-Zeilen mitschneiden, Bytes unverändert weitergeben), die Fragmente über `AsyncLocal<Action<string>>` in einen `Channel` schreiben und `StreamAsync` als Erzeuger/Verbraucher bauen. Prüfmethode: `strings`-Zählung über die Connector-DLL **plus** ein echter `POST {endpoint}/chat/completions` mit `stream:true` – die Doku allein hilft hier nicht.

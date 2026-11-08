@@ -70,6 +70,17 @@ public sealed class AppSettings
     public Dictionary<string, string> PluginPermissions { get; set; } = [];
 
     /// <summary>
+    /// Approved custom capabilities per plugin package id, in the namespaced notation
+    /// <c>{pluginId}/{name}</c>, stored lower-cased.
+    /// </summary>
+    /// <remarks>
+    /// Like <see cref="PluginPermissions"/> only the approval is persisted. Ids a package no longer
+    /// declares are dropped when the package is inspected, so an approval cannot survive a
+    /// capability the package itself removed.
+    /// </remarks>
+    public Dictionary<string, List<string>> PluginCustomPermissions { get; set; } = [];
+
+    /// <summary>
     /// Configuration values the user set per plugin package id, as an opaque key/value list.
     /// Keys are stored lower-cased, because NuGet package ids are case-insensitive.
     /// </summary>

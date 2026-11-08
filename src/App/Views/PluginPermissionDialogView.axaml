@@ -1,0 +1,102 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:security="using:AvaloniaAgentWorkspace.Core.Plugins.Security"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="460"
+             x:Class="AvaloniaAgentWorkspace.App.Views.PluginPermissionDialogView"
+             x:DataType="vm:PluginPermissionDialogViewModel"
+             Width="460">
+
+    <StackPanel Spacing="12">
+        <StackPanel Spacing="2">
+            <TextBlock Text="{Binding Title}"
+                       FontSize="18"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding VersionText}"
+                       FontSize="12"
+                       Opacity="0.6" />
+            <TextBlock Text="{Binding Author}"
+                       IsVisible="{Binding HasAuthor}"
+                       FontSize="12"
+                       Opacity="0.6"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Description}"
+                       IsVisible="{Binding HasDescription}"
+                       FontSize="12"
+                       Opacity="0.7"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Background="#22FF9800"
+                CornerRadius="4"
+                Padding="8"
+                IsVisible="{Binding HasInvalidDeclarations}">
+            <TextBlock Text="{Binding InvalidText}"
+                       FontSize="11"
+                       TextWrapping="Wrap" />
+        </Border>
+
+        <TextBlock Text="{Binding EmptyText}"
+                   FontSize="12"
+                   Opacity="0.6"
+                   IsVisible="{Binding HasNoRows}"
+                   TextWrapping="Wrap" />
+
+        <StackPanel Spacing="4" IsVisible="{Binding HasFixedRows}">
+            <TextBlock Text="{Binding BuiltInHeading}"
+                       FontSize="12"
+                       FontWeight="SemiBold" />
+            <ItemsControl ItemsSource="{Binding FixedRows}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="security:PluginPermissionToggle">
+                        <StackPanel Margin="0,0,0,6">
+                            <CheckBox Content="{Binding Label}"
+                                      IsChecked="{Binding IsGranted}" />
+                            <TextBlock Text="{Binding Description}"
+                                       IsVisible="{Binding HasDescription}"
+                                       FontSize="11"
+                                       Opacity="0.6"
+                                       Margin="24,0,0,0"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <StackPanel Spacing="4" IsVisible="{Binding HasCustomRows}">
+            <TextBlock Text="{Binding CustomHeading}"
+                       FontSize="12"
+                       FontWeight="SemiBold" />
+            <TextBlock Text="{Binding CustomNotice}"
+                       FontSize="11"
+                       Opacity="0.6"
+                       TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding CustomRows}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="security:PluginPermissionToggle">
+                        <StackPanel Margin="0,0,0,6">
+                            <CheckBox Content="{Binding Label}"
+                                      IsChecked="{Binding IsGranted}" />
+                            <TextBlock Text="{Binding Description}"
+                                       IsVisible="{Binding HasDescription}"
+                                       FontSize="11"
+                                       Opacity="0.6"
+                                       Margin="24,0,0,0"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <TextBlock Text="{Binding DirtyText}"
+                   FontSize="11"
+                   Opacity="0.6"
+                   IsVisible="{Binding IsDirty}"
+                   TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

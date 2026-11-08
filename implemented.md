@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-08 | 3.10 | Eigene Plugin-Berechtigungen: Pakete deklarieren über `IPluginCustomPermissions` eigene Fähigkeiten, der Nutzer gibt sie in einem `ContentDialog` frei oder entzieht sie; Rechte fremder Pakete werden verworfen | ✅ |
 | 2026-11-08 | Model-Metadata | Modellauswahlen zeigen Kontextfenster ("128K") und Referenzpreis pro 1 Mio. Tokens ("$3.00 / $15.00"); die Angaben kommen aus einem lokal zwischengespeicherten models.dev-Snapshot, nicht mehr aus dem Modellnamen | ✅ |
 | 2026-11-08 | Chat-Scroll | Schwebende Pfeil-Buttons im Chat springen an den Anfang bzw. ans Ende der Nachrichtenliste; die Auto-Scroll-Verfolgung pausiert, sobald man hochscrollt | ✅ |
 | 2026-11-08 | 8.5 | Autostart: „Mit Windows starten“ (HKCU-Run-Eintrag) und „Minimiert starten“ (nur Infobereich, kein Hauptfenster) in den Einstellungen | ✅ |
@@ -101,6 +102,34 @@
 ---
 
 ## Details
+
+### [2026-11-08] 3.10 – Eigene Plugin-Berechtigungen
+
+**Status:** ✅ (Build grün, 620 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien (Core):** `src/Core/Plugins/Contracts/PluginCustomPermission.cs` (neu), `.../IPluginCustomPermissions.cs` (neu), `.../PluginPermissionDeclaration.cs` (neu), `src/Core/Plugins/Security/PluginCustomPermissions.cs` (neu), `.../PluginPermissionToggle.cs` (neu), `.../PluginPermissionEditor.cs` (neu), `src/Core/Interfaces/IPluginPermissionDialogService.cs` (neu), `src/Core/Services/NullPluginPermissionDialogService.cs` (neu), `src/Core/Interfaces/IPluginPermissionService.cs`, `src/Core/Services/PluginPermissionService.cs`, `src/Core/Interfaces/INuGetPluginLoader.cs`, `src/Core/Services/NullNuGetPluginLoader.cs`, `src/Core/Plugins/Composition/ComposedPlugin.cs`, `src/Core/Plugins/Security/PluginPermissionDeniedException.cs`, `src/Core/Plugins/Marketplace/DynamicPluginLoader.cs`, `src/Core/Settings/AppSettings.cs`, `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`
+- **Dateien (App):** `src/App/Services/PleasantPluginPermissionDialogService.cs` (neu), `src/App/ViewModels/PluginPermissionDialogViewModel.cs` (neu), `src/App/Views/PluginPermissionDialogView.axaml` + `.axaml.cs` (neu), `src/App/ViewModels/InstalledPluginPermissionRowViewModel.cs` (neu), `src/App/ViewModels/InstalledPluginItemViewModel.cs`, `src/App/ViewModels/PluginManagerViewModel.cs`, `src/App/ViewModels/MarketplacePackageItemViewModel.cs`, `src/App/Views/PluginManagerView.axaml`, `src/App/App.axaml.cs`, `src/Core/Localization/Lang/de.json` + `en.json`
+- **Tests:** `PluginCustomPermissionsTests.cs` (neu), `PluginPermissionServiceCustomTests.cs` (neu), `PluginPermissionEditorTests.cs` (neu), `DynamicPluginLoaderTests.cs` (4 neue Tests)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (620/620) · `tools/Test-Localization.ps1` ✅ (de/en je 388 Keys)
+- **Entscheidungen:**
+  - Der Vertrag ist **optional** (`IPluginCustomPermissions` neben `IAgentPlugin`): ein Paket ohne eigene Rechte bleibt unverändert, MEF liefert die Schnittstelle nur bei Bedarf.
+  - Rechte-IDs sind `{pluginId}/{name}`. `PluginCustomPermissions.Validate` verwirft fremde IDs, entdoppelt mehrfach deklarierte und meldet sie als `InvalidCustomPermissionIds`; damit kann kein Paket ein Recht eines anderen überschreiben und der Nutzer sieht trotzdem, dass die Deklaration fehlerhaft war.
+  - Die Fähigkeiten eines **komponierten** Pakets sind die Vereinigung der Enum-Flags und aller Custom-IDs seiner Beitragenden (`ComposedPlugin.Declaration`) – ein Paket mit mehreren Plugins bekommt eine gemeinsame Freigabe.
+  - Die Freigabe wird in `AppSettings.PluginCustomPermissions` als `Dictionary<string, List<string>>` gespeichert; IDs werden normalisiert (trim + lower invariant). Beim Aktivieren prüft `PruneCustomApprovals` gegen die aktuelle Deklaration und räumt nicht mehr deklarierte IDs still ab, damit eine handbearbeitete Settings-Datei nie ein Recht vergibt.
+  - `SetGranted(None)` löscht nur die Enum-Freigabe (die Custom-Rechte sind eine eigene Freigabe), `Revoke` löscht beides – sonst behielte ein entzogenes Paket seine eigenen Rechte.
+  - Der Dialog ist zweigeteilt: `PluginPermissionEditor`/`PluginPermissionToggle` liegen UI-frei in Core (nur `INotifyPropertyChanged`) und sind vollständig testbar, weil das Test-Projekt nur Core referenziert. `PluginPermissionDialogViewModel` in `src/App` ist eine dünne Hülle für die `ObservableCollection`s und Commands.
+  - PleasantUI-`ContentDialog` hat **keinen** `Title` und **keine** Button-Eigenschaften: die Überschrift steht im `Content` (eigene `UserControl`), die Schaltflächen *Alle entziehen* / *Abbrechen* / *Übernehmen* im `BottomPanelContent`.
+  - `ShowAsync()` liefert nur `Task`; das Ergebnis kommt über ein `RequestClose`-Event des ViewModels, das die Auswahl festhält und `dialog.CloseAsync()` auslöst. Fehlt das Hauptfenster (headless/Tests), gibt der Dienst `null` zurück – der Aufrufer behält dann die bestehende Freigabe.
+  - Änderungen werden **erst bei *Übernehmen*** persistiert, nicht pro Klick; *Abbrechen* stellt den vorherigen Stand wieder her. Das Inline-Panel im Plugin-Manager bleibt als Schnellzugriff und persistiert sofort.
+  - Custom-Rechte tragen den Text des Pakets und werden ausdrücklich als „nicht übersetzt“ gekennzeichnet; destruktive Rechte sind hervorgehoben.
+  - `IPluginPermissionDialogService` hat eine `Null`-Umsetzung + `TryAddSingleton`, damit Core-Hosts und Tests ohne UI immer einen Dienst auflösen können.
+- **Gotchas:**
+  - `PluginCustomPermission` ist ein `readonly record struct` – `FirstOrDefault(...)?.DisplayName` ist ein Compilerfehler (`CS0023`); die Anzeigenamen werden über eine explizite Schleife aufgelöst.
+  - `PluginPermissionEditor` meldet `IsDirty` nur bei `IsChanged` des Schalters, nicht bei jedem `PropertyChanged` – sonst feuert es pro Klick doppelt (einmal für `IsGranted`, einmal für `IsChanged`).
+  - `HasAnyGrant` bezieht sich auf die **bestehende** Freigabe (`InitiallyGranted`), nicht auf die offene Auswahl: nach *Alle entziehen* ist es bis zum Übernehmen weiterhin `true`. Tests dürfen das nicht als „Zustand nach Klick“ lesen.
+  - `PermissionsChanged` feuert nur bei tatsächlicher Änderung (kein Event bei einem No-Op wie `Revoke` auf ein unbekanntes Paket).
+  - Ein `ContentDialog` ohne `Window` lässt sich nicht anzeigen – `ShowAsync(window)` braucht ein echtes `TopLevel`.
+  - Dialog-Texte liegen unter `Plugin.Permission.Dialog.*`, der Consent-Zusatz unter `Plugin.Permission.ConsentCustom` (mit `{0}` für die Namensliste).
 
 ### [2026-11-08] Chat-Scroll – Sprung-Buttons für die Nachrichtenliste
 

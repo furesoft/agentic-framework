@@ -42,8 +42,11 @@ public sealed partial class InstalledPluginItemViewModel : ObservableObject
     private readonly IPluginPermissionService _permissions;
     private readonly IPluginSettingsService _pluginSettings;
     private readonly INuGetPluginLoader _loader;
+    private readonly IPluginPermissionDialogService _dialog;
 
-    private PluginPermission? _required;
+    private PluginPermissionDeclaration? _declaration;
+    private string? _author;
+    private string? _description;
     private string? _failure;
     private string? _actionFailure;
     private string? _settingsFailure;
@@ -59,29 +62,34 @@ public sealed partial class InstalledPluginItemViewModel : ObservableObject
     /// <param name="permissions">Service that owns the approved capabilities.</param>
     /// <param name="pluginSettings">Service that owns the persisted configuration values.</param>
     /// <param name="loader">Loader used to read the requirement from the package.</param>
+    /// <param name="dialog">Dialog that edits the approval of a package.</param>
     /// <param name="package">Installed package this entry describes.</param>
     public InstalledPluginItemViewModel(
         ILocalizationService localization,
         IPluginPermissionService permissions,
         IPluginSettingsService pluginSettings,
         INuGetPluginLoader loader,
+        IPluginPermissionDialogService dialog,
         InstalledPluginPackage package)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(permissions);
         ArgumentNullException.ThrowIfNull(pluginSettings);
         ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(dialog);
         ArgumentNullException.ThrowIfNull(package);
 
         _localization = localization;
         _permissions = permissions;
         _pluginSettings = pluginSettings;
         _loader = loader;
+        _dialog = dialog;
 
         PackageId = package.PackageId;
         Version = package.Version;
 
         Settings.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSettings));
+        PermissionRows.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasPermissionRows));
 
         // The package may already be active, so the state is read from the loader instead of
         // assumed; the page view model keeps it current through RefreshState().
@@ -104,27 +112,25 @@ public sealed partial class InstalledPluginItemViewModel : ObservableObject
 
     /// <summary>
     /// Gets the localized list of capabilities the package requires, or the "not inspected" text
-    /// while the requirement is unknown.
+    /// while the declaration is unknown.
     /// </summary>
-    public string RequiredText => _required is { } required
-        ? Format(required)
+    public string RequiredText => _declaration is { } declaration
+        ? Format(declaration)
         : _localization["PluginManager.Permission.Unknown"];
 
-    /// <summary>Gets the localized approval state, or the reason the requirement is unknown.</summary>
+    /// <summary>Gets the localized approval state, or the reason the declaration is unknown.</summary>
     public string StatusText => _failure
-        ?? (_required is { } required
-            ? _localization[_permissions.IsGranted(PackageId, required)
+        ?? (_declaration is { } declaration
+            ? _localization[IsFullyApproved(declaration)
                 ? "PluginManager.Permission.Approved"
                 : "PluginManager.Permission.NotApproved"]
             : _localization["PluginManager.Permission.Unknown"]);
 
-    /// <summary>Gets a value indicating whether the package requires capabilities that are missing.</summary>
-    public bool CanGrant => _required is { } required &&
-                            required != PluginPermission.None &&
-                            !_permissions.IsGranted(PackageId, required);
+    /// <summary>Gets a value indicating whether the package declares capabilities that are missing.</summary>
+    public bool CanGrant => _declaration is { } declaration && !IsFullyApproved(declaration);
 
     /// <summary>Gets a value indicating whether there is an approval to withdraw.</summary>
-    public bool CanRevoke => _permissions.GetGranted(PackageId) != PluginPermission.None;
+    public bool CanRevoke => _permissions.HasAnyGrant(PackageId);
 
     /// <summary>Gets a value indicating whether the package is currently loaded.</summary>
     public bool IsActive => _isActive;
@@ -202,14 +208,17 @@ public sealed partial class InstalledPluginItemViewModel : ObservableObject
     /// <summary>Gets the localized heading above the configuration values.</summary>
     public string ConfigHeading => _localization["PluginManager.Settings.ConfigHeading"];
 
-    /// <summary>Gets the localized label of the file system capability.</summary>
-    public string FileSystemLabel => _localization["PluginManager.Permission.FileSystem"];
+    /// <summary>
+    /// Gets the rows of the inline quick-access panel. They are generated from the package
+    /// declaration, so a package that declares nothing yields no row at all.
+    /// </summary>
+    public ObservableCollection<InstalledPluginPermissionRowViewModel> PermissionRows { get; } = [];
 
-    /// <summary>Gets the localized label of the network capability.</summary>
-    public string NetworkLabel => _localization["PluginManager.Permission.Network"];
+    /// <summary>Gets a value indicating whether the package declares any capability.</summary>
+    public bool HasPermissionRows => PermissionRows.Count > 0;
 
-    /// <summary>Gets the localized label of the system capability.</summary>
-    public string SystemLabel => _localization["PluginManager.Permission.System"];
+    /// <summary>Gets the localized label of the button that opens the full permission dialog.</summary>
+    public string OpenPermissionsLabel => _localization["Plugin.Permission.Open"];
 
     /// <summary>Gets the localized note about how configuration values are stored.</summary>
     public string SettingsHint => _localization["PluginManager.Settings.Hint"];
@@ -272,36 +281,6 @@ public sealed partial class InstalledPluginItemViewModel : ObservableObject
 
     /// <summary>Gets a value indicating whether the quick "withdraw everything" button is shown.</summary>
     public bool ShowRevokeShortcut => !_isSettingsOpen && CanRevoke;
-
-    /// <summary>Gets a value indicating whether the package requires file system access.</summary>
-    public bool RequiresFileSystem => Requires(PluginPermission.FileSystem);
-
-    /// <summary>Gets a value indicating whether the package requires network access.</summary>
-    public bool RequiresNetwork => Requires(PluginPermission.Network);
-
-    /// <summary>Gets a value indicating whether the package requires system access.</summary>
-    public bool RequiresSystem => Requires(PluginPermission.System);
-
-    /// <summary>Gets or sets a value indicating whether file system access is approved.</summary>
-    public bool GrantFileSystem
-    {
-        get => IsGranted(PluginPermission.FileSystem);
-        set => SetPermission(PluginPermission.FileSystem, value);
-    }
-
-    /// <summary>Gets or sets a value indicating whether network access is approved.</summary>
-    public bool GrantNetwork
-    {
-        get => IsGranted(PluginPermission.Network);
-        set => SetPermission(PluginPermission.Network, value);
-    }
-
-    /// <summary>Gets or sets a value indicating whether system access is approved.</summary>
-    public bool GrantSystem
-    {
-        get => IsGranted(PluginPermission.System);
-        set => SetPermission(PluginPermission.System, value);
-    }
 
     /// <summary>Opens or closes the per-plugin settings panel.</summary>
     [RelayCommand]
@@ -388,30 +367,15 @@ public sealed partial class InstalledPluginItemViewModel : ObservableObject
     }
 
     private bool Requires(PluginPermission capability) =>
-        _required is { } required && required.HasFlag(capability);
-
-    private bool IsGranted(PluginPermission capability) =>
-        _permissions.GetGranted(PackageId).HasFlag(capability);
-
-    private void SetPermission(PluginPermission capability, bool granted)
-    {
-        var current = _permissions.GetGranted(PackageId);
-        var updated = granted ? current | capability : current & ~capability;
-
-        if (updated == current)
-        {
-            return;
-        }
-
-        _permissions.SetGranted(PackageId, updated);
-        OnPermissionStateChanged();
-    }
+        _declaration?.Capabilities.HasFlag(capability) == true;
 
     private void OnPermissionStateChanged()
     {
-        OnPropertyChanged(nameof(GrantFileSystem));
-        OnPropertyChanged(nameof(GrantNetwork));
-        OnPropertyChanged(nameof(GrantSystem));
+        foreach (var row in PermissionRows)
+        {
+            row.RefreshGranted();
+        }
+
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(CanGrant));
         OnPropertyChanged(nameof(CanRevoke));
@@ -419,37 +383,134 @@ public sealed partial class InstalledPluginItemViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowRevokeShortcut));
         GrantCommand.NotifyCanExecuteChanged();
         RevokeCommand.NotifyCanExecuteChanged();
+        OpenPermissionsCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>Reads the requirement from the package and refreshes the text.</summary>
-    /// <returns>A task that completes when the requirement is known.</returns>
+    /// <summary>Reads the declaration from the package and rebuilds the capability rows.</summary>
+    /// <returns>A task that completes when the declaration is known.</returns>
     [RelayCommand]
     public async Task InspectAsync()
     {
         try
         {
-            _required = await _loader.GetRequiredPermissionsAsync(PackageId, Version);
+            _declaration = await _loader.GetDeclarationAsync(PackageId, Version);
             _failure = null;
+            RebuildPermissionRows();
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            _required = null;
+            _declaration = null;
             _failure = _localization["PluginManager.Permission.InspectFailed"];
+            RebuildPermissionRows();
         }
 
         RefreshLocalizedText();
     }
 
-    /// <summary>Approves every capability the package requires.</summary>
-    [RelayCommand(CanExecute = nameof(CanGrant))]
-    private void Grant()
+    /// <summary>
+    /// Opens the permission dialog of this package and persists the confirmed selection.
+    /// </summary>
+    /// <returns>A task that completes when the dialog closed.</returns>
+    [RelayCommand(CanExecute = nameof(CanOpenPermissions))]
+    private async Task OpenPermissionsAsync()
     {
-        if (_required is not { } required)
+        var declaration = _declaration;
+
+        if (declaration is not { } value)
+        {
+            // The declaration was never read; without it the dialog would show nothing.
+            await InspectAsync();
+            declaration = _declaration;
+
+            if (declaration is not { } inspected)
+            {
+                return;
+            }
+
+            value = inspected;
+        }
+
+        var selection = await _dialog.ShowAsync(new PluginPermissionDialogRequest
+        {
+            PackageId = PackageId,
+            Version = Version,
+            Author = _author,
+            Description = _description,
+            Declaration = value,
+            GrantedCapabilities = _permissions.GetGranted(PackageId),
+            GrantedCustomIds = _permissions.GetGrantedCustom(PackageId),
+        });
+
+        if (selection is null)
         {
             return;
         }
 
-        _permissions.Grant(PackageId, required);
+        _permissions.SetGranted(PackageId, selection.Capabilities);
+        _permissions.SetGrantedCustom(PackageId, selection.CustomIds);
+
+        OnPermissionStateChanged();
+        RefreshLocalizedText();
+    }
+
+    private bool CanOpenPermissions() => _declaration is not null;
+
+    /// <summary>Builds one row per declared capability, in declaration order.</summary>
+    private void RebuildPermissionRows()
+    {
+        PermissionRows.Clear();
+
+        if (_declaration is not { } declaration)
+        {
+            return;
+        }
+
+        var grantedCapabilities = _permissions.GetGranted(PackageId);
+        var grantedCustom = _permissions.GetGrantedCustom(PackageId);
+
+        foreach (var capability in PluginPermissions.Split(declaration.Capabilities))
+        {
+            PermissionRows.Add(new InstalledPluginPermissionRowViewModel(
+                _permissions,
+                PackageId,
+                label: _localization["PluginManager.Permission." + capability],
+                description: _localization["PluginManager.Permission." + capability + ".Hint"],
+                isCustom: false,
+                isDestructive: false,
+                capability: capability,
+                customId: null,
+                isGranted: grantedCapabilities.HasFlag(capability)));
+        }
+
+        foreach (var custom in declaration.CustomPermissions)
+        {
+            PermissionRows.Add(new InstalledPluginPermissionRowViewModel(
+                _permissions,
+                PackageId,
+                label: custom.DisplayName,
+                description: custom.Description,
+                isCustom: true,
+                isDestructive: custom.IsDestructive,
+                capability: PluginPermission.None,
+                customId: custom.Id,
+                isGranted: grantedCustom.Contains(custom.Id, StringComparer.OrdinalIgnoreCase)));
+        }
+    }
+
+    /// <summary>Approves every capability the package declares.</summary>
+    [RelayCommand(CanExecute = nameof(CanGrant))]
+    private void Grant()
+    {
+        if (_declaration is not { } declaration)
+        {
+            return;
+        }
+
+        _permissions.Grant(PackageId, declaration.Capabilities);
+        _permissions.SetGrantedCustom(
+            PackageId,
+            declaration.CustomPermissions.Select(static custom => custom.Id));
+
         OnPermissionStateChanged();
         RefreshLocalizedText();
     }
@@ -602,9 +663,7 @@ public sealed partial class InstalledPluginItemViewModel : ObservableObject
         OnPropertyChanged(nameof(SettingsToggleLabel));
         OnPropertyChanged(nameof(PermissionsHeading));
         OnPropertyChanged(nameof(ConfigHeading));
-        OnPropertyChanged(nameof(FileSystemLabel));
-        OnPropertyChanged(nameof(NetworkLabel));
-        OnPropertyChanged(nameof(SystemLabel));
+        OnPropertyChanged(nameof(OpenPermissionsLabel));
         OnPropertyChanged(nameof(SettingsHint));
         OnPropertyChanged(nameof(SettingsEmpty));
         OnPropertyChanged(nameof(KeyPlaceholder));
@@ -613,11 +672,10 @@ public sealed partial class InstalledPluginItemViewModel : ObservableObject
         OnPropertyChanged(nameof(SettingsFailureText));
         OnPropertyChanged(nameof(ShowGrantShortcut));
         OnPropertyChanged(nameof(ShowRevokeShortcut));
-        OnPropertyChanged(nameof(RequiresFileSystem));
-        OnPropertyChanged(nameof(RequiresNetwork));
-        OnPropertyChanged(nameof(RequiresSystem));
+        OnPropertyChanged(nameof(HasPermissionRows));
         GrantCommand.NotifyCanExecuteChanged();
         RevokeCommand.NotifyCanExecuteChanged();
+        OpenPermissionsCommand.NotifyCanExecuteChanged();
 
         ReloadSettings();
     }
@@ -625,12 +683,35 @@ public sealed partial class InstalledPluginItemViewModel : ObservableObject
     private bool IsLoaded() => _loader.LoadedPlugins.Any(loaded =>
         string.Equals(loaded.PackageId, PackageId, StringComparison.OrdinalIgnoreCase));
 
-    private string Format(PluginPermission permissions)
+    /// <summary>
+    /// Checks both approval sets: a package is only fully approved when every declared fixed
+    /// capability and every declared custom id is granted.
+    /// </summary>
+    private bool IsFullyApproved(PluginPermissionDeclaration declaration)
     {
-        var names = PluginPermissions.Split(permissions);
+        if (declaration.Capabilities != PluginPermission.None &&
+            !_permissions.IsGranted(PackageId, declaration.Capabilities))
+        {
+            return false;
+        }
+
+        var customIds = declaration.CustomPermissions
+            .Select(static custom => custom.Id)
+            .ToArray();
+
+        return customIds.Length == 0 || _permissions.IsCustomGranted(PackageId, customIds);
+    }
+
+    private string Format(PluginPermissionDeclaration declaration)
+    {
+        var names = PluginPermissions.Split(declaration.Capabilities)
+            .Select(name => _localization["PluginManager.Permission." + name])
+            .ToList();
+
+        names.AddRange(declaration.CustomPermissions.Select(static custom => custom.DisplayName));
 
         return names.Count == 0
             ? _localization["PluginManager.Permission.None"]
-            : string.Join(", ", names.Select(name => _localization["PluginManager.Permission." + name]));
+            : string.Join(", ", names);
     }
 }

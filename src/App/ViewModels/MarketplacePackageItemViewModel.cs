@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
@@ -28,6 +29,7 @@ public sealed partial class MarketplacePackageItemViewModel : ObservableObject
     private readonly DateTimeOffset? _published;
 
     private PluginPermission? _pendingPermissions;
+    private IReadOnlyList<string> _pendingCustomPermissions = [];
     private string? _failure;
 
     /// <summary>Initializes a new instance of the <see cref="MarketplacePackageItemViewModel"/> class.</summary>
@@ -131,12 +133,31 @@ public sealed partial class MarketplacePackageItemViewModel : ObservableObject
             : _localization["Marketplace.Install"];
 
     /// <summary>Gets a value indicating whether the consent panel is open.</summary>
-    public bool ShowConsent => _pendingPermissions is { } pending && !IsActive && pending != PluginPermission.None;
+    public bool ShowConsent => !IsActive && (_pendingCustomPermissions.Count > 0
+        || (_pendingPermissions is { } pending && pending != PluginPermission.None));
 
     /// <summary>Gets the localized consent text naming the capabilities the package requires.</summary>
-    public string ConsentText => _pendingPermissions is { } pending
-        ? _localization.Get("Marketplace.Consent", Format(pending))
-        : string.Empty;
+    public string ConsentText
+    {
+        get
+        {
+            var parts = new List<string>();
+
+            if (_pendingPermissions is { } pending && pending != PluginPermission.None)
+            {
+                parts.Add(_localization.Get("Marketplace.Consent", Format(pending)));
+            }
+
+            if (_pendingCustomPermissions.Count > 0)
+            {
+                parts.Add(_localization.Get(
+                    "Plugin.Permission.ConsentCustom",
+                    string.Join(", ", _pendingCustomPermissions)));
+            }
+
+            return string.Join(" ", parts);
+        }
+    }
 
     /// <summary>Gets the localized label of the approve button.</summary>
     public string ApproveLabel => _localization["Marketplace.ApproveAndInstall"];
@@ -163,13 +184,18 @@ public sealed partial class MarketplacePackageItemViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(ShowConsent))]
     private async Task ApproveAsync()
     {
-        if (_pendingPermissions is not { } required)
+        if (_pendingPermissions is { } required)
         {
-            return;
+            _permissions.SetGranted(PackageId, required);
         }
 
-        _permissions.Grant(PackageId, required);
+        if (_pendingCustomPermissions.Count > 0)
+        {
+            _permissions.SetGrantedCustom(PackageId, _pendingCustomPermissions);
+        }
+
         _pendingPermissions = null;
+        _pendingCustomPermissions = [];
         RefreshInstallState();
 
         await ActivateAsync();
@@ -180,6 +206,7 @@ public sealed partial class MarketplacePackageItemViewModel : ObservableObject
     private void DismissConsent()
     {
         _pendingPermissions = null;
+        _pendingCustomPermissions = [];
         RefreshInstallState();
     }
 
@@ -213,6 +240,7 @@ public sealed partial class MarketplacePackageItemViewModel : ObservableObject
             await _loader.LoadAsync(PackageId, Version);
 
             _pendingPermissions = null;
+            _pendingCustomPermissions = [];
             IsActive = true;
         }
         catch (PluginPermissionDeniedException denied)
@@ -221,6 +249,8 @@ public sealed partial class MarketplacePackageItemViewModel : ObservableObject
             // reaches the kernel. Approving and retrying is the only way forward, so the entry
             // asks instead of only reporting.
             _pendingPermissions = denied.Required;
+            _pendingCustomPermissions = await DescribeCustomPermissionsAsync(
+                denied.MissingCustomPermissions);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -254,5 +284,32 @@ public sealed partial class MarketplacePackageItemViewModel : ObservableObject
         return names.Count == 0
             ? _localization["PluginManager.Permission.None"]
             : string.Join(", ", names.Select(name => _localization["PluginManager.Permission." + name]));
+    }
+
+    /// <summary>
+    /// Replaces the missing custom permission ids with the display names the package declares, so
+    /// the consent panel names a capability instead of an internal id.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> DescribeCustomPermissionsAsync(IReadOnlyList<string> missingIds)
+    {
+        if (missingIds.Count == 0)
+        {
+            return [];
+        }
+
+        var declaration = await _loader.GetDeclarationAsync(PackageId, Version);
+
+        return missingIds.Select(id =>
+        {
+            foreach (var custom in declaration.CustomPermissions)
+            {
+                if (string.Equals(custom.Id, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    return custom.DisplayName;
+                }
+            }
+
+            return id;
+        }).ToArray();
     }
 }

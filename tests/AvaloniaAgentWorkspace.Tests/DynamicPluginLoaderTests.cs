@@ -537,6 +537,82 @@ public sealed class DynamicPluginLoaderTests
     }
 
     [Fact]
+    public async Task LoadAsync_UnapprovedCustomPermission_ThrowsAndNamesTheId()
+    {
+        var composition = new FakeCompositionService(new CustomPermissionPlugin("tests.custom"));
+        var kernel = new SemanticKernelService(new FakeSettingsService(dataDirectory: null));
+
+        await using var loader = CreateLoader(
+            dataDirectory: null,
+            composition: composition,
+            kernel: kernel);
+
+        var exception = await Assert.ThrowsAsync<PluginPermissionDeniedException>(
+            () => loader.LoadAsync("Tests.Custom", "1.0.0"));
+
+        Assert.Equal(PluginPermission.None, exception.Required);
+        Assert.Equal(["tests.custom/alerts"], exception.MissingCustomPermissions);
+        Assert.True(composition.LastComposition!.IsUnloaded);
+        Assert.Empty(kernel.RegisteredPlugins);
+        Assert.Empty(loader.LoadedPlugins);
+    }
+
+    [Fact]
+    public async Task LoadAsync_ApprovedCustomPermission_ActivatesThePlugin()
+    {
+        var permissions = new PluginPermissionService(new FakeSettingsService(dataDirectory: null));
+        permissions.SetGrantedCustom("tests.custom", ["tests.custom/alerts"]);
+
+        var kernel = new SemanticKernelService(new FakeSettingsService(dataDirectory: null));
+
+        await using var loader = CreateLoader(
+            dataDirectory: null,
+            composition: new FakeCompositionService(new CustomPermissionPlugin("tests.custom")),
+            kernel: kernel,
+            permissions: permissions);
+
+        await loader.LoadAsync("Tests.Custom", "1.0.0");
+
+        Assert.Single(kernel.RegisteredPlugins);
+    }
+
+    [Fact]
+    public async Task LoadAsync_StaleCustomApproval_IsDroppedSilently()
+    {
+        var settings = new FakeSettingsService(dataDirectory: null);
+
+        // A hand-edited settings file approved an id the installed version no longer declares.
+        settings.Current.PluginCustomPermissions["tests.custom"] =
+            ["tests.custom/alerts", "tests.custom/gone"];
+
+        var permissions = new PluginPermissionService(settings);
+
+        await using var loader = CreateLoader(
+            dataDirectory: null,
+            composition: new FakeCompositionService(new CustomPermissionPlugin("tests.custom")),
+            permissions: permissions,
+            settings: settings);
+
+        await loader.LoadAsync("Tests.Custom", "1.0.0");
+
+        Assert.Equal(["tests.custom/alerts"], permissions.GetGrantedCustom("Tests.Custom"));
+        Assert.Equal(["tests.custom/alerts"], settings.Current.PluginCustomPermissions["tests.custom"]);
+    }
+
+    [Fact]
+    public async Task GetDeclarationAsync_ReturnsFixedAndCustomCapabilities()
+    {
+        await using var loader = CreateLoader(
+            dataDirectory: null,
+            composition: new FakeCompositionService(new CustomPermissionPlugin("tests.custom")));
+
+        var declaration = await loader.GetDeclarationAsync("Tests.Custom", "1.0.0");
+
+        Assert.Equal(PluginPermission.None, declaration.Capabilities);
+        Assert.Equal("tests.custom/alerts", Assert.Single(declaration.CustomPermissions).Id);
+    }
+
+    [Fact]
     public async Task LoadAsync_DeclarationThatThrows_RequiresEveryCapability()
     {
         await using var loader = CreateLoader(
@@ -608,9 +684,10 @@ public sealed class DynamicPluginLoaderTests
         IPluginPackageManager? packageManager = null,
         ISemanticKernelService? kernel = null,
         IPluginUiRegistry? uiRegistry = null,
-        IPluginPermissionService? permissions = null) =>
+        IPluginPermissionService? permissions = null,
+        FakeSettingsService? settings = null) =>
         new(
-            new FakeSettingsService(dataDirectory),
+            settings ?? new FakeSettingsService(dataDirectory),
             packageManager ?? new FakePackageManager([typeof(DynamicPluginLoaderTests).Assembly.Location]),
             composition ?? new FakeCompositionService(new KernelFunctionPlugin("tests.sample")),
             permissions ?? new PluginPermissionService(new FakeSettingsService(dataDirectory)),
@@ -821,6 +898,32 @@ public sealed class ThrowingPermissionPlugin(string id) : IAgentPlugin, IPluginP
 
     public PluginPermission Permissions =>
         throw new InvalidOperationException("The declaration is unreadable.");
+
+    public object AgentFunctions => this;
+
+    [KernelFunction]
+    [Description("Returns the given value.")]
+    public string Echo(string value) => value;
+}
+
+/// <summary>Agent contributor that declares its own (custom) capabilities.</summary>
+/// <param name="id">Id of the contributor, which owns the custom namespace.</param>
+public sealed class CustomPermissionPlugin(string id) : IAgentPlugin, IPluginCustomPermissions
+{
+    public string Id => id;
+
+    public string Name => id;
+
+    public string? Version => "1.0.0";
+
+    public string? Author => "Tests";
+
+    public string? Description => null;
+
+    public IReadOnlyList<PluginCustomPermission> CustomPermissions { get; } =
+    [
+        new(id + "/alerts", "Alerts", "Raises alerts.", true),
+    ];
 
     public object AgentFunctions => this;
 

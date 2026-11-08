@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using AvaloniaAgentWorkspace.Core.Plugins.Contracts;
 
 namespace AvaloniaAgentWorkspace.Core.Plugins.Security;
@@ -29,6 +30,27 @@ public sealed class PluginPermissionDeniedException : InvalidOperationException
         PackageId = packageId;
         Required = required;
         Granted = granted;
+        MissingCustomPermissions = [];
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="PluginPermissionDeniedException"/> class for a
+    /// package that needs capabilities it declared for itself.
+    /// </summary>
+    /// <param name="packageId">Package whose activation was refused.</param>
+    /// <param name="missingCustomPermissions">Custom ids the user has not approved.</param>
+    public PluginPermissionDeniedException(
+        string packageId,
+        IReadOnlyList<string> missingCustomPermissions)
+        : base(
+            $"The plugin package '{packageId}' requires the custom capabilities "
+            + $"'{string.Join(", ", missingCustomPermissions)}' but they are not approved; "
+            + "the package was not activated.")
+    {
+        PackageId = packageId;
+        Required = PluginPermission.None;
+        Granted = PluginPermission.None;
+        MissingCustomPermissions = missingCustomPermissions ?? [];
     }
 
     /// <summary>Gets the package whose activation was refused.</summary>
@@ -42,4 +64,7 @@ public sealed class PluginPermissionDeniedException : InvalidOperationException
 
     /// <summary>Gets the capabilities that are still missing.</summary>
     public PluginPermission Missing => Required & ~Granted;
+
+    /// <summary>Gets the custom ids the user has not approved.</summary>
+    public IReadOnlyList<string> MissingCustomPermissions { get; }
 }

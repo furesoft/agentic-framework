@@ -4,6 +4,7 @@ using System.ComponentModel.Composition.Hosting;
 using System.Linq;
 using System.Runtime.Loader;
 using AvaloniaAgentWorkspace.Core.Plugins.Contracts;
+using AvaloniaAgentWorkspace.Core.Plugins.Security;
 
 namespace AvaloniaAgentWorkspace.Core.Plugins.Composition;
 
@@ -41,6 +42,8 @@ public sealed class ComposedPlugin : IDisposable
         AgentPlugins = [.. plugins.OfType<IAgentPlugin>()];
         UiPlugins = [.. plugins.OfType<IUiPlugin>()];
         Permissions = AggregatePermissions(plugins);
+        CustomPermissions = AggregateCustomPermissions(packageId, plugins, out var invalidIds);
+        InvalidCustomPermissionIds = invalidIds;
     }
 
     /// <summary>Gets the NuGet package id the plugin was installed from.</summary>
@@ -74,6 +77,25 @@ public sealed class ComposedPlugin : IDisposable
     /// a broken plugin must not slip through the consent screen with fewer rights than it needs.
     /// </remarks>
     public PluginPermission Permissions { get; }
+
+    /// <summary>
+    /// Gets the capabilities the contributors declare for themselves, in the namespaced notation
+    /// <c>{packageId}/{name}</c> and with invalid declarations already removed.
+    /// </summary>
+    /// <remarks>
+    /// An id that is not namespaced to the package could impersonate another package's capability,
+    /// so such a declaration is dropped instead of shown to the user. A contributor that throws
+    /// while being read contributes nothing: unlike a missing fixed capability, an unknown custom
+    /// id cannot be approved, so failing towards "no custom rights" is the only safe direction.
+    /// </remarks>
+    public IReadOnlyList<PluginCustomPermission> CustomPermissions { get; }
+
+    /// <summary>Gets the custom ids that were declared but had to be rejected.</summary>
+    public IReadOnlyList<string> InvalidCustomPermissionIds { get; }
+
+    /// <summary>Gets the full declaration of this package, ready for the consent dialog.</summary>
+    public PluginPermissionDeclaration Declaration =>
+        new(Permissions, CustomPermissions, InvalidCustomPermissionIds);
 
     /// <summary>Gets the collectible load context that owns the plugin's assemblies.</summary>
     public AssemblyLoadContext LoadContext => _loadContext;
@@ -112,5 +134,34 @@ public sealed class ComposedPlugin : IDisposable
         }
 
         return permissions;
+    }
+
+    /// <summary>Validates and unions the custom declarations of all contributors.</summary>
+    private static IReadOnlyList<PluginCustomPermission> AggregateCustomPermissions(
+        string packageId,
+        IReadOnlyList<IAgentWorkspacePlugin> plugins,
+        out IReadOnlyList<string> invalidIds)
+    {
+        var declarations = new List<PluginCustomPermission>();
+
+        foreach (var contributor in plugins.OfType<IPluginCustomPermissions>())
+        {
+            try
+            {
+                var declared = contributor.CustomPermissions;
+
+                if (declared is not null)
+                {
+                    declarations.AddRange(declared);
+                }
+            }
+            catch (Exception)
+            {
+                // A contributor whose declaration cannot be read keeps its custom rights switched
+                // off instead of failing the whole package.
+            }
+        }
+
+        return PluginCustomPermissions.Validate(packageId, declarations, out invalidIds);
     }
 }

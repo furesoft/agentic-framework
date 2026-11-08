@@ -286,6 +286,29 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
             throw new PluginPermissionDeniedException(package.PackageId, composition.Permissions, granted);
         }
 
+        // The same gate for the capabilities the package declares for itself. Only ids that
+        // already passed validation are asked for, so a malformed declaration cannot block a load.
+        var requiredCustom = composition.CustomPermissions.Select(custom => custom.Id).ToArray();
+
+        // Approvals of a previous version that the package no longer declares are dropped here:
+        // a hand-edited settings file must never hand out a right the package cannot ask for.
+        PruneCustomApprovals(package.PackageId, requiredCustom);
+
+        if (!_permissionService.IsCustomGranted(package.PackageId, requiredCustom))
+        {
+            var approvedCustom = _permissionService.GetGrantedCustom(package.PackageId);
+            var missingCustom = PluginCustomPermissions.Missing(approvedCustom, requiredCustom);
+            composition.Dispose();
+
+            _logger.LogWarning(
+                "Plugin package '{PackageId}' requires the custom capabilities {Required} but only {Granted} is approved; not loading it.",
+                package.PackageId,
+                string.Join(", ", requiredCustom),
+                string.Join(", ", approvedCustom));
+
+            throw new PluginPermissionDeniedException(package.PackageId, missingCustom);
+        }
+
         var assemblyPath = composition.AssemblyPaths.Count > 0 ? composition.AssemblyPaths[0] : string.Empty;
 
         var pluginNames = new List<string>();
@@ -407,6 +430,18 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
         string version,
         CancellationToken cancellationToken = default)
     {
+        var declaration = await GetDeclarationAsync(packageId, version, cancellationToken)
+            .ConfigureAwait(false);
+
+        return declaration.Capabilities;
+    }
+
+    /// <inheritdoc />
+    public async Task<PluginPermissionDeclaration> GetDeclarationAsync(
+        string packageId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(packageId);
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
 
@@ -416,7 +451,7 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
         {
             if (_compositions.TryGetValue(packageId, out var existing))
             {
-                return existing.Permissions;
+                return existing.Declaration;
             }
         }
 
@@ -428,7 +463,7 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
 
         try
         {
-            return composition.Permissions;
+            return composition.Declaration;
         }
         finally
         {
@@ -575,6 +610,46 @@ public sealed class DynamicPluginLoader : INuGetPluginLoader
                     $"The plugin package '{packageId}' is already loaded.");
             }
         }
+    }
+
+    /// <summary>
+    /// Drops approved custom capabilities of a package that the package no longer declares.
+    /// </summary>
+    /// <remarks>
+    /// An approval outlives a version change, but only for rights the new version still asks for.
+    /// Without this, a package that removed a capability — or a settings file edited by hand —
+    /// would keep a grant that nothing ever checked again.
+    /// </remarks>
+    /// <param name="packageId">Package id whose approval is pruned.</param>
+    /// <param name="declaredIds">Custom ids the current version declares.</param>
+    private void PruneCustomApprovals(string packageId, IReadOnlyList<string> declaredIds)
+    {
+        var approved = _permissionService.GetGrantedCustom(packageId);
+
+        if (approved.Count == 0)
+        {
+            return;
+        }
+
+        var declared = new HashSet<string>(
+            PluginCustomPermissions.NormalizeSet(declaredIds),
+            StringComparer.Ordinal);
+
+        var kept = approved
+            .Where(id => declared.Contains(PluginCustomPermissions.Normalize(id)))
+            .ToArray();
+
+        if (kept.Length == approved.Count)
+        {
+            return;
+        }
+
+        _logger.LogInformation(
+            "Dropping {Count} approved custom capability/capabilities of package '{PackageId}' that the installed version no longer declares.",
+            approved.Count - kept.Length,
+            packageId);
+
+        _permissionService.SetGrantedCustom(packageId, kept);
     }
 
     /// <summary>

@@ -110,6 +110,27 @@ public interface INuGetPluginLoader : IAsyncDisposable
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Reads the full capability declaration of a package — the fixed capabilities and the
+    /// capabilities it declares for itself — so the consent UI can list every right separately.
+    /// </summary>
+    /// <remarks>
+    /// A package that is already loaded reports the declaration of its active composition, so no
+    /// second load context is created. Declarations that are not namespaced to the package are
+    /// dropped and reported through <see cref="PluginPermissionDeclaration.InvalidCustomPermissionIds"/>.
+    /// </remarks>
+    /// <param name="packageId">Package id to inspect.</param>
+    /// <param name="version">Exact version to inspect.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The declaration of the package, or <see cref="PluginPermissionDeclaration.None"/>.</returns>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="packageId"/> or <paramref name="version"/> is empty.
+    /// </exception>
+    Task<PluginPermissionDeclaration> GetDeclarationAsync(
+        string packageId,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Unregisters the plugin's functions from the kernel and unloads its collectible context,
     /// so the assemblies can be collected. Files on disk are kept, which makes this the
     /// "disable" path.

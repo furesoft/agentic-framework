@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using AvaloniaAgentWorkspace.Core.Plugins.Contracts;
 
 namespace AvaloniaAgentWorkspace.Core.Interfaces;
@@ -50,7 +51,35 @@ public interface IPluginPermissionService
     /// </param>
     void SetGranted(string packageId, PluginPermission permissions);
 
-    /// <summary>Withdraws every approval of a package and persists the decision.</summary>
+    /// <summary>Gets the custom capabilities approved for a package.</summary>
+    /// <param name="packageId">NuGet package id.</param>
+    /// <returns>The approved custom ids in their persisted notation; empty when nothing is approved.</returns>
+    IReadOnlyList<string> GetGrantedCustom(string packageId);
+
+    /// <summary>Determines whether the approved custom capabilities cover every required id.</summary>
+    /// <param name="packageId">NuGet package id.</param>
+    /// <param name="required">Custom ids the package declared; an empty sequence is always covered.</param>
+    /// <returns><see langword="true"/> when every required id is approved.</returns>
+    bool IsCustomGranted(string packageId, IEnumerable<string> required);
+
+    /// <summary>
+    /// Replaces the approved custom capabilities of a package with exactly the given ids and
+    /// persists the decision. An empty sequence removes the entry, so the settings file never
+    /// carries an entry that grants nothing.
+    /// </summary>
+    /// <param name="packageId">NuGet package id.</param>
+    /// <param name="customIds">Custom ids to approve.</param>
+    void SetGrantedCustom(string packageId, IEnumerable<string> customIds);
+
+    /// <summary>Determines whether any capability — fixed or custom — is approved for a package.</summary>
+    /// <param name="packageId">NuGet package id.</param>
+    /// <returns><see langword="true"/> when there is an approval to withdraw.</returns>
+    bool HasAnyGrant(string packageId);
+
+    /// <summary>
+    /// Withdraws every approval of a package — fixed capabilities and custom capabilities — and
+    /// persists the decision.
+    /// </summary>
     /// <param name="packageId">NuGet package id.</param>
     /// <returns><see langword="true"/> when an approval was removed, otherwise <see langword="false"/>.</returns>
     bool Revoke(string packageId);

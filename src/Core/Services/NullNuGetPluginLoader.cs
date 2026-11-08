@@ -90,6 +90,22 @@ public sealed class NullNuGetPluginLoader : INuGetPluginLoader
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Reports <see cref="PluginPermissionDeclaration.None"/>, because no package can be inspected
+    /// without a loader.
+    /// </remarks>
+    public Task<PluginPermissionDeclaration> GetDeclarationAsync(
+        string packageId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(packageId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(version);
+
+        return Task.FromResult(PluginPermissionDeclaration.None);
+    }
+
+    /// <inheritdoc />
     public Task<bool> UnloadAsync(string packageId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(packageId);

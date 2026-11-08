@@ -169,6 +169,10 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<IPluginPermissionService>(sp =>
             new PluginPermissionService(sp.GetRequiredService<IAppSettingsService>()));
 
+        // The permission dialog needs UI types, so the core offers a no-op that reports "cancelled".
+        // The app layer replaces it; TryAdd keeps that override regardless of order.
+        services.TryAddSingleton<IPluginPermissionDialogService, NullPluginPermissionDialogService>();
+
         // Owns the configuration values the user set per plugin package. Plugins declare no
         // settings schema, so the list is kept opaque and only persisted.
         services.AddSingleton<IPluginSettingsService>(sp =>

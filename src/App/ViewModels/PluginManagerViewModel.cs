@@ -20,6 +20,7 @@ public sealed partial class PluginManagerViewModel : ViewModelBase
     private readonly IPluginPermissionService _permissions;
     private readonly IPluginSettingsService _pluginSettings;
     private readonly INuGetPluginLoader _loader;
+    private readonly IPluginPermissionDialogService _permissionDialog;
     private readonly ILocalizationService _localization;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private readonly EventHandler _loadedPluginsHandler;
@@ -30,6 +31,7 @@ public sealed partial class PluginManagerViewModel : ViewModelBase
     /// <param name="permissions">Service that owns the approved capabilities.</param>
     /// <param name="pluginSettings">Service that owns the per-package configuration values.</param>
     /// <param name="loader">Loader used to read the requirement from a package.</param>
+    /// <param name="permissionDialog">Dialog that edits the approval of a package.</param>
     /// <param name="localization">Localization service.</param>
     public PluginManagerViewModel(
         ISemanticKernelService kernel,
@@ -37,6 +39,7 @@ public sealed partial class PluginManagerViewModel : ViewModelBase
         IPluginPermissionService permissions,
         IPluginSettingsService pluginSettings,
         INuGetPluginLoader loader,
+        IPluginPermissionDialogService permissionDialog,
         ILocalizationService localization)
     {
         ArgumentNullException.ThrowIfNull(kernel);
@@ -44,6 +47,7 @@ public sealed partial class PluginManagerViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(permissions);
         ArgumentNullException.ThrowIfNull(pluginSettings);
         ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(permissionDialog);
         ArgumentNullException.ThrowIfNull(localization);
 
         _kernel = kernel;
@@ -51,6 +55,7 @@ public sealed partial class PluginManagerViewModel : ViewModelBase
         _permissions = permissions;
         _pluginSettings = pluginSettings;
         _loader = loader;
+        _permissionDialog = permissionDialog;
         _localization = localization;
         _cultureHandler = OnCultureChanged;
         _loadedPluginsHandler = OnLoadedPluginsChanged;
@@ -160,6 +165,7 @@ public sealed partial class PluginManagerViewModel : ViewModelBase
                 _permissions,
                 _pluginSettings,
                 _loader,
+                _permissionDialog,
                 package);
             item.PackageRemoved += OnPackageRemoved;
             InstalledPlugins.Add(item);
