@@ -1,4 +1,4 @@
-namespace AvaloniaAgentWorkspace.Core.Models;
+namespace AvaloniaAgentWorkspace.Core.Telegram;
 
 /// <summary>
 /// One inline button below a Telegram message.

@@ -659,7 +659,7 @@
   "Telegram.Text.TranscriptionFailed": "[Sprachnachricht \u2013 Transkription fehlgeschlagen]",
   "Telegram.Text.VoiceNote": "[Sprachnachricht] {0}",
   "Telegram.Session.DefaultTitle": "Telegram-Chat",
-  "Telegram.SystemPrompt.Hint": "Du antwortest gerade in einem Telegram-Chat. Antworte kurz und auf den Punkt, verzichte auf Dateipfade und lange Codeblöcke und schreibe reinen Text ohne HTML.",
+  "Telegram.SystemPrompt.Hint": "Du antwortest gerade in einem Telegram-Chat. Antworte kurz und auf den Punkt, verzichte auf Dateipfade und lange Codeblöcke und schreibe reinen Text ohne HTML. Mit der Funktion send_telegram_message kannst du dem Nutzer zwischendurch eine kurze Statusmeldung schicken, wenn eine Aufgabe länger dauert.",
   "Telegram.Approval.Prompt": "Freigabe f\u00FCr <code>{0}</code>?\n<pre>{1}</pre>",
   "Telegram.Approval.AllowOnce": "Einmal",
   "Telegram.Approval.AllowSession": "Diese Sitzung",
@@ -667,6 +667,12 @@
   "Telegram.Approval.Answered": "Erledigt.",
   "Telegram.Approval.Recorded": "Freigabe erfasst.",
   "Telegram.Approval.Expired": "Diese Frage ist bereits beantwortet oder abgelaufen.",
+  "Telegram.Plugin.NoChat": "Diese Nachricht kam nicht aus einem Telegram-Chat – es gibt keinen Empfänger.",
+  "Telegram.Plugin.Empty": "Es wurde kein Text zum Senden angegeben.",
+  "Telegram.Plugin.NoToken": "Kein Bot-Token hinterlegt.",
+  "Telegram.Plugin.NotAllowed": "Dieser Chat ist nicht freigegeben.",
+  "Telegram.Plugin.Sent": "Nachricht gesendet.",
+  "Telegram.Plugin.Failed": "Nachricht konnte nicht gesendet werden: {0}",
   "Trigger.Run.TimedOut": "Bestätigung nicht erfolgt.",
   "Trigger.Run.Skipped": "Übersprungen: {0}"
 }

@@ -1,4 +1,4 @@
-namespace AvaloniaAgentWorkspace.Core.Models;
+namespace AvaloniaAgentWorkspace.Core.Telegram;
 
 /// <summary>
 /// A chat that is not on the allow-list and asked for access.

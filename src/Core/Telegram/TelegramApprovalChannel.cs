@@ -1,6 +1,6 @@
 using AvaloniaAgentWorkspace.Core.Models;
 
-namespace AvaloniaAgentWorkspace.Core.Interfaces;
+namespace AvaloniaAgentWorkspace.Core.Telegram;
 
 /// <summary>
 /// Answers a tool approval that arrives while a chat is waiting.

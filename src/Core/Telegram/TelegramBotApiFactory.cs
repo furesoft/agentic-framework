@@ -1,7 +1,5 @@
 using System.Net.Http;
-using AvaloniaAgentWorkspace.Core.Interfaces;
-
-namespace AvaloniaAgentWorkspace.Core.Services.Telegram;
+namespace AvaloniaAgentWorkspace.Core.Telegram;
 
 /// <summary>
 /// Creates <see cref="TelegramBotApi"/> instances that share one connection pool.

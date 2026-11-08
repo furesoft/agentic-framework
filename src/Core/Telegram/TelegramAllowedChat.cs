@@ -1,4 +1,4 @@
-namespace AvaloniaAgentWorkspace.Core.Models;
+namespace AvaloniaAgentWorkspace.Core.Telegram;
 
 /// <summary>
 /// One chat that may talk to the bot, as shown on the settings page.

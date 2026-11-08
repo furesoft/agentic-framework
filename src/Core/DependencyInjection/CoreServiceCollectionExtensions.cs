@@ -6,8 +6,8 @@ using AvaloniaAgentWorkspace.Core.Plugins.Composition;
 using AvaloniaAgentWorkspace.Core.Plugins.Marketplace;
 using AvaloniaAgentWorkspace.Core.Plugins.Ui;
 using AvaloniaAgentWorkspace.Core.Services;
-using AvaloniaAgentWorkspace.Core.Services.Telegram;
 using AvaloniaAgentWorkspace.Core.Settings;
+using AvaloniaAgentWorkspace.Core.Telegram;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -168,6 +168,14 @@ public static class CoreServiceCollectionExtensions
                 scheduleParser: sp.GetService<IScheduleExpressionParser>()))
             {
                 kernelService.RegisterPlugin(plugin, name);
+            }
+
+            // The Telegram channel contributes one kernel function, so an agent can write into the
+            // chat it is answering. Built lazily: the plugin resolves the bridge's dependencies only
+            // when the first message is sent.
+            if (sp.GetService<Func<TelegramPlugin>>() is { } telegramPlugin)
+            {
+                kernelService.RegisterPlugin(telegramPlugin(), TelegramPlugin.PluginName);
             }
 
             return kernelService;
@@ -334,46 +342,18 @@ public static class CoreServiceCollectionExtensions
                 sp.GetService<ILogger<OpenAiSpeechRecognitionService>>());
         });
 
-        // The channel that polls Telegram. Registered as a singleton because its state, its offset
-        // and its per-chat queues have to survive a page switch.
-        services.TryAddSingleton<ITelegramBotApiFactory>(_ => new TelegramBotApiFactory());
-
-        services.TryAddSingleton<ITelegramOffsetStore>(sp =>
-        {
-            var settings = sp.GetRequiredService<IAppSettingsService>();
-
-            return new TelegramOffsetStore(
-                Path.Combine(AppSettingsPaths.ResolveDataDirectory(settings.Current), "telegram-offset.json"));
-        });
-
         // Approval routing: the modal prompt is the host's job, so the core only knows the
         // abstraction. Without a host implementation every question is denied.
         services.TryAddSingleton<IModalToolApprovalPrompt, NullToolApprovalPrompt>();
-
-        // The same split applies to unknown Telegram chats: the core asks, the host shows a dialog.
-        // Without a host implementation the chat is told its own identifier instead.
-        services.TryAddSingleton<ITelegramChatApprovalPrompt, NullTelegramChatApprovalPrompt>();
 
         services.AddSingleton<IToolApprovalPrompt>(sp =>
             new ToolApprovalPromptRouter(
                 sp.GetRequiredService<IModalToolApprovalPrompt>(),
                 sp.GetService<ILogger<ToolApprovalPromptRouter>>()));
 
-        services.AddSingleton<ITelegramBridge>(sp =>
-            new TelegramBridge(
-                sp.GetRequiredService<IAppSettingsService>(),
-                sp.GetRequiredService<ITelegramBotApiFactory>(),
-                sp.GetRequiredService<ITelegramOffsetStore>(),
-                sp.GetRequiredService<ISecretProtector>(),
-                sp.GetRequiredService<ISemanticKernelService>(),
-                sp.GetRequiredService<IChatSessionStore>(),
-                sp.GetRequiredService<IAgentConfigStore>(),
-                sp.GetRequiredService<IChatAttachmentStore>(),
-                sp.GetRequiredService<ISpeechRecognitionService>(),
-                sp.GetRequiredService<ISpeechAudioFileService>(),
-                sp.GetRequiredService<ILocalizationService>(),
-                sp.GetRequiredService<ILogger<TelegramBridge>>(),
-                sp.GetRequiredService<ITelegramChatApprovalPrompt>()));
+        // The Telegram channel is a module of its own: models, contracts, Bot API client, bridge and
+        // kernel plugin all live in Core/Telegram and are wired up there.
+        services.AddTelegramModule();
 
         return services;
     }

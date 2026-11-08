@@ -1,4 +1,4 @@
-namespace AvaloniaAgentWorkspace.Core.Models;
+namespace AvaloniaAgentWorkspace.Core.Telegram;
 
 /// <summary>
 /// Outcome of one Telegram Bot API call.

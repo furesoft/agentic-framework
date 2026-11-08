@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace AvaloniaAgentWorkspace.Core.Services.Telegram;
+namespace AvaloniaAgentWorkspace.Core.Telegram;
 
 /// <summary>
 /// Renders the answer of a model for Telegram: a small markdown subset is turned into the HTML

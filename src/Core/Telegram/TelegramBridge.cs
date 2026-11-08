@@ -6,7 +6,7 @@ using AvaloniaAgentWorkspace.Core.Models;
 using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.Extensions.Logging;
 
-namespace AvaloniaAgentWorkspace.Core.Services.Telegram;
+namespace AvaloniaAgentWorkspace.Core.Telegram;
 
 /// <summary>
 /// Runs the Telegram channel: polls updates, binds chats to sessions and forwards messages to an agent.
@@ -836,6 +836,9 @@ public sealed class TelegramBridge : ITelegramBridge
 
         using var approvalScope = TelegramApprovalChannel.Begin(
             (request, token) => AskApprovalAsync(api, message.ChatId, request, token));
+
+        // Sagt der Kernel-Funktion des Telegram-Moduls, in welchen Chat sie schreiben darf.
+        using var runScope = TelegramRunScope.Begin(message.ChatId);
 
         var answer = new StringBuilder();
         long? messageId = null;

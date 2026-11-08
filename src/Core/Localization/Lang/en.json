@@ -659,7 +659,7 @@
   "Telegram.Text.TranscriptionFailed": "[voice message \u2013 transcription failed]",
   "Telegram.Text.VoiceNote": "[voice message] {0}",
   "Telegram.Session.DefaultTitle": "Telegram chat",
-  "Telegram.SystemPrompt.Hint": "You are answering inside a Telegram chat. Keep answers short and to the point, avoid file paths and long code blocks, and write plain text without HTML.",
+  "Telegram.SystemPrompt.Hint": "You are answering in a Telegram chat. Keep answers short and to the point, avoid file paths and long code blocks and write plain text without HTML. The send_telegram_message function lets you post a short status update while a longer task is still running.",
   "Telegram.Approval.Prompt": "Approve <code>{0}</code>?\n<pre>{1}</pre>",
   "Telegram.Approval.AllowOnce": "Once",
   "Telegram.Approval.AllowSession": "This session",
@@ -667,6 +667,12 @@
   "Telegram.Approval.Answered": "Done.",
   "Telegram.Approval.Recorded": "Decision recorded.",
   "Telegram.Approval.Expired": "This question was already answered or has expired.",
+  "Telegram.Plugin.NoChat": "This message did not come from a Telegram chat, so there is no recipient.",
+  "Telegram.Plugin.Empty": "No text was given to send.",
+  "Telegram.Plugin.NoToken": "No bot token configured.",
+  "Telegram.Plugin.NotAllowed": "This chat is not allowed.",
+  "Telegram.Plugin.Sent": "Message sent.",
+  "Telegram.Plugin.Failed": "The message could not be sent: {0}",
   "Trigger.Run.TimedOut": "No confirmation received.",
   "Trigger.Run.Skipped": "Skipped: {0}"
 }

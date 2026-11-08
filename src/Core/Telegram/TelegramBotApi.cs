@@ -2,10 +2,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using AvaloniaAgentWorkspace.Core.Interfaces;
-using AvaloniaAgentWorkspace.Core.Models;
-
-namespace AvaloniaAgentWorkspace.Core.Services.Telegram;
+namespace AvaloniaAgentWorkspace.Core.Telegram;
 
 /// <summary>
 /// Minimal client for the Telegram Bot API over HTTPS.

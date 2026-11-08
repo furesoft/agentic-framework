@@ -1,6 +1,4 @@
-using AvaloniaAgentWorkspace.Core.Models;
-
-namespace AvaloniaAgentWorkspace.Core.Interfaces;
+namespace AvaloniaAgentWorkspace.Core.Telegram;
 
 /// <summary>
 /// Asks the host whether an unknown Telegram chat may talk to the bot.

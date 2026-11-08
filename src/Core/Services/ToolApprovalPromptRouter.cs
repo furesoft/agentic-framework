@@ -1,5 +1,6 @@
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Telegram;
 using Microsoft.Extensions.Logging;
 
 namespace AvaloniaAgentWorkspace.Core.Services;

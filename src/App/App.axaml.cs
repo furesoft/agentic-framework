@@ -15,6 +15,7 @@ using AvaloniaAgentWorkspace.Core.DependencyInjection;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Localization;
 using AvaloniaAgentWorkspace.Core.Services;
+using AvaloniaAgentWorkspace.Core.Telegram;
 using AvaloniaAgentWorkspace.Core.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

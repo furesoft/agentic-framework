@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
-using AvaloniaAgentWorkspace.Core.Services.Telegram;
+using AvaloniaAgentWorkspace.Core.Telegram;
 using Xunit;
 
 namespace AvaloniaAgentWorkspace.Tests;

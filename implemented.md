@@ -19,6 +19,7 @@
 | 2026-11-09 | BUG-Thread | `The calling thread cannot access this object…` behoben: Dialog-Prompts lesen keine Avalonia-Properties mehr aus Hintergrundthreads, Abbrüche schließen den Dialog über den Dispatcher | ✅ |
 | 2026-11-09 | TG-Approval-Shake | Die Nachricht, die die Chat-Freigabe auslöst, geht nicht mehr an das Modell – sie ist nur der Handshake für den Dialog | ✅ |
 | 2026-11-09 | TG-Typing | Der Bot zeigt im Telegram-Chat dauerhaft „schreibt …“, solange das Modell arbeitet (auch während Reasoning, Werkzeugaufrufen und offenen Freigabedialogen) | ✅ |
+| 2026-11-09 | TG-Modul | Der Telegram-Kanal liegt geschlossen in einem eigenen Modul (`src/Core/Telegram`, `AddTelegramModule()`), und der Agent kann per Kernel-Funktion `send_telegram_message` selbst in den laufenden Chat schreiben | ✅ |
 | 2026-11-08 | TZ.1–TZ.4 | Zeitpläne in natürlicher Sprache: Parser, Baustein-Editor, Cron-Feld und eingebautes Plugin `Scheduling` | ✅ |
 | 2026-11-08 | TN.3 | Benachrichtigungszentrum: Verlauf im Tray-Menü und als Seite | ✅ |
 | 2026-11-08 | Global-Prompt | Eigene Anweisungen für alle Agenten: ein Freitextfeld in den Einstellungen, das jedem Agenten zusätzlich vor dessen eigenem Systemprompt mitgegeben wird (Antwortsprache, Stil, dauerhafte Vorgaben), inkl. „Vorlage einfügen" | ✅ |
@@ -181,6 +182,26 @@
   - PleasantUI-`ContentDialog` (5.3.1) hat **kein** `Title`-Property – die Überschrift ist ein `TextBlock` im `Content`-StackPanel; Buttons müssen **nach** dem Dialog erzeugt werden, weil sie `dialog.CloseAsync(result)` referenzieren.
   - `Dispatcher.UIThread.InvokeAsync(() => ShowAsync(...))` liefert bereits `Task<bool>` (der Dispatcher entpackt), ein zweites `await` würde auf `bool` laufen – genau der Compilerfehler CS1929.
   - Das Label des Entzugs-Buttons kommt als `RevokeLabel` aus dem Listeneintrag; eine `$parent[UserControl]`-Bindung auf das ViewModel wäre unnötig fragil.
+
+### [2026-11-09] TG-Modul – Telegram als eigenes Modul + Agent-Nachrichten aus dem Kernel
+
+**Status:** ✅ (Solution-Build 0 Fehler, 843 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien:**
+  - **verschoben** nach `src/Core/Telegram/` (19 Dateien per `git mv`, ein Namespace `AvaloniaAgentWorkspace.Core.Telegram`): Modelle `TelegramAllowedChat`, `TelegramBotResult`, `TelegramChannelSettings`, `TelegramChatApprovalRequest`, `TelegramIncomingMessage`, `TelegramInlineButton`; Verträge `ITelegramBotApi`, `ITelegramBridge`, `ITelegramChatApprovalPrompt`, `ITelegramOffsetStore`, `TelegramApprovalChannel`; Umsetzung `TelegramBotApi`, `TelegramBotApiFactory`, `TelegramBridge`, `TelegramCommandParser`, `TelegramMarkupConverter`, `TelegramOffsetStore`, `TelegramUpdateParser`, `NullTelegramChatApprovalPrompt`
+  - **neu:** `TelegramRunScope.cs` (AsyncLocal-Chat-ID des laufenden Laufs), `TelegramPlugin.cs` (`[KernelFunction("send_telegram_message")]`), `TelegramModule.cs` (`AddTelegramModule()`)
+  - `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (Telegram-Registrierungen raus, `AddTelegramModule()` rein, `TelegramPlugin` im Kernel-Factory registriert) · `src/Core/Telegram/TelegramBridge.cs` (`TelegramRunScope.Begin(message.ChatId)` neben dem Approval-Scope) · `AppSettings.cs`, `ToolApprovalPromptRouter.cs`, `App.axaml.cs`, `PleasantTelegramChatApprovalPrompt.cs`, `TelegramViewModel.cs` (usings) · `de.json`/`en.json` (`Telegram.Plugin.*`, Systemprompt-Hinweis) · `tests/…/TelegramPluginTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ 0 Fehler · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ 843/843 (5 neue) · `tools/Test-Localization.ps1` ✅ Exit 0
+- **Entscheidungen:**
+  - **Modul = Ordner, nicht Projekt.** Alles Telegram-Spezifische liegt in `src/Core/Telegram` unter **einem** Namespace, verdrahtet über `AddTelegramModule()`. Ein eigenes csproj wurde verworfen: `AppSettings.Telegram`, die Sprachdienste und `ToolApprovalPromptRouter` leben in Core und würden einen Zyklus bzw. Umbau von `AppSettings` erzwingen.
+  - **Kernel-Funktion ohne Chat-Parameter.** `send_telegram_message(text)` schreibt in den Chat, aus dem der Lauf kam. Ein vom Modell gelieferter Chat-Identifier würde die Allow-List als Sicherheitsgrenze aushebeln; der Chat kommt deshalb aus `TelegramRunScope` (AsyncLocal, gleiches Muster wie `TelegramApprovalChannel`). Außerhalb eines Telegram-Laufs antwortet die Funktion mit `Telegram.Plugin.NoChat`, statt einen Chat zu raten.
+  - **Die Allow-List bleibt die Grenze.** Auch der Agent darf nicht in einen nicht freigegebenen Chat schreiben (`Telegram.Plugin.NotAllowed`, Log-Warnung, kein API-Aufruf).
+  - Das Plugin wird im `ISemanticKernelService`-Factory registriert (`Func<TelegramPlugin>`), damit es erst beim ersten Senden aufgelöst wird und der Bridge nicht vor dem Laden der Settings entsteht.
+  - Die Sprachdienste (`ISpeechRecognitionService`, `ISpeechAudioFileService`) bleiben in Core, weil sie provider-, nicht kanalspezifisch sind.
+- **Gotchas:**
+  - `AddTelegramModule()` steht **nach** der Kernel-Registrierung; das ist unkritisch, weil der Kernel-Singleton die `Func<TelegramPlugin>` erst bei seiner Erzeugung auflöst.
+  - Verschieben ohne `git mv` hätte die Historie zerrissen; die Namespace-Umstellung lief bewusst per Edits (kein Bulk-Sed), damit jede Datei geprüft bleibt.
+  - Beim Umzug müssen `TelegramChannelSettings` (`ToolApprovalMode`) und `AppSettings` (`TelegramChannelSettings`) die jeweils andere Richtung importieren – Core.Settings ↔ Core.Telegram sind bewusst zyklisch als Ordner, nicht als Projekte.
 
 ### [2026-11-09] TG-Typing – „schreibt …“ bleibt sichtbar, solange das Modell arbeitet
 

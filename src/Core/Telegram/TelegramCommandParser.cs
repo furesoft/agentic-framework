@@ -1,6 +1,4 @@
-using AvaloniaAgentWorkspace.Core.Models;
-
-namespace AvaloniaAgentWorkspace.Core.Services.Telegram;
+namespace AvaloniaAgentWorkspace.Core.Telegram;
 
 /// <summary>
 /// Commands the bot understands in a chat.

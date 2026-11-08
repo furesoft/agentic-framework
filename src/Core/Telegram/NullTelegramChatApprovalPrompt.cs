@@ -1,9 +1,8 @@
 using System.Threading;
 using System.Threading.Tasks;
-using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 
-namespace AvaloniaAgentWorkspace.Core.Services;
+namespace AvaloniaAgentWorkspace.Core.Telegram;
 
 /// <summary>
 /// A prompt that approves nothing. Used when the host cannot show a dialog: the channel then tells

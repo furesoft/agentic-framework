@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Avalonia.Threading;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Telegram;
 using CommunityToolkit.Mvvm.Input;
 
 namespace AvaloniaAgentWorkspace.App.ViewModels;

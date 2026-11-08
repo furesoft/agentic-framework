@@ -1,6 +1,4 @@
-using AvaloniaAgentWorkspace.Core.Models;
-
-namespace AvaloniaAgentWorkspace.Core.Interfaces;
+namespace AvaloniaAgentWorkspace.Core.Telegram;
 
 /// <summary>
 /// Creates a Bot API client for a token.
