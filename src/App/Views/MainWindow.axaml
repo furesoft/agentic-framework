@@ -76,6 +76,14 @@
             </pui:NavigationViewItem.Content>
         </pui:NavigationViewItem>
 
+        <pui:NavigationViewItem Header="{loc:Localize Nav.Triggers}"
+                                Title="{loc:Localize Nav.Triggers}"
+                                Icon="{x:Static puiicons:MaterialIcons.CalendarClockOutline}">
+            <pui:NavigationViewItem.Content>
+                <views:TriggersView DataContext="{Binding TriggersPage}" />
+            </pui:NavigationViewItem.Content>
+        </pui:NavigationViewItem>
+
         <pui:NavigationViewItem Header="{loc:Localize Nav.Settings}"
                                 Title="{loc:Localize Nav.Settings}"
                                 Icon="{x:Static puiicons:MaterialIcons.CogOutline}">

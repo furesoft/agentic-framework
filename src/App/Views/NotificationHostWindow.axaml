@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AvaloniaAgentWorkspace.App.Views.NotificationHostWindow"
+        Title="Notifications"
+        SystemDecorations="None"
+        ShowInTaskbar="False"
+        Topmost="True"
+        CanResize="False"
+        CanMinimize="False"
+        CanMaximize="False"
+        Focusable="False"
+        Width="400" Height="360"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        WindowStartupLocation="Manual"
+        IsTabStop="False">
+
+    <!--
+      The window only exists to give the Avalonia notification manager a TopLevel that is
+      independent of the shell window and the chat overlay: a toast has to be visible while the
+      app sits in the notification area. It stays hidden whenever no toast is shown, so the empty
+      surface never swallows clicks.
+    -->
+    <Panel x:Name="NotificationLayer" Background="Transparent" />
+</Window>

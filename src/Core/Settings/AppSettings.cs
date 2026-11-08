@@ -42,6 +42,17 @@ public sealed class AppSettings
 
     public double Temperature { get; set; } = 0.7;
 
+    /// <summary>
+    /// Free-form instructions the user wants every agent to follow, for example the answer language,
+    /// the tone or a permanent piece of context.
+    /// </summary>
+    /// <remarks>
+    /// The text is prepended as a system message to every request, in front of the agent's own
+    /// system prompt. An empty value means "no additional instructions" and leaves the previous
+    /// behaviour untouched.
+    /// </remarks>
+    public string GlobalSystemPrompt { get; set; } = string.Empty;
+
     /// <summary>Optional data directory; empty means the default under <c>%APPDATA%</c>.</summary>
     public string? DataDirectory { get; set; }
 
@@ -95,6 +106,12 @@ public sealed class AppSettings
     /// plugin, which is why only the connection data is persisted — never the discovered tools.
     /// </summary>
     public List<McpServerConfiguration> McpServers { get; set; } = [];
+
+    /// <summary>
+    /// Automations that run an agent on a schedule or an event. Only the rule is persisted; the
+    /// execution state lives in the run log of the trigger runner.
+    /// </summary>
+    public List<AgentTrigger> Triggers { get; set; } = [];
 
     /// <summary>
     /// Gets the profile requests use by default: the one <see cref="ActiveProviderId"/> points at,

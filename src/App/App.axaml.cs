@@ -70,6 +70,10 @@ public partial class App : Application
         // when the feed actually offers a newer release.
         _ = CheckForUpdatesAsync();
 
+        // Automations start with the application: a trigger is not bound to an open window, so a
+        // schedule has to fire even while the shell window sits in the notification area.
+        _services.GetRequiredService<ITriggerScheduler>().Start();
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var mainWindow = _services.GetRequiredService<MainWindow>();
@@ -130,12 +134,19 @@ public partial class App : Application
             sp.GetRequiredService<UpdateFeedSettings>(),
             sp.GetService<ILogger<VelopackUpdateInstaller>>()));
 
+        // Notifications and questions are shown by a manager bound to a real window, so the core
+        // fallback ("no decision") is replaced here.
+        services.AddSingleton<IHostNotificationService>(sp =>
+            new AvaloniaHostNotificationService(
+                sp.GetService<ILogger<AvaloniaHostNotificationService>>()));
+
         services.AddSingleton<ChatViewModel>();
         services.AddSingleton<AgentEditorViewModel>();
         services.AddSingleton<PromptBuilderViewModel>();
         services.AddSingleton<PluginMarketplaceViewModel>();
         services.AddSingleton<PluginManagerViewModel>();
         services.AddSingleton<McpServersViewModel>();
+        services.AddSingleton<TriggersViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
@@ -471,6 +482,20 @@ public partial class App : Application
 
     private void OnShutdown()
     {
+        // The scheduler holds background loops, file watchers and webhook listeners; stop them
+        // before the container goes away.
+        if (_services?.GetService<ITriggerScheduler>() is { } scheduler)
+        {
+            try
+            {
+                scheduler.StopAsync().GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                _services.GetService<ILogger<App>>()?.LogWarning(ex, "Stopping the trigger scheduler failed.");
+            }
+        }
+
         // The system-wide shortcut is bound to a dedicated thread that has to stop with the app.
         if (_globalHotkey is not null)
         {

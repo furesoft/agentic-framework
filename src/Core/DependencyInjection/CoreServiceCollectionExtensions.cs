@@ -85,6 +85,54 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<IToolApprovalPrompt>(),
                 sp.GetService<ILogger<ToolApprovalFunctionFilter>>()));
 
+        // Notifications: the host implementation is UI-bound and gets replaced by the app layer;
+        // without one every request simply reports "no decision", which keeps agents running.
+        services.TryAddSingleton<IHostNotificationService, NullHostNotificationService>();
+
+        // Remembers what was shown, so a later notification centre can list it. Persisted next to
+        // the settings file.
+        services.AddSingleton<INotificationHistoryService>(sp =>
+            new NotificationHistoryService(
+                sp.GetRequiredService<IAppSettingsService>(),
+                sp.GetService<ILogger<NotificationHistoryService>>()));
+
+        // One serialized queue for questions, so two automations cannot fight over the user's
+        // attention at the same time.
+        services.AddSingleton<IUserDecisionService>(sp =>
+            new UserDecisionService(
+                sp.GetRequiredService<IHostNotificationService>(),
+                sp.GetRequiredService<INotificationHistoryService>(),
+                sp.GetRequiredService<ILocalizationService>(),
+                sp.GetService<ILogger<UserDecisionService>>()));
+
+        // The run log of the automation feature; in memory only, it answers "what happened
+        // recently" and is not meant as an audit trail across restarts.
+        services.AddSingleton<ITriggerRunLog>(static _ => new TriggerRunLog());
+
+        // Executes one trigger through the normal chat path, including the permission check.
+        services.AddSingleton<ITriggerRunner>(sp =>
+            new TriggerRunner(
+                sp.GetRequiredService<ISemanticKernelService>(),
+                sp.GetRequiredService<IAgentConfigStore>(),
+                sp.GetRequiredService<IUserDecisionService>(),
+                sp.GetRequiredService<ILocalizationService>(),
+                sp.GetRequiredService<ITriggerRunLog>(),
+                sp.GetService<ILogger<TriggerRunner>>()));
+
+        // Watches schedule, interval, file and webhook triggers and starts the runs.
+        services.AddSingleton<ITriggerScheduler>(sp =>
+            new TriggerScheduler(
+                sp.GetRequiredService<IAppSettingsService>(),
+                sp.GetRequiredService<ITriggerRunner>(),
+                sp.GetRequiredService<ITriggerRunLog>(),
+                sp.GetService<ILogger<TriggerScheduler>>()));
+
+        // Read/write facade for the management page: saves and reloads the scheduler in one go.
+        services.AddSingleton<ITriggerService>(sp =>
+            new TriggerService(
+                sp.GetRequiredService<IAppSettingsService>(),
+                sp.GetRequiredService<ITriggerScheduler>()));
+
         services.AddSingleton<ISemanticKernelService>(sp =>
         {
             var settingsService = sp.GetRequiredService<IAppSettingsService>();
@@ -94,7 +142,11 @@ public static class CoreServiceCollectionExtensions
                 sp.GetService<ILogger<SemanticKernelService>>(),
                 sp.GetRequiredService<ToolApprovalFunctionFilter>());
 
-            foreach (var (name, plugin) in BuiltInPlugins.Create(settingsService))
+            foreach (var (name, plugin) in BuiltInPlugins.Create(
+                settingsService,
+                httpClient: null,
+                decisions: sp.GetService<IUserDecisionService>(),
+                localization: sp.GetService<ILocalizationService>()))
             {
                 kernelService.RegisterPlugin(plugin, name);
             }

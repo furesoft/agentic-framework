@@ -1,0 +1,221 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:pui="using:PleasantUI.Controls"
+             xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
+             x:Class="AvaloniaAgentWorkspace.App.Views.TriggersView"
+             x:DataType="vm:TriggersViewModel">
+
+    <ScrollViewer Padding="24">
+        <StackPanel Spacing="24" MaxWidth="760" HorizontalAlignment="Left">
+
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <pui:PleasantBorder>
+                <StackPanel Margin="16" Spacing="10">
+                    <TextBlock Text="{Binding EditorHeading}" FontSize="18" FontWeight="SemiBold" />
+
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{loc:Localize Trigger.Name}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding Name, Mode=TwoWay}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding AgentLabel}" FontWeight="SemiBold" />
+                        <ComboBox ItemsSource="{Binding Agents}"
+                                  SelectedIndex="{Binding AgentIndex, Mode=TwoWay}"
+                                  HorizontalAlignment="Stretch" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding KindLabel}" FontWeight="SemiBold" />
+                        <ComboBox SelectedIndex="{Binding KindIndex, Mode=TwoWay}"
+                                  HorizontalAlignment="Stretch">
+                            <ComboBoxItem Content="{loc:Localize Trigger.Kind.Startup}" />
+                            <ComboBoxItem Content="{loc:Localize Trigger.Kind.Schedule}" />
+                            <ComboBoxItem Content="{loc:Localize Trigger.Kind.Interval}" />
+                            <ComboBoxItem Content="{loc:Localize Trigger.Kind.FileWatcher}" />
+                            <ComboBoxItem Content="{loc:Localize Trigger.Kind.Webhook}" />
+                        </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel Spacing="2" IsVisible="{Binding IsSchedule}">
+                        <TextBlock Text="{loc:Localize Trigger.Cron}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding CronExpression, Mode=TwoWay}" />
+                        <TextBlock Text="{loc:Localize Trigger.CronHint}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding PreviewHeading}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding PreviewText}"
+                                   FontFamily="Consolas,Cascadia Mono,monospace"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2" IsVisible="{Binding IsInterval}">
+                        <TextBlock Text="{loc:Localize Trigger.Interval}" FontWeight="SemiBold" />
+                        <NumericUpDown Value="{Binding IntervalMinutes, Mode=TwoWay}"
+                                       Minimum="1"
+                                       Maximum="10080"
+                                       Increment="5"
+                                       FormatString="0" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2" IsVisible="{Binding IsFileWatcher}">
+                        <TextBlock Text="{loc:Localize Trigger.FilePath}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding FilePath, Mode=TwoWay}" />
+                        <TextBlock Text="{loc:Localize Trigger.FilePathHint}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2" IsVisible="{Binding IsWebhook}">
+                        <TextBlock Text="{loc:Localize Trigger.WebhookPort}" FontWeight="SemiBold" />
+                        <NumericUpDown Value="{Binding WebhookPort, Mode=TwoWay}"
+                                       Minimum="1024"
+                                       Maximum="65535"
+                                       Increment="1"
+                                       FormatString="0" />
+                        <TextBlock Text="{loc:Localize Trigger.WebhookPath}"
+                                   FontWeight="SemiBold"
+                                   Margin="0,6,0,0" />
+                        <TextBox Text="{Binding WebhookPath, Mode=TwoWay}" />
+                        <TextBlock Text="{loc:Localize Trigger.WebhookHint}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{loc:Localize Trigger.PromptLabel}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding Prompt, Mode=TwoWay}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 Height="96"
+                                 VerticalContentAlignment="Top" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding ConfirmationLabel}" FontWeight="SemiBold" />
+                        <RadioButton GroupName="TriggerConfirmation"
+                                     Content="{loc:Localize Trigger.Confirmation.Silent}"
+                                     IsChecked="{Binding IsSilent, Mode=TwoWay}" />
+                        <RadioButton GroupName="TriggerConfirmation"
+                                     Content="{loc:Localize Trigger.Confirmation.Notify}"
+                                     IsChecked="{Binding IsNotify, Mode=TwoWay}" />
+                        <RadioButton GroupName="TriggerConfirmation"
+                                     Content="{loc:Localize Trigger.Confirmation.Confirm}"
+                                     IsChecked="{Binding IsConfirm, Mode=TwoWay}" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="{Binding SaveLabel}" Command="{Binding SaveCommand}" />
+                        <Button Content="{Binding ResetLabel}" Command="{Binding ResetCommand}" />
+                    </StackPanel>
+
+                    <ItemsControl ItemsSource="{Binding Issues}" IsVisible="{Binding HasIssues}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}"
+                                           FontSize="12"
+                                           Classes.error="True"
+                                           TextWrapping="Wrap" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock Text="{Binding StatusMessage}"
+                               IsVisible="{Binding HasStatus}"
+                               TextWrapping="Wrap"
+                               FontSize="12"
+                               Classes.error="{Binding IsStatusError}"
+                               Opacity="0.8" />
+                </StackPanel>
+            </pui:PleasantBorder>
+
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding ListHeading}"
+                               FontSize="18"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{Binding CountText}"
+                                   Opacity="0.7"
+                                   VerticalAlignment="Center" />
+                        <Button Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}" />
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="{Binding EmptyState}"
+                           Opacity="0.5"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding !HasTriggers}" />
+
+                <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding HasTriggers}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TriggerItemViewModel">
+                            <pui:PleasantBorder Margin="0,0,0,8">
+                                <StackPanel Margin="12" Spacing="8">
+
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                        <StackPanel Grid.Column="0" Spacing="2">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Text="{Binding KindText}"
+                                                           FontSize="12"
+                                                           Opacity="0.6" />
+                                                <TextBlock Text="{Binding AgentText}"
+                                                           FontSize="12"
+                                                           Opacity="0.6" />
+                                            </StackPanel>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="1"
+                                                    Orientation="Horizontal"
+                                                    Spacing="8">
+                                            <Button Content="{Binding RunLabel}"
+                                                    Command="{Binding RunCommand}" />
+                                            <Button Content="{Binding ToggleLabel}"
+                                                    Command="{Binding ToggleCommand}" />
+                                            <Button Content="{Binding EditLabel}"
+                                                    Command="{Binding EditCommand}" />
+                                            <Button Content="{Binding RemoveLabel}"
+                                                    Command="{Binding RemoveCommand}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock Text="{Binding ScheduleText}"
+                                               FontSize="12"
+                                               Opacity="0.8"
+                                               TextWrapping="Wrap" />
+
+                                    <TextBlock Text="{Binding ConfirmationText}"
+                                               FontSize="12"
+                                               Opacity="0.6" />
+
+                                    <TextBlock Text="{Binding NextRunText}"
+                                               FontSize="12"
+                                               Opacity="0.6"
+                                               IsVisible="{Binding HasNextRun}" />
+                                </StackPanel>
+                            </pui:PleasantBorder>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

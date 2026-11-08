@@ -20,6 +20,7 @@ public sealed class MainViewModel : ViewModelBase
         PluginMarketplaceViewModel marketplace,
         PluginManagerViewModel pluginManager,
         McpServersViewModel mcpServers,
+        TriggersViewModel triggers,
         SettingsViewModel settings,
         IPluginUiRegistry pluginUiRegistry)
     {
@@ -29,6 +30,7 @@ public sealed class MainViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(marketplace);
         ArgumentNullException.ThrowIfNull(pluginManager);
         ArgumentNullException.ThrowIfNull(mcpServers);
+        ArgumentNullException.ThrowIfNull(triggers);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(pluginUiRegistry);
 
@@ -38,6 +40,7 @@ public sealed class MainViewModel : ViewModelBase
         MarketplacePage = marketplace;
         PluginManagerPage = pluginManager;
         McpServersPage = mcpServers;
+        TriggersPage = triggers;
         SettingsPage = settings;
 
         _pluginUiRegistry = pluginUiRegistry;
@@ -68,6 +71,9 @@ public sealed class MainViewModel : ViewModelBase
 
     /// <summary>Page of the MCP server management.</summary>
     public McpServersViewModel McpServersPage { get; }
+
+    /// <summary>Page of the automation management.</summary>
+    public TriggersViewModel TriggersPage { get; }
 
     /// <summary>Page of the settings.</summary>
     public SettingsViewModel SettingsPage { get; }
