@@ -840,10 +840,11 @@ public sealed class TelegramBridge : ITelegramBridge
         var answer = new StringBuilder();
         long? messageId = null;
         var lastEdit = DateTimeOffset.MinValue;
-        var lastTyping = DateTimeOffset.MinValue;
 
-        await TryChatActionAsync(api, message.ChatId, "typing", cancellationToken).ConfigureAwait(false);
-        lastTyping = DateTimeOffset.UtcNow;
+        // Der Tipp-Indikator läuft als eigene Schleife: er bleibt damit auch sichtbar,
+        // während das Modell noch nichts ausgibt oder auf eine Werkzeug-Freigabe wartet.
+        using var typingScope = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var typingTask = RunTypingLoopAsync(api, message.ChatId, typingScope.Token);
 
         try
         {
@@ -886,12 +887,6 @@ public sealed class TelegramBridge : ITelegramBridge
                         .ConfigureAwait(false);
 
                     lastEdit = now;
-
-                    if (now - lastTyping >= TypingInterval)
-                    {
-                        await TryChatActionAsync(api, message.ChatId, "typing", cancellationToken).ConfigureAwait(false);
-                        lastTyping = now;
-                    }
                 }
             }
         }
@@ -912,6 +907,11 @@ public sealed class TelegramBridge : ITelegramBridge
             await TrySendAsync(api, message.ChatId, _localization.Get("Telegram.Error.Generic", ex.Message), CancellationToken.None)
                 .ConfigureAwait(false);
             return;
+        }
+        finally
+        {
+            TryCancel(typingScope);
+            await typingTask.ConfigureAwait(false);
         }
 
         var text = answer.ToString().Trim();
@@ -1327,6 +1327,32 @@ public sealed class TelegramBridge : ITelegramBridge
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogDebug(ex, "Der Tipp-Indikator konnte nicht gesetzt werden.");
+        }
+    }
+
+    /// <summary>
+    /// Keeps the "typing …" indicator alive until <paramref name="cancellationToken"/> is cancelled.
+    /// </summary>
+    /// <remarks>
+    /// Telegram hides the indicator after five seconds, so it has to be renewed while the model is
+    /// still silent – for example during reasoning, long tool calls or an open approval dialog.
+    /// </remarks>
+    private async Task RunTypingLoopAsync(
+        ITelegramBotApi api,
+        long chatId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                await TryChatActionAsync(api, chatId, "typing", cancellationToken).ConfigureAwait(false);
+                await Task.Delay(TypingInterval, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The answer is done or the run was stopped.
         }
     }
 

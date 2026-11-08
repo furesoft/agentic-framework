@@ -18,6 +18,7 @@
 | 2026-11-09 | TG-Approval | Freigabe unbekannter Telegram-Chats per Desktop-Dialog statt Chat-ID-Absage; die Einstellungsseite listet freigegebene Chats mit Namen und Entzugs-Button statt eines ID-Textfelds | ✅ |
 | 2026-11-09 | BUG-Thread | `The calling thread cannot access this object…` behoben: Dialog-Prompts lesen keine Avalonia-Properties mehr aus Hintergrundthreads, Abbrüche schließen den Dialog über den Dispatcher | ✅ |
 | 2026-11-09 | TG-Approval-Shake | Die Nachricht, die die Chat-Freigabe auslöst, geht nicht mehr an das Modell – sie ist nur der Handshake für den Dialog | ✅ |
+| 2026-11-09 | TG-Typing | Der Bot zeigt im Telegram-Chat dauerhaft „schreibt …“, solange das Modell arbeitet (auch während Reasoning, Werkzeugaufrufen und offenen Freigabedialogen) | ✅ |
 | 2026-11-08 | TZ.1–TZ.4 | Zeitpläne in natürlicher Sprache: Parser, Baustein-Editor, Cron-Feld und eingebautes Plugin `Scheduling` | ✅ |
 | 2026-11-08 | TN.3 | Benachrichtigungszentrum: Verlauf im Tray-Menü und als Seite | ✅ |
 | 2026-11-08 | Global-Prompt | Eigene Anweisungen für alle Agenten: ein Freitextfeld in den Einstellungen, das jedem Agenten zusätzlich vor dessen eigenem Systemprompt mitgegeben wird (Antwortsprache, Stil, dauerhafte Vorgaben), inkl. „Vorlage einfügen" | ✅ |
@@ -180,6 +181,15 @@
   - PleasantUI-`ContentDialog` (5.3.1) hat **kein** `Title`-Property – die Überschrift ist ein `TextBlock` im `Content`-StackPanel; Buttons müssen **nach** dem Dialog erzeugt werden, weil sie `dialog.CloseAsync(result)` referenzieren.
   - `Dispatcher.UIThread.InvokeAsync(() => ShowAsync(...))` liefert bereits `Task<bool>` (der Dispatcher entpackt), ein zweites `await` würde auf `bool` laufen – genau der Compilerfehler CS1929.
   - Das Label des Entzugs-Buttons kommt als `RevokeLabel` aus dem Listeneintrag; eine `$parent[UserControl]`-Bindung auf das ViewModel wäre unnötig fragil.
+
+### [2026-11-09] TG-Typing – „schreibt …“ bleibt sichtbar, solange das Modell arbeitet
+
+**Status:** ✅ (Solution-Build 0 Fehler, 838 Tests grün)
+
+- **Dateien:** `src/Core/Services/Telegram/TelegramBridge.cs` (`AnswerAsync`: `typingScope`/`typingTask` + `finally`; neu `RunTypingLoopAsync`)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ 0 Fehler · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ 838/838
+- **Ursache:** Der Indikator wurde vorher nur im Edit-Zweig erneuert, also erst **nach** dem ersten Streaming-Fragment. Während Reasoning, langer Werkzeugaufrufe oder eines offenen Freigabedialogs lief er nach fünf Sekunden ab und kam nicht wieder.
+- **Entscheidungen:** Eigene Hintergrundschleife (`RunTypingLoopAsync`) mit `TypingInterval` (4 s, unter der 5-Sekunden-Ablaufzeit der Bot API), an den Lauf gekoppelt über `CreateLinkedTokenSource`; `finally` bricht sie ab und wartet sie ab, damit nach der Antwort kein weiterer „typing“-Ping mehr läuft.
 
 ### [2026-11-09] TG-Approval-Shake – Freigabenachricht erreicht das Modell nicht
 
