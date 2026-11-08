@@ -11,6 +11,8 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | 5.13 | Anhänge im Chat: Knopf und Drag & Drop hängen Bilder und Textdateien an, Chips lassen sich entfernen, nur Modelle mit Bildverständnis bekommen den Knopf | ✅ |
+| 2026-11-11 | 5.14 | Bilder einfügen (Strg+V, Dateiauswahl, Drag & Drop) und als Vorschaubild in der Chat-Blase rendern, per Klick vergrößerbar | ✅ |
 | 2026-11-11 | PLUGIN-OCR | Eingebautes Plugin `Ocr`: `read_image_text` liest Text aus Bildern, `read_screen_text` aus dem aktiven oder einem gesuchten Fenster; ohne Vision-Modell wird ein gesendetes Bild automatisch per OCR beschrieben, optional immer (Einstellung) | ✅ |
 | 2026-11-11 | PLUGIN-ARCHIVE | Eingebautes Plugin `Archive`: `list_archive`/`read_archive_entry` für zip, tar, tar.gz und tgz, rein lesend mit Größen- und Eintragsdeckel | ✅ |
 | 2026-11-11 | PLUGIN-ENVIRONMENT | Eingebautes Plugin `Environment`: `get_environment_variable`/`list_environment_variables`/`find_executable`, sensible Werte maskiert | ✅ |
@@ -169,6 +171,13 @@
 ---
 
 ## Details
+
+### [2026-11-11] 5.13 / 5.14 – Anhänge und Bilder im Chat
+- **Status:** ✅
+- **Dateien:** `src/Core/Services/ChatAttachmentComposer.cs` (neu), `src/Core/Models/ChatMessageModel.cs`, `src/Core/Interfaces/IFilePickerService.cs`, `src/Core/Services/NullFilePickerService.cs`, `src/App/Services/AvaloniaFilePickerService.cs`, `src/App/ViewModels/ChatAttachmentDraftViewModel.cs` (neu), `src/App/ViewModels/ChatMessageImage.cs`, `src/App/ViewModels/ChatMessageItemViewModel.cs`, `src/App/ViewModels/ChatViewModel.cs`, `src/App/Views/ChatView.axaml`, `src/App/Views/ChatView.axaml.cs`, `src/App/App.axaml.cs`, `src/Core/Localization/Lang/{de,en}.json`, `tests/AvaloniaAgentWorkspace.Tests/ChatAttachmentComposerTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1157/1157) · `tools/Test-Localization.ps1` ✅ (618 Schlüssel, „Localization check passed.")
+- **Entscheidungen:** Die Auswahl-Logik (welche Endung ist Bild, welche Text, welche Grenzen) steckt in der UI-freien `ChatAttachmentComposer` in `Core` – dadurch ohne Avalonia testbar. Bilder gehen als `ChatMessageAttachment` an den bestehenden Vision-Pfad in `SemanticKernelService`; Textdateien werden **vorne in den Nachrichtentext** eingebettet (`Chat.Attachment.TextHeader`, gekappt bei 20 000 Zeichen), weil ein zusätzlicher „Textanhang"-Kanal im Kernel unnötig gewesen wäre. Vergrößern eines Bildes passiert **in der Blase** (Umschalten `MaxWidth`/`MaxHeight`) statt in einem eigenen Dialogfenster – kein neues Fenster, kein Fokusverlust. Der Anhängen-Knopf ist an `SupportsVision` des gewählten Modells gebunden; beim Wechsel auf ein „blindes" Modell werden nur die **Bild**-Chips entfernt (Textdateien bleiben sinnvoll) und eine lokalisierte Meldung gezeigt.
+- **Gotchas:** In Avalonia 12 ist `DragEventArgs.DataTransfer` ein **synchrones** `IDataTransfer` – `TryGetFiles()` liefert direkt `IStorageItem[]?` (kein `await`), und `DragDropEffects` heißt nicht mehr `DragEffects`. `TryGetLocalPath()` braucht `using Avalonia.Platform.Storage;`, `ClipboardExtensions.TryGetBitmapAsync()`/`TryGetFilesAsync()` brauchen `using Avalonia.Input.Platform;` (sonst greift `AsyncDataTransferExtensions` → CS1929). Handler werden per `DragDrop.AddDragEnterHandler/…` im Code-Behind verdrahtet; `Bitmap.Save(Stream)` schreibt PNG. Siehe `.github/skills/avalonia-agent-workspace/SKILL.md` (Gotchas → Dateien & Bilder).
 
 ### [2026-11-11] PLUGIN-OCR, PLUGIN-ARCHIVE, PLUGIN-ENVIRONMENT, PLUGIN-FILEIO-METADATA – Bildtext, Archive, Umgebung, Datei-Metadaten
 

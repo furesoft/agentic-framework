@@ -20,6 +20,14 @@ public sealed class NullFilePickerService : IFilePickerService
         => Task.FromResult<string?>(null);
 
     /// <inheritdoc />
+    public Task<IReadOnlyList<string>> PickOpenFilesAsync(
+        string title,
+        string fileTypeName,
+        IReadOnlyList<string> patterns,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<string>>([]);
+
+    /// <inheritdoc />
     public Task<string?> PickSaveFileAsync(
         string title,
         string fileTypeName,

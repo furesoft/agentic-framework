@@ -13,7 +13,8 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="AvaloniaAgentWorkspace.App.Views.ChatView"
-             x:DataType="vm:ChatViewModel">
+             x:DataType="vm:ChatViewModel"
+             DragDrop.AllowDrop="True">
 
     <UserControl.Resources>
         <conv:ChatImageConverter x:Key="ChatImage" />
@@ -171,6 +172,14 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Opacity" Value="0.85" />
+        </Style>
+
+        <!-- One file of the next message, shown above the input. -->
+        <Style Selector="Border.attachmentChip">
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="#33808080" />
+            <Setter Property="Background" Value="#11808080" />
         </Style>
     </UserControl.Styles>
 
@@ -392,6 +401,34 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
 
+                                    <!-- Names of the files the user attached to this message, so a
+                                         sent picture is recognisable without scrolling back. -->
+                                    <ItemsControl ItemsSource="{Binding AttachedFileNames}"
+                                                  IsVisible="{Binding HasAttachedFiles}"
+                                                  Margin="0,6,0,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" Spacing="6" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Classes="attachmentChip">
+                                                    <StackPanel Orientation="Horizontal" Spacing="4" Margin="6,2">
+                                                        <PathIcon Data="{x:Static puiicons:MaterialIcons.Paperclip}"
+                                                                  Width="11"
+                                                                  Height="11"
+                                                                  VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding}"
+                                                                   FontSize="11"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   MaxWidth="200" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
                                     <!-- Images a tool returned (for example a screenshot) are shown as
                                          a picture; the model's answer usually only says "done". -->
                                     <ItemsControl ItemsSource="{Binding Images}"
@@ -404,11 +441,20 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:ChatMessageImage">
-                                                <Image Source="{Binding Converter={StaticResource ChatImage}}"
-                                                       Stretch="Uniform"
-                                                       HorizontalAlignment="Left"
-                                                       MaxWidth="420"
-                                                       MaxHeight="320" />
+                                                <!-- Clicking the preview grows the picture in place;
+                                                     nothing opens that would hide the conversation. -->
+                                                <Button Command="{Binding ToggleExpandedCommand}"
+                                                        Background="Transparent"
+                                                        BorderThickness="0"
+                                                        Padding="0"
+                                                        HorizontalAlignment="Left"
+                                                        ToolTip.Tip="{loc:Localize Chat.Attachment.Enlarge}">
+                                                    <Image Source="{Binding Converter={StaticResource ChatImage}}"
+                                                           Stretch="Uniform"
+                                                           HorizontalAlignment="Left"
+                                                           MaxWidth="{Binding MaxWidth}"
+                                                           MaxHeight="{Binding MaxHeight}" />
+                                                </Button>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -641,23 +687,96 @@
                 </StackPanel>
             </pui:PleasantBorder>
 
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                <TextBox Grid.Column="0"
+            <!-- Files of the next message: the picture is shown as a thumbnail, a text file by name.
+                 The strip only appears once something is attached. -->
+            <ScrollViewer IsVisible="{Binding HasPendingAttachments}"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding PendingAttachments}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="6" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ChatAttachmentDraftViewModel">
+                            <Border Classes="attachmentChip" ToolTip.Tip="{Binding Tooltip}">
+                                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6" Margin="6,3">
+                                    <Image Grid.Column="0"
+                                           Source="{Binding PreviewPath, Converter={StaticResource ChatImage}}"
+                                           IsVisible="{Binding HasPreview}"
+                                           Width="34"
+                                           Height="34"
+                                           Stretch="UniformToFill" />
+
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding Glyph}"
+                                               VerticalAlignment="Center"
+                                               IsVisible="{Binding !HasPreview}" />
+
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding FileName}"
+                                                   FontSize="12"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   MaxWidth="180" />
+                                        <TextBlock Text="{Binding SizeLabel}"
+                                                   FontSize="10"
+                                                   Opacity="0.6" />
+                                    </StackPanel>
+
+                                    <Button Grid.Column="3"
+                                            Classes="bubbleAction"
+                                            Command="{Binding RemoveCommand}"
+                                            ToolTip.Tip="{Binding RemoveTooltip}"
+                                            AutomationProperties.Name="{Binding RemoveTooltip}"
+                                            VerticalAlignment="Center">
+                                        <PathIcon Data="{x:Static puiicons:MaterialIcons.Close}"
+                                                  Width="12"
+                                                  Height="12" />
+                                    </Button>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <TextBlock Text="{Binding AttachmentHint}"
+                       IsVisible="{Binding HasAttachmentHint}"
+                       FontSize="11"
+                       Opacity="0.6"
+                       TextWrapping="Wrap" />
+
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                <Button Grid.Column="0"
+                        Command="{Binding AttachFilesCommand}"
+                        IsVisible="{Binding CanAttachFiles}"
+                        ToolTip.Tip="{Binding AttachTooltip}"
+                        AutomationProperties.Name="{Binding AttachTooltip}"
+                        VerticalAlignment="Center">
+                    <PathIcon Data="{x:Static puiicons:MaterialIcons.Paperclip}"
+                              Width="16"
+                              Height="16" />
+                </Button>
+
+                <TextBox Grid.Column="1"
                          Text="{Binding Input, Mode=TwoWay}"
                          PlaceholderText="{Binding InputPlaceholder}"
                          IsEnabled="{Binding !IsServiceUnavailable}"
-                         AcceptsReturn="False">
+                         AcceptsReturn="False"
+                         Name="InputBox"
+                         KeyDown="OnInputKeyDown">
                     <TextBox.KeyBindings>
                         <KeyBinding Gesture="Enter" Command="{Binding SendCommand}" />
                     </TextBox.KeyBindings>
                 </TextBox>
 
-                <Button Grid.Column="1"
+                <Button Grid.Column="2"
                         Content="{Binding SendLabel}"
                         Command="{Binding SendCommand}"
                         IsDefault="True" />
 
-                <Button Grid.Column="2"
+                <Button Grid.Column="3"
                         Content="{Binding StopLabel}"
                         Command="{Binding StopCommand}" />
             </Grid>

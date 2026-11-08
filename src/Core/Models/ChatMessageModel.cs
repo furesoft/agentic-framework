@@ -79,4 +79,14 @@ public sealed class ChatMessageModel
     /// empty list - a message without files is the normal case, not a special one.
     /// </remarks>
     public List<ChatAttachment>? Attachments { get; set; }
+
+    /// <summary>
+    /// Gets or sets the text of the text files that were sent with this message.
+    /// </summary>
+    /// <remarks>
+    /// It is kept apart from <see cref="Content"/> because the bubble shows only what the user
+    /// typed; the file content is context for the model, not something the reader wants to see
+    /// again in the conversation.
+    /// </remarks>
+    public string? AttachedText { get; set; }
 }

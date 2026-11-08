@@ -43,6 +43,44 @@ public sealed class AvaloniaFilePickerService : IFilePickerService
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<string>> PickOpenFilesAsync(
+        string title,
+        string fileTypeName,
+        IReadOnlyList<string> patterns,
+        CancellationToken cancellationToken = default)
+    {
+        var storageProvider = GetStorageProvider();
+
+        if (storageProvider is null)
+        {
+            return [];
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var files = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = true,
+            FileTypeFilter = [CreateFileType(fileTypeName, patterns)],
+        }).ConfigureAwait(true);
+
+        var paths = new List<string>(files.Count);
+
+        foreach (var file in files)
+        {
+            var path = file.TryGetLocalPath();
+
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                paths.Add(path);
+            }
+        }
+
+        return paths;
+    }
+
+    /// <inheritdoc />
     public async Task<string?> PickSaveFileAsync(
         string title,
         string fileTypeName,

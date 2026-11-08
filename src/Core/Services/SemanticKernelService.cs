@@ -740,13 +740,13 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
 
         if (images is null or { Count: 0 })
         {
-            history.AddUserMessage(message.Content);
+            history.AddUserMessage(ComposeUserText(message));
             return;
         }
 
         var supportsVision = SupportsVision(answerModel);
         var alwaysOcr = _settings.Current.OcrImagesAlways;
-        var items = new ChatMessageContentItemCollection { new TextContent(message.Content) };
+        var items = new ChatMessageContentItemCollection { new TextContent(ComposeUserText(message)) };
 
         foreach (var image in images)
         {
@@ -781,6 +781,24 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         }
 
         history.Add(new ChatMessageContent(AuthorRole.User, items));
+    }
+
+    /// <summary>
+    /// Gets the text the model reads for one user message: the typed text followed by the content of
+    /// the text files that were sent along.
+    /// </summary>
+    /// <param name="message">Message to compose.</param>
+    /// <returns>The text that goes into the chat history.</returns>
+    private static string ComposeUserText(ChatMessageModel message)
+    {
+        if (string.IsNullOrEmpty(message.AttachedText))
+        {
+            return message.Content;
+        }
+
+        return string.IsNullOrWhiteSpace(message.Content)
+            ? message.AttachedText
+            : message.Content + Environment.NewLine + Environment.NewLine + message.AttachedText;
     }
 
     /// <summary>Reads the text of a picture with the OCR engine of the host, when there is one.</summary>

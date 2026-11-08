@@ -2,10 +2,15 @@ using System;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
 using AdaptiveCards;
 using AdaptiveCards.Rendering.Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using AvaloniaAgentWorkspace.App.ViewModels;
 
@@ -33,6 +38,13 @@ public partial class ChatView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+
+        // Dropped files are another way into the attachment strip, so the whole page accepts them.
+        DragDrop.SetAllowDrop(this, true);
+        DragDrop.AddDragEnterHandler(this, OnDragOverHandler);
+        DragDrop.AddDragOverHandler(this, OnDragOverHandler);
+        DragDrop.AddDragLeaveHandler(this, OnDragLeaveHandler);
+        DragDrop.AddDropHandler(this, OnDropHandler);
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)
@@ -207,5 +219,93 @@ public partial class ChatView : UserControl
     {
         _followTail = true;
         MessageScroller.ScrollToEnd();
+    }
+
+    /// <summary>
+    /// Only a drag that carries files is accepted, so dragging selected text into the page keeps
+    /// its normal behaviour.
+    /// </summary>
+    private static void OnDragOverHandler(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private static void OnDragLeaveHandler(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnDropHandler(object? sender, DragEventArgs e)
+    {
+        e.Handled = true;
+
+        if (_viewModel is null || !e.DataTransfer.Contains(DataFormat.File))
+        {
+            return;
+        }
+
+        try
+        {
+            var files = e.DataTransfer.TryGetFiles();
+
+            if (files is null)
+            {
+                return;
+            }
+
+            _viewModel.AddAttachedFiles(
+                files.Select(item => item.TryGetLocalPath())
+                     .Where(path => !string.IsNullOrWhiteSpace(path))
+                     .Select(path => path!));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.Runtime.InteropServices.COMException)
+        {
+            // The source revoked the drop mid-flight; nothing to report, the strip simply stays.
+        }
+    }
+
+    /// <summary>
+    /// Pastes a screenshot from the clipboard as an attachment. Everything else keeps the normal
+    /// text paste, which is why the event is only marked handled when a bitmap was found.
+    /// </summary>
+    private async void OnInputKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_viewModel is null
+            || e.Key != Key.V
+            || !e.KeyModifiers.HasFlag(KeyModifiers.Control)
+            || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await clipboard.TryGetBitmapAsync() is { } bitmap)
+            {
+                e.Handled = true;
+
+                using var buffer = new MemoryStream();
+                bitmap.Save(buffer);
+                _viewModel.AddPastedImage(buffer.ToArray(), $"image-{DateTime.Now:yyyyMMdd-HHmmss}.png");
+
+                return;
+            }
+
+            if (await clipboard.TryGetFilesAsync() is { Length: > 0 } files)
+            {
+                e.Handled = true;
+
+                _viewModel.AddAttachedFiles(
+                    files.Select(item => item.TryGetLocalPath())
+                         .Where(path => !string.IsNullOrWhiteSpace(path))
+                         .Select(path => path!));
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.Runtime.InteropServices.COMException)
+        {
+            // No usable clipboard content; fall back to nothing inserted.
+        }
     }
 }

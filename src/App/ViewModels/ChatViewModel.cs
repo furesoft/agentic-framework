@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -35,6 +36,7 @@ public sealed partial class ChatViewModel : ViewModelBase
     private readonly IModelProviderCatalog _providers;
     private readonly IChatAttachmentStore? _attachments;
     private readonly IUiThreadDispatcher? _uiDispatcher;
+    private readonly IFilePickerService? _filePicker;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private readonly EventHandler _agentsChangedHandler;
     private readonly EventHandler<LlmAvailabilityChangedEventArgs> _availabilityHandler;
@@ -78,6 +80,12 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// Supplies the active provider profile, which decides whether the reasoning level reaches the
     /// wire at all (see <see cref="ReasoningEffortPolicy"/>).
     /// </param>
+    /// <param name="attachments">
+    /// Stores the pictures a message carries. Without a store the page shows no attach button,
+    /// because a picture the model cannot reach would only look like it was sent.
+    /// </param>
+    /// <param name="uiDispatcher">Marshals background writes onto the UI thread.</param>
+    /// <param name="filePicker">Picker used by the attach button; without it only dropping works.</param>
     public ChatViewModel(
         ILocalizationService localization,
         ISemanticKernelService kernel,
@@ -89,7 +97,8 @@ public sealed partial class ChatViewModel : ViewModelBase
         IModelMetadataSource metadata,
         IModelProviderCatalog providers,
         IChatAttachmentStore? attachments = null,
-        IUiThreadDispatcher? uiDispatcher = null)
+        IUiThreadDispatcher? uiDispatcher = null,
+        IFilePickerService? filePicker = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(kernel);
@@ -112,6 +121,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         _providers = providers;
         _attachments = attachments;
         _uiDispatcher = uiDispatcher;
+        _filePicker = filePicker;
 
         // The localization service keeps culture handlers in a weak-reference list,
         // so a plain lambda/method group would be collected. Holding the delegate here
@@ -137,6 +147,10 @@ public sealed partial class ChatViewModel : ViewModelBase
         };
 
         Agents.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasAgents));
+
+        // The chips of the next message drive both the visibility of the strip and whether the
+        // send button is enabled, so every change has to reach the view.
+        PendingAttachments.CollectionChanged += (_, _) => OnPendingAttachmentsChanged();
 
         ReloadAgents();
         ReloadSessions();
@@ -214,10 +228,42 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// <summary>Gets the localized explanation shown as tooltip of the tool approval selector.</summary>
     public string ToolApprovalHint => _localization["ToolApproval.Hint"];
 
-    /// <summary>Gets the localized label in front of the model chooser.</summary>
-    public string ModelLabel => _localization["Chat.Model.Label"];
+    /// <summary>Gets the files that go with the next message and have not been sent yet.</summary>
+    public ObservableCollection<ChatAttachmentDraftViewModel> PendingAttachments { get; } = [];
 
-    /// <summary>Gets the localized placeholder of the model chooser.</summary>
+    /// <summary>Gets a value indicating whether the strip of attached files is shown.</summary>
+    public bool HasPendingAttachments => PendingAttachments.Count > 0;
+
+    /// <summary>
+    /// Gets a value indicating whether pictures can reach the model right now: the store must exist
+    /// and the chosen model must be able to see them.
+    /// </summary>
+    public bool CanAttachPictures => _attachments is not null && SelectedModelOption?.SupportsVision == true;
+
+    /// <summary>
+    /// Gets a value indicating whether files can be attached right now. Without an attachment
+    /// store a picked picture could not reach the model, and a model that cannot see pictures has
+    /// no use for them either, so the button stays hidden in both cases.
+    /// </summary>
+    public bool CanAttachFiles => !IsBusy && CanAttachPictures;
+
+    /// <summary>Gets the localized tooltip of the attach button.</summary>
+    public string AttachTooltip => _localization["Chat.Attachment.Attach"];
+
+    /// <summary>Gets the localized title of the file dialog.</summary>
+    public string AttachDialogTitle => _localization["Chat.Attachment.DialogTitle"];
+
+    /// <summary>Gets the localized name of the file filter of the dialog.</summary>
+    public string AttachFilterName => _localization["Chat.Attachment.Filter"];
+
+    /// <summary>Gets the localized hint under the input that explains how pictures are read.</summary>
+    public string AttachmentHint => _localization["Chat.Attachment.Hint"];
+
+    /// <summary>Gets a value indicating whether the hint under the input is shown.</summary>
+    public bool HasAttachmentHint => HasPendingAttachments;
+
+    /// <summary>Gets the localized label in front of the model chooser.</summary>
+    public string ModelLabel => _localization["Chat.Model.Label"];    /// <summary>Gets the localized placeholder of the model chooser.</summary>
     public string ModelPlaceholder => _localization["Chat.Model.Placeholder"];
 
     /// <summary>Gets the localized headline of the session list.</summary>
@@ -583,6 +629,237 @@ public sealed partial class ChatViewModel : ViewModelBase
         RebuildTasks();
     }
 
+    /// <summary>Opens the file dialog and attaches what the user picked.</summary>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    [RelayCommand(CanExecute = nameof(CanAttachFiles))]
+    private async Task AttachFilesAsync()
+    {
+        if (_filePicker is null || _attachments is null)
+        {
+            return;
+        }
+
+        IReadOnlyList<string> picked;
+
+        try
+        {
+            picked = await _filePicker
+                .PickOpenFilesAsync(
+                    AttachDialogTitle,
+                    AttachFilterName,
+                    ChatAttachmentComposer.SupportedPatterns)
+                .ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            StatusMessage = _localization.Get("Chat.Attachment.PickFailed", exception.Message);
+            return;
+        }
+
+        AddAttachedFiles(picked);
+    }
+
+    /// <summary>
+    /// Adds files to the next message. Files that cannot be sent - unknown type, missing or too
+    /// large - are reported once and left out, so one bad file does not block the rest.
+    /// </summary>
+    /// <param name="paths">Absolute paths of the files to attach.</param>
+    /// <returns>The number of files that were attached.</returns>
+    public int AddAttachedFiles(IEnumerable<string>? paths)
+    {
+        var candidates = paths?.ToList() ?? [];
+
+        if (candidates.Count == 0)
+        {
+            return 0;
+        }
+
+        // Text files only cost tokens; a picture needs a model that can actually see it.
+        if (!CanAttachPictures)
+        {
+            candidates.RemoveAll(path => ChatAttachmentComposer.Classify(path) == ChatDraftKind.Image);
+
+            if (candidates.Count == 0)
+            {
+                StatusMessage = _localization["Chat.Attachment.ModelNoVision"];
+                return 0;
+            }
+        }
+
+        var plan = ChatAttachmentComposer.Prepare(candidates, PendingAttachments.Count);
+
+        foreach (var draft in plan.Accepted)
+        {
+            PendingAttachments.Add(new ChatAttachmentDraftViewModel(draft, _localization, RemoveAttachment));
+        }
+
+        ReportAttachmentPlan(plan);
+        return plan.Accepted.Count;
+    }
+
+    /// <summary>
+    /// Attaches a picture that was pasted from the clipboard. It has no path of its own, so the
+    /// bytes are kept until the message is sent.
+    /// </summary>
+    /// <param name="data">The picture bytes.</param>
+    /// <param name="fileName">Name to store the picture under.</param>
+    /// <returns><see langword="true"/> when the picture was attached.</returns>
+    public bool AddPastedImage(byte[]? data, string? fileName)
+    {
+        if (data is null or { Length: 0 })
+        {
+            return false;
+        }
+
+        if (!CanAttachPictures)
+        {
+            StatusMessage = _localization["Chat.Attachment.ModelNoVision"];
+            return false;
+        }
+
+        if (PendingAttachments.Count >= ChatAttachmentComposer.MaxAttachments)
+        {
+            StatusMessage = _localization.Get(
+                "Chat.Attachment.Limit",
+                ChatAttachmentComposer.MaxAttachments.ToString(System.Globalization.CultureInfo.CurrentCulture));
+            return false;
+        }
+
+        if (data.Length > ChatAttachmentComposer.MaxImageBytes)
+        {
+            StatusMessage = _localization.Get("Chat.Attachment.TooLarge", fileName ?? string.Empty);
+            return false;
+        }
+
+        var name = string.IsNullOrWhiteSpace(fileName) ? "image.png" : fileName;
+        PendingAttachments.Add(new ChatAttachmentDraftViewModel(data, name, _localization, RemoveAttachment));
+        return true;
+    }
+
+    /// <summary>Detaches a file from the next message.</summary>
+    /// <param name="item">The chip to remove.</param>
+    private void RemoveAttachment(ChatAttachmentDraftViewModel item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        PendingAttachments.Remove(item);
+    }
+
+    /// <summary>Drops all chips, for example after they were sent.</summary>
+    private void ClearPendingAttachments() => PendingAttachments.Clear();
+
+    /// <summary>Reports the files that could not be attached.</summary>
+    /// <param name="plan">Result of <see cref="ChatAttachmentComposer.Prepare"/>.</param>
+    private void ReportAttachmentPlan(ChatAttachmentPlan plan)
+    {
+        if (plan.Rejected.Count > 0)
+        {
+            StatusMessage = _localization.Get(
+                "Chat.Attachment.Rejected",
+                string.Join(", ", plan.Rejected.Select(Path.GetFileName)));
+            return;
+        }
+
+        if (plan.LimitReached)
+        {
+            StatusMessage = _localization.Get(
+                "Chat.Attachment.Limit",
+                ChatAttachmentComposer.MaxAttachments.ToString(System.Globalization.CultureInfo.CurrentCulture));
+        }
+    }
+
+    /// <summary>Announces a change of the attachment strip to the view.</summary>
+    private void OnPendingAttachmentsChanged()
+    {
+        OnPropertyChanged(nameof(HasPendingAttachments));
+        OnPropertyChanged(nameof(HasAttachmentHint));
+        SendCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>
+    /// Stores the pictures of the pending files so the model can reach them, and reads the text
+    /// files so their content travels with the message.
+    /// </summary>
+    /// <param name="drafts">The chips that are about to be sent.</param>
+    /// <param name="session">The conversation the message belongs to.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The stored pictures and the text of the text files.</returns>
+    private async Task<PreparedAttachments> PrepareAttachmentsAsync(
+        IReadOnlyList<ChatAttachmentDraftViewModel> drafts,
+        ChatSession? session,
+        CancellationToken cancellationToken)
+    {
+        if (drafts.Count == 0 || _attachments is null || session is null)
+        {
+            return PreparedAttachments.Empty;
+        }
+
+        var images = new List<ChatMessageImage>(drafts.Count);
+        var textDrafts = new List<ChatAttachmentDraft>(drafts.Count);
+
+        foreach (var draft in drafts)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (draft.Kind == ChatDraftKind.Text)
+            {
+                if (draft.Draft is { } source)
+                {
+                    textDrafts.Add(source);
+                }
+
+                continue;
+            }
+
+            var data = await draft.ReadBytesAsync(cancellationToken).ConfigureAwait(true);
+
+            if (data is null or { Length: 0 })
+            {
+                continue;
+            }
+
+            await using var stream = new MemoryStream(data, writable: false);
+
+            var attachment = await _attachments
+                .SaveAsync(
+                    stream,
+                    draft.FileName,
+                    ChatAttachmentComposer.MimeTypeFor(draft.FileName),
+                    ChatAttachmentKind.Image,
+                    session.Id,
+                    cancellationToken)
+                .ConfigureAwait(true);
+
+            if (attachment is null)
+            {
+                continue;
+            }
+
+            images.Add(new ChatMessageImage(attachment, _attachments.GetFullPath(attachment)));
+        }
+
+        var text = textDrafts.Count == 0
+            ? null
+            : await ChatAttachmentComposer
+                .ComposeTextAsync(
+                    textDrafts,
+                    _localization["Chat.Attachment.TextHeader"],
+                    cancellationToken)
+                .ConfigureAwait(true);
+
+        return new PreparedAttachments(images, text);
+    }
+
+    /// <summary>What a send carries besides the typed text.</summary>
+    /// <param name="Images">Pictures that were stored for the message.</param>
+    /// <param name="Text">Text of the attached text files, or <see langword="null"/>.</param>
+    private sealed record PreparedAttachments(
+        IReadOnlyList<ChatMessageImage> Images,
+        string? Text)
+    {
+        /// <summary>Gets an empty result.</summary>
+        public static PreparedAttachments Empty { get; } = new([], null);
+    }
+
     /// <summary>Sends the current input and streams the answer into the history.</summary>
     /// <returns>A task representing the asynchronous operation.</returns>
     [RelayCommand(CanExecute = nameof(CanSend))]
@@ -590,7 +867,7 @@ public sealed partial class ChatViewModel : ViewModelBase
     {
         var text = Input.Trim();
 
-        if (text.Length == 0)
+        if (text.Length == 0 && PendingAttachments.Count == 0)
         {
             return;
         }
@@ -606,6 +883,32 @@ public sealed partial class ChatViewModel : ViewModelBase
         var cancellation = new CancellationTokenSource();
         _cancellation = cancellation;
 
+        var drafts = PendingAttachments.ToList();
+        ClearPendingAttachments();
+
+        PreparedAttachments prepared;
+
+        try
+        {
+            prepared = await PrepareAttachmentsAsync(drafts, session, cancellation.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // The user cancelled or switched the session right away; nothing was sent.
+            _cancellation = null;
+            cancellation.Dispose();
+            IsBusy = false;
+            return;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = _localization.Get("Chat.Attachment.PrepareFailed", exception.Message);
+            _cancellation = null;
+            cancellation.Dispose();
+            IsBusy = false;
+            return;
+        }
+
         var history = new List<ChatMessageModel>(Messages.Count + 1);
 
         foreach (var message in Messages)
@@ -613,11 +916,23 @@ public sealed partial class ChatViewModel : ViewModelBase
             history.Add(message.ToModel());
         }
 
-        var userMessage = new ChatMessageItemViewModel(_localization, _clipboardWriter, ChatRole.User, text);
+        var userMessage = new ChatMessageItemViewModel(
+            _localization,
+            _clipboardWriter,
+            ChatRole.User,
+            text,
+            attachedText: prepared.Text,
+            attachedFileNames: drafts.Select(static draft => draft.FileName).ToList());
+
+        foreach (var image in prepared.Images)
+        {
+            userMessage.AddImage(image.Attachment, image.FullPath);
+        }
+
         Messages.Add(userMessage);
         history.Add(userMessage.ToModel());
 
-        if (session is not null)
+        if (session is not null && text.Length > 0)
         {
             UpdateAutoTitle(session, text);
         }
@@ -738,7 +1053,10 @@ public sealed partial class ChatViewModel : ViewModelBase
         }
     }
 
-    private bool CanSend() => !IsBusy && _availability.IsAvailable && !string.IsNullOrWhiteSpace(Input);
+    private bool CanSend() =>
+        !IsBusy
+        && _availability.IsAvailable
+        && (!string.IsNullOrWhiteSpace(Input) || PendingAttachments.Count > 0);
 
     /// <summary>
     /// Stores the images a tool returned and shows them in the answer bubble, so a screenshot
@@ -872,6 +1190,15 @@ public sealed partial class ChatViewModel : ViewModelBase
         OnPropertyChanged(nameof(NewSessionLabel));
         OnPropertyChanged(nameof(ToggleSessionListTooltip));
         OnPropertyChanged(nameof(ToggleTasksTooltip));
+        OnPropertyChanged(nameof(AttachTooltip));
+        OnPropertyChanged(nameof(AttachDialogTitle));
+        OnPropertyChanged(nameof(AttachFilterName));
+        OnPropertyChanged(nameof(AttachmentHint));
+
+        foreach (var draft in PendingAttachments)
+        {
+            draft.RefreshLocalizedText();
+        }
 
         foreach (var message in Messages)
         {
@@ -1098,7 +1425,8 @@ public sealed partial class ChatViewModel : ViewModelBase
                 message.Reasoning,
                 message.Usage,
                 message.EstimatedCost,
-                ResolveStoredImages(message)));
+                ResolveStoredImages(message),
+                message.AttachedText));
         }
 
         foreach (var item in SessionItems)
@@ -1203,6 +1531,8 @@ public sealed partial class ChatViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanChangeModel));
         OnPropertyChanged(nameof(CanChangeReasoning));
         OnPropertyChanged(nameof(CanChangeToolApproval));
+        OnPropertyChanged(nameof(CanAttachFiles));
+        AttachFilesCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -1238,6 +1568,26 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         // Another model may think - or not - so the reasoning hint follows the choice.
         UpdateReasoningWarning();
+
+        // A model that cannot see pictures must not keep attachments it cannot read.
+        OnPropertyChanged(nameof(CanAttachPictures));
+        OnPropertyChanged(nameof(CanAttachFiles));
+        AttachFilesCommand.NotifyCanExecuteChanged();
+
+        if (!value.SupportsVision)
+        {
+            var pictures = PendingAttachments.Where(draft => draft.IsImage).ToList();
+
+            if (pictures.Count > 0)
+            {
+                foreach (var picture in pictures)
+                {
+                    PendingAttachments.Remove(picture);
+                }
+
+                StatusMessage = _localization["Chat.Attachment.ModelNoVision"];
+            }
+        }
     }
 
     /// <summary>

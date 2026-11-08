@@ -25,6 +25,20 @@ public interface IFilePickerService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Shows an open dialog that allows several files and returns the selected paths. An empty list
+    /// means the user cancelled or no picker is available.
+    /// </summary>
+    /// <param name="title">The dialog title.</param>
+    /// <param name="fileTypeName">The display name of the accepted file type.</param>
+    /// <param name="patterns">The glob patterns of the accepted files.</param>
+    /// <param name="cancellationToken">Token to cancel the operation.</param>
+    Task<IReadOnlyList<string>> PickOpenFilesAsync(
+        string title,
+        string fileTypeName,
+        IReadOnlyList<string> patterns,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Shows a save dialog and returns the selected path, or <see langword="null"/> when the user
     /// cancels or no picker is available.
     /// </summary>

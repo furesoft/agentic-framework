@@ -47,6 +47,8 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     /// <param name="usage">Token usage a restored answer carries, if any.</param>
     /// <param name="estimatedCost">Estimated cost a restored answer carries, if any.</param>
     /// <param name="images">Images a restored message carries, if any.</param>
+    /// <param name="attachedText">Text of the files that were sent with the message, if any.</param>
+    /// <param name="attachedFileNames">Names of the files a user message carries, if any.</param>
     public ChatMessageItemViewModel(
         ILocalizationService localization,
         IClipboardWriter clipboardWriter,
@@ -55,7 +57,9 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         string? reasoning = null,
         ChatTokenUsage? usage = null,
         decimal? estimatedCost = null,
-        IEnumerable<ChatMessageImage>? images = null)
+        IEnumerable<ChatMessageImage>? images = null,
+        string? attachedText = null,
+        IEnumerable<string>? attachedFileNames = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(clipboardWriter);
@@ -72,12 +76,30 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
 
         ApplyAdaptiveCards();
         SetUsage(usage, estimatedCost);
+        AttachedText = attachedText;
 
         foreach (var image in images ?? [])
         {
             Images.Add(image);
         }
+
+        foreach (var name in attachedFileNames ?? [])
+        {
+            AttachedFileNames.Add(name);
+        }
     }
+
+    /// <summary>
+    /// Gets the text of the files that were sent with this message. It goes to the model only and
+    /// is deliberately not shown in the bubble, where the file chips name the sources instead.
+    /// </summary>
+    public string? AttachedText { get; }
+
+    /// <summary>Gets the names of the files this message carries.</summary>
+    public ObservableCollection<string> AttachedFileNames { get; } = [];
+
+    /// <summary>Gets a value indicating whether the bubble shows a list of file names.</summary>
+    public bool HasAttachedFiles => AttachedFileNames.Count > 0;
 
     /// <summary>
     /// Gets the tokens the provider reported for this answer, or <see langword="null"/> when it
@@ -372,6 +394,7 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         CompletionTokens = _usage?.CompletionTokens,
         EstimatedCost = _estimatedCost,
         Attachments = Images.Count == 0 ? null : Images.Select(static image => image.Attachment).ToList(),
+        AttachedText = AttachedText,
     };
 
     /// <summary>Copies the visible text of the message to the clipboard.</summary>
