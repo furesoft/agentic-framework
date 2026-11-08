@@ -50,6 +50,9 @@ public sealed class TelegramIncomingMessage
     /// <summary>Gets or sets the display name of the sender as shown in the session title.</summary>
     public string? UserName { get; set; }
 
+    /// <summary>Gets or sets the title of a group, supergroup or channel; empty for a private chat.</summary>
+    public string? ChatTitle { get; set; }
+
     /// <summary>Gets or sets the UI language of the client, e.g. <c>de</c> or <c>en-US</c>.</summary>
     public string? LanguageCode { get; set; }
 

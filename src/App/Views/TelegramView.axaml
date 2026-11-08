@@ -41,13 +41,38 @@
                                    TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="{loc:Localize Telegram.AllowedChats}" FontWeight="SemiBold" />
-                        <TextBox Text="{Binding AllowedChatIdsText, Mode=TwoWay}"
-                                 AcceptsReturn="True"
-                                 Height="90"
-                                 TextWrapping="Wrap" />
-                        <TextBlock Text="{loc:Localize Telegram.AllowedChats.Hint}"
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding AllowedChatsHeading}" FontWeight="SemiBold" />
+
+                        <TextBlock Text="{Binding NoAllowedChatsHint}"
+                                   IsVisible="{Binding !HasAllowedChats}"
+                                   TextWrapping="Wrap"
+                                   Opacity="0.7" />
+
+                        <ItemsControl ItemsSource="{Binding AllowedChats}"
+                                      IsVisible="{Binding HasAllowedChats}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TelegramAllowedChatItem">
+                                    <Border Padding="0,4">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding ChatId}"
+                                                           IsVisible="{Binding HasName}"
+                                                           FontSize="11"
+                                                           Opacity="0.6" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1"
+                                                    VerticalAlignment="Center"
+                                                    Content="{Binding RevokeLabel}"
+                                                    Command="{Binding RevokeCommand}" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="{Binding AllowedChatsHint}"
                                    FontSize="12"
                                    Opacity="0.6"
                                    TextWrapping="Wrap" />

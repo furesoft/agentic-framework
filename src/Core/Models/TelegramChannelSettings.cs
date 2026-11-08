@@ -38,6 +38,13 @@ public sealed class TelegramChannelSettings
     public List<string> AllowedChatIds { get; set; } = [];
 
     /// <summary>
+    /// Gets or sets the display names of the allowed chats, keyed by chat identifier. Names are what
+    /// the settings page shows; the identifiers in <see cref="AllowedChatIds"/> stay the security
+    /// source, so a missing or stale name never grants access.
+    /// </summary>
+    public Dictionary<string, string> AllowedChatNames { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Gets or sets the approval mode used for Telegram runs. It defaults to
     /// <see cref="ToolApprovalMode.Manual"/>: a chat message comes from a phone, often from a
     /// stranger's hand, so a tool call is not run without an explicit answer.
@@ -155,5 +162,82 @@ public sealed class TelegramChannelSettings
             .ToList();
 
         AllowedChatIds = cleaned;
+
+        // Names of chats that are no longer allowed would only grow the settings file and could be
+        // mistaken for access, so they are pruned together with their identifiers.
+        var allowed = cleaned.ToHashSet(StringComparer.Ordinal);
+
+        foreach (var key in AllowedChatNames.Keys.Where(key => !allowed.Contains(key)).ToList())
+        {
+            AllowedChatNames.Remove(key);
+        }
+    }
+
+    /// <summary>Gets the allowed chats as identifier/label pairs, ready for the settings page.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<TelegramAllowedChat> AllowedChats => AllowedChatIds
+        .Where(static entry => !string.IsNullOrWhiteSpace(entry))
+        .Select(chatId => new TelegramAllowedChat(chatId, LabelFor(chatId)))
+        .ToList();
+
+    /// <summary>Reads the display name of a chat.</summary>
+    /// <param name="chatId">Chat identifier reported by Telegram.</param>
+    /// <returns>The stored name, or the identifier itself when no name is known.</returns>
+    public string LabelFor(long chatId)
+        => LabelFor(chatId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>Reads the display name of a chat.</summary>
+    /// <param name="chatId">Chat identifier as stored in <see cref="AllowedChatIds"/>.</param>
+    /// <returns>The stored name, or the identifier itself when no name is known.</returns>
+    public string LabelFor(string? chatId)
+    {
+        var key = chatId?.Trim();
+
+        if (string.IsNullOrEmpty(key))
+        {
+            return string.Empty;
+        }
+
+        return AllowedChatNames.TryGetValue(key, out var name) && !string.IsNullOrWhiteSpace(name)
+            ? name.Trim()
+            : key;
+    }
+
+    /// <summary>Puts a chat on the allow-list and remembers the name it was approved under.</summary>
+    /// <param name="chatId">Chat identifier reported by Telegram.</param>
+    /// <param name="name">Display name reported by Telegram, when available.</param>
+    public void Approve(long chatId, string? name)
+    {
+        var key = chatId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        if (!AllowedChatIds.Any(entry => string.Equals(entry?.Trim(), key, StringComparison.Ordinal)))
+        {
+            AllowedChatIds.Add(key);
+        }
+
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            AllowedChatNames[key] = name.Trim();
+        }
+    }
+
+    /// <summary>Takes a chat off the allow-list, together with its remembered name.</summary>
+    /// <param name="chatId">Chat identifier as shown in the settings page.</param>
+    /// <returns><see langword="true"/> when the chat was on the list.</returns>
+    public bool Revoke(string? chatId)
+    {
+        var key = chatId?.Trim();
+
+        if (string.IsNullOrEmpty(key))
+        {
+            return false;
+        }
+
+        var removed = AllowedChatIds.RemoveAll(entry =>
+            string.Equals(entry?.Trim(), key, StringComparison.Ordinal)) > 0;
+
+        AllowedChatNames.Remove(key);
+
+        return removed;
     }
 }

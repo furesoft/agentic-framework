@@ -271,6 +271,71 @@ public sealed class TelegramSupportTests : IDisposable
         Assert.True(settings.IsAllowed(42));
     }
 
+    [Fact]
+    public void ApproveAddsChatAndRemembersName()
+    {
+        var settings = new TelegramChannelSettings();
+
+        settings.Approve(-100200300, "Anna");
+        settings.Approve(-100200300, "Anna");
+
+        Assert.Equal(["-100200300"], settings.AllowedChatIds);
+        Assert.Equal("Anna", settings.LabelFor(-100200300));
+        Assert.Equal([new TelegramAllowedChat("-100200300", "Anna")], settings.AllowedChats);
+        Assert.False(settings.IsDiscoveryMode);
+    }
+
+    [Fact]
+    public void LabelFallsBackToIdentifierWithoutName()
+    {
+        var settings = new TelegramChannelSettings();
+        settings.Approve(7, null);
+
+        Assert.Equal("7", settings.LabelFor(7));
+        Assert.Empty(settings.AllowedChatNames);
+    }
+
+    [Fact]
+    public void RevokeRemovesChatAndItsName()
+    {
+        var settings = new TelegramChannelSettings();
+        settings.Approve(7, "Anna");
+        settings.Approve(8, "Bert");
+
+        Assert.True(settings.Revoke("7"));
+        Assert.False(settings.Revoke("7"));
+
+        Assert.Equal(["8"], settings.AllowedChatIds);
+        Assert.False(settings.AllowedChatNames.ContainsKey("7"));
+        Assert.True(settings.IsAllowed(8));
+    }
+
+    [Fact]
+    public void RevokeRejectsBlankIdentifier()
+    {
+        var settings = new TelegramChannelSettings();
+        settings.Approve(7, "Anna");
+
+        Assert.False(settings.Revoke(null));
+        Assert.False(settings.Revoke("  "));
+        Assert.True(settings.IsAllowed(7));
+    }
+
+    [Fact]
+    public void NormalizeAllowedChatIdsPrunesOrphanedNames()
+    {
+        var settings = new TelegramChannelSettings();
+        settings.Approve(7, "Anna");
+        settings.Approve(8, "Bert");
+        settings.AllowedChatIds.Remove("8");
+        settings.AllowedChatIds.Add(" ");
+
+        settings.NormalizeAllowedChatIds();
+
+        Assert.Equal(["7"], settings.AllowedChatIds);
+        Assert.Equal(["7"], settings.AllowedChatNames.Keys);
+    }
+
     private sealed class ReversingProtector : ISecretProtector
     {
         public bool IsAvailable => true;

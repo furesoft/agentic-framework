@@ -41,6 +41,9 @@ public sealed class TelegramBridge : ITelegramBridge
     /// <summary>How long an approval question waits for an answer before the call is denied.</summary>
     private static readonly TimeSpan ApprovalTimeout = TimeSpan.FromMinutes(2);
 
+    /// <summary>How long the host may think about an unknown chat before it counts as denied.</summary>
+    private static readonly TimeSpan ChatApprovalTimeout = TimeSpan.FromMinutes(2);
+
     private readonly IAppSettingsService _settingsService;
     private readonly ITelegramBotApiFactory _apiFactory;
     private readonly ITelegramOffsetStore _offsets;
@@ -52,6 +55,7 @@ public sealed class TelegramBridge : ITelegramBridge
     private readonly ISpeechRecognitionService _speechRecognition;
     private readonly ISpeechAudioFileService _speechAudio;
     private readonly ILocalizationService _localization;
+    private readonly ITelegramChatApprovalPrompt? _approvalPrompt;
     private readonly ILogger<TelegramBridge> _logger;
 
     private readonly object _stateLock = new();
@@ -60,6 +64,7 @@ public sealed class TelegramBridge : ITelegramBridge
     private readonly ConcurrentDictionary<long, CancellationTokenSource> _runningChats = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<ToolApprovalChoice?>> _pendingApprovals = new();
     private readonly ConcurrentDictionary<long, byte> _rejectedChats = new();
+    private readonly ConcurrentDictionary<long, byte> _pendingChatApprovals = new();
     private readonly List<Task> _inFlight = [];
 
     private CancellationTokenSource? _loopCts;
@@ -82,6 +87,10 @@ public sealed class TelegramBridge : ITelegramBridge
     /// <param name="speechAudio">Renders answers as a voice note.</param>
     /// <param name="localization">Localized texts.</param>
     /// <param name="logger">Logger.</param>
+    /// <param name="approvalPrompt">
+    /// Asks the host whether an unknown chat may talk to the bot. Without a prompt the chat is told
+    /// its own identifier instead.
+    /// </param>
     public TelegramBridge(
         IAppSettingsService settingsService,
         ITelegramBotApiFactory apiFactory,
@@ -94,7 +103,8 @@ public sealed class TelegramBridge : ITelegramBridge
         ISpeechRecognitionService speechRecognition,
         ISpeechAudioFileService speechAudio,
         ILocalizationService localization,
-        ILogger<TelegramBridge> logger)
+        ILogger<TelegramBridge> logger,
+        ITelegramChatApprovalPrompt? approvalPrompt = null)
     {
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _apiFactory = apiFactory ?? throw new ArgumentNullException(nameof(apiFactory));
@@ -108,6 +118,7 @@ public sealed class TelegramBridge : ITelegramBridge
         _speechAudio = speechAudio ?? throw new ArgumentNullException(nameof(speechAudio));
         _localization = localization ?? throw new ArgumentNullException(nameof(localization));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _approvalPrompt = approvalPrompt;
     }
 
     /// <inheritdoc />
@@ -115,6 +126,9 @@ public sealed class TelegramBridge : ITelegramBridge
 
     /// <inheritdoc />
     public event EventHandler? ActivityChanged;
+
+    /// <inheritdoc />
+    public event EventHandler? AllowedChatsChanged;
 
     /// <inheritdoc />
     public TelegramBridgeState State
@@ -497,6 +511,116 @@ public sealed class TelegramBridge : ITelegramBridge
         }
     }
 
+    /// <summary>
+    /// Asks the host whether a chat that is not on the allow-list may talk to the bot.
+    /// </summary>
+    /// <param name="api">Client the answer is sent with.</param>
+    /// <param name="message">The message that came from an unknown chat.</param>
+    /// <param name="cancellationToken">Token of the run.</param>
+    /// <returns><see langword="true"/> when the chat was approved and may be handled now.</returns>
+    /// <remarks>
+    /// Asking in the desktop is the primary path. When no dialog can be shown, the chat is told its
+    /// own identifier instead, so the id can still be put on the list by hand. The question is asked
+    /// once per chat at a time: a chat that keeps writing does not stack dialogs.
+    /// </remarks>
+    private async Task<bool> TryApproveUnknownChatAsync(
+        ITelegramBotApi api,
+        TelegramIncomingMessage message,
+        CancellationToken cancellationToken)
+    {
+        var prompt = _approvalPrompt;
+        var chatIdText = message.ChatId.ToString(CultureInfo.InvariantCulture);
+
+        if (prompt is null || !prompt.IsAvailable)
+        {
+            if (_rejectedChats.TryAdd(message.ChatId, 0))
+            {
+                await TrySendAsync(
+                    api,
+                    message.ChatId,
+                    _localization.Get("Telegram.Text.NotAllowed", chatIdText),
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            _logger.LogInformation(
+                "Ein Telegram-Chat ({ChatId}) steht nicht auf der Allow-List; es kann kein Dialog angezeigt werden.",
+                message.ChatId);
+
+            return false;
+        }
+
+        if (!_pendingChatApprovals.TryAdd(message.ChatId, 0))
+        {
+            _logger.LogInformation(
+                "Für den Telegram-Chat ({ChatId}) läuft bereits eine Freigabeanfrage.",
+                message.ChatId);
+
+            return false;
+        }
+
+        try
+        {
+            var request = new TelegramChatApprovalRequest(
+                message.ChatId,
+                message.UserName,
+                message.ChatTitle);
+
+            var approved = false;
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(ChatApprovalTimeout);
+
+            try
+            {
+                approved = await prompt.AskAsync(request, timeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                _logger.LogInformation(
+                    "Die Freigabeanfrage für den Telegram-Chat ({ChatId}) wurde nicht beantwortet.",
+                    message.ChatId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Die Freigabeanfrage für einen Telegram-Chat ist fehlgeschlagen.");
+            }
+
+            if (!approved)
+            {
+                await TrySendAsync(
+                    api,
+                    message.ChatId,
+                    _localization.Get("Telegram.Text.ApprovalDenied", chatIdText),
+                    cancellationToken).ConfigureAwait(false);
+
+                _rejectedChats.TryAdd(message.ChatId, 0);
+                _logger.LogInformation("Die Freigabe für den Telegram-Chat ({ChatId}) wurde abgelehnt.", message.ChatId);
+
+                return false;
+            }
+
+            Channel.Approve(message.ChatId, message.UserName ?? message.ChatTitle);
+            Channel.NormalizeAllowedChatIds();
+            _settingsService.Save();
+            _rejectedChats.TryRemove(message.ChatId, out _);
+            AllowedChatsChanged?.Invoke(this, EventArgs.Empty);
+
+            await TrySendAsync(
+                api,
+                message.ChatId,
+                _localization.Get("Telegram.Text.Approved"),
+                cancellationToken).ConfigureAwait(false);
+
+            _logger.LogInformation("Der Telegram-Chat ({ChatId}) wurde freigegeben.", message.ChatId);
+
+            return true;
+        }
+        finally
+        {
+            _pendingChatApprovals.TryRemove(message.ChatId, out _);
+        }
+    }
+
     private async Task HandleMessageAsync(
         ITelegramBotApi api,
         TelegramIncomingMessage message,
@@ -506,17 +630,12 @@ public sealed class TelegramBridge : ITelegramBridge
 
         if (!channel.IsAllowed(message.ChatId))
         {
-            if (_rejectedChats.TryAdd(message.ChatId, 0))
+            if (!await TryApproveUnknownChatAsync(api, message, cancellationToken).ConfigureAwait(false))
             {
-                await TrySendAsync(
-                    api,
-                    message.ChatId,
-                    _localization.Get("Telegram.Text.NotAllowed", message.ChatId.ToString(CultureInfo.InvariantCulture)),
-                    cancellationToken).ConfigureAwait(false);
+                return;
             }
 
-            _logger.LogInformation("Ein Telegram-Chat ({ChatId}) steht nicht auf der Allow-List.", message.ChatId);
-            return;
+            channel = Channel;
         }
 
         switch (TelegramCommandParser.Parse(message))

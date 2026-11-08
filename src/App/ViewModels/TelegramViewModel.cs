@@ -24,6 +24,43 @@ public sealed record TelegramAgentOption(string Id, string Name);
 public sealed record TelegramApprovalOption(ToolApprovalMode Mode, string Name);
 
 /// <summary>
+/// One row of the allowed-chat list: the name a chat was approved under, its identifier and the
+/// button that takes it off the list again.
+/// </summary>
+public sealed class TelegramAllowedChatItem
+{
+    /// <summary>Initializes a new instance of the <see cref="TelegramAllowedChatItem"/> class.</summary>
+    /// <param name="chatId">Chat identifier reported by Telegram.</param>
+    /// <param name="label">Display name, or the identifier when no name is known.</param>
+    /// <param name="revokeLabel">Localized label of the revoke button.</param>
+    /// <param name="revoke">Called with the identifier when the entry is revoked.</param>
+    public TelegramAllowedChatItem(string chatId, string label, string revokeLabel, Action<string> revoke)
+    {
+        ArgumentNullException.ThrowIfNull(revoke);
+
+        ChatId = chatId;
+        Label = label;
+        RevokeLabel = revokeLabel;
+        RevokeCommand = new RelayCommand(() => revoke(ChatId));
+    }
+
+    /// <summary>Gets the chat identifier reported by Telegram.</summary>
+    public string ChatId { get; }
+
+    /// <summary>Gets the name the chat was approved under, or its identifier when no name is known.</summary>
+    public string Label { get; }
+
+    /// <summary>Gets a value indicating whether a real name is shown next to the identifier.</summary>
+    public bool HasName => !string.Equals(Label, ChatId, StringComparison.Ordinal);
+
+    /// <summary>Gets the label of the revoke button.</summary>
+    public string RevokeLabel { get; }
+
+    /// <summary>Gets the command that removes the chat from the allow-list.</summary>
+    public IRelayCommand RevokeCommand { get; }
+}
+
+/// <summary>
 /// Settings page of the Telegram channel: credentials, the allow-list, the answering agent and the
 /// live state of the running bridge.
 /// </summary>
@@ -43,7 +80,6 @@ public sealed partial class TelegramViewModel : ViewModelBase
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
 
     private string _token = string.Empty;
-    private string _allowedChatIdsText = string.Empty;
     private string _transcriptionEndpoint = string.Empty;
     private string _transcriptionModel = string.Empty;
     private string _transcriptionApiKey = string.Empty;
@@ -80,9 +116,11 @@ public sealed partial class TelegramViewModel : ViewModelBase
         _localization.CultureChanged += _cultureHandler;
         _bridge.StateChanged += OnBridgeStateChanged;
         _bridge.ActivityChanged += OnBridgeActivityChanged;
+        _bridge.AllowedChatsChanged += OnAllowedChatsChanged;
         _agents.AgentsChanged += OnAgentsChanged;
 
         LoadFromSettings();
+        ReloadAllowedChats();
         ReloadAgents();
         ReloadApprovalOptions();
     }
@@ -143,12 +181,23 @@ public sealed partial class TelegramViewModel : ViewModelBase
         set => SetProperty(ref _token, value);
     }
 
-    /// <summary>Gets or sets the allowed chat ids, one per line.</summary>
-    public string AllowedChatIdsText
-    {
-        get => _allowedChatIdsText;
-        set => SetProperty(ref _allowedChatIdsText, value);
-    }
+    /// <summary>Gets the chats that may talk to the bot, with the name they were approved under.</summary>
+    public ObservableCollection<TelegramAllowedChatItem> AllowedChats { get; } = [];
+
+    /// <summary>Gets a value indicating whether the allow-list has entries.</summary>
+    public bool HasAllowedChats => AllowedChats.Count > 0;
+
+    /// <summary>Gets the explanation shown instead of the empty list.</summary>
+    public string NoAllowedChatsHint => _localization["Telegram.AllowedChats.Empty"];
+
+    /// <summary>Gets the label above the allow-list.</summary>
+    public string AllowedChatsHeading => _localization["Telegram.AllowedChats"];
+
+    /// <summary>Gets the hint under the allow-list.</summary>
+    public string AllowedChatsHint => _localization["Telegram.AllowedChats.Hint"];
+
+    /// <summary>Gets the label of the button that revokes one chat.</summary>
+    public string RevokeChatLabel => _localization["Telegram.AllowedChats.Revoke"];
 
     /// <summary>Gets or sets the selected agent; an empty id means "use the active agent".</summary>
     public TelegramAgentOption? SelectedAgent
@@ -315,9 +364,6 @@ public sealed partial class TelegramViewModel : ViewModelBase
             channel.Enabled = Enabled;
             channel.SetBotToken(Token, _protector);
             channel.SetTranscriptionApiKey(TranscriptionApiKey, _protector);
-            channel.AllowedChatIds = AllowedChatIdsText
-                .Split(['\n', '\r', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .ToList();
             channel.NormalizeAllowedChatIds();
             channel.TranscriptionEndpoint = string.IsNullOrWhiteSpace(TranscriptionEndpoint)
                 ? null
@@ -397,7 +443,6 @@ public sealed partial class TelegramViewModel : ViewModelBase
         var channel = _settings.Current.Telegram;
 
         _token = channel.ResolveBotToken(_protector) ?? string.Empty;
-        _allowedChatIdsText = string.Join(Environment.NewLine, channel.AllowedChatIds);
         _transcriptionEndpoint = channel.TranscriptionEndpoint ?? string.Empty;
         _transcriptionModel = channel.TranscriptionModel ?? string.Empty;
         _transcriptionApiKey = channel.ResolveTranscriptionApiKey(_protector) ?? string.Empty;
@@ -448,6 +493,37 @@ public sealed partial class TelegramViewModel : ViewModelBase
     private void OnBridgeActivityChanged(object? sender, EventArgs e)
         => Dispatcher.UIThread.Post(RaiseStatusProperties);
 
+    private void OnAllowedChatsChanged(object? sender, EventArgs e)
+        => Dispatcher.UIThread.Post(() =>
+        {
+            ReloadAllowedChats();
+            RaiseStatusProperties();
+        });
+
+    private void ReloadAllowedChats()
+    {
+        AllowedChats.Clear();
+
+        foreach (var entry in _settings.Current.Telegram.AllowedChats)
+        {
+            AllowedChats.Add(new TelegramAllowedChatItem(entry.ChatId, entry.Label, RevokeChatLabel, RevokeChat));
+        }
+
+        OnPropertyChanged(nameof(HasAllowedChats));
+    }
+
+    private void RevokeChat(string chatId)
+    {
+        if (!_settings.Current.Telegram.Revoke(chatId))
+        {
+            return;
+        }
+
+        _settings.Save();
+        ReloadAllowedChats();
+        RaiseStatusProperties();
+    }
+
     private void OnAgentsChanged(object? sender, EventArgs e)
         => Dispatcher.UIThread.Post(() =>
         {
@@ -479,6 +555,10 @@ public sealed partial class TelegramViewModel : ViewModelBase
         OnPropertyChanged(nameof(TestLabel));
         OnPropertyChanged(nameof(StartLabel));
         OnPropertyChanged(nameof(StopLabel));
+        OnPropertyChanged(nameof(AllowedChatsHeading));
+        OnPropertyChanged(nameof(AllowedChatsHint));
+        OnPropertyChanged(nameof(NoAllowedChatsHint));
+        OnPropertyChanged(nameof(RevokeChatLabel));
         RaiseStatusProperties();
 
         ReloadAgents();

@@ -69,6 +69,7 @@ public static class TelegramUpdateParser
                 callbackMessage.TryGetProperty("chat", out var callbackChat))
             {
                 message.ChatId = ReadLong(callbackChat, "id") ?? 0;
+                message.ChatTitle = ReadString(callbackChat, "title");
             }
 
             return string.IsNullOrEmpty(message.CallbackQueryId) ? null : message;
@@ -85,6 +86,7 @@ public static class TelegramUpdateParser
         if (payload.TryGetProperty("chat", out var chat))
         {
             message.ChatId = ReadLong(chat, "id") ?? 0;
+            message.ChatTitle = ReadString(chat, "title");
         }
 
         if (payload.TryGetProperty("from", out var from))

@@ -141,6 +141,7 @@ public partial class App : Application
         // purpose: the core router stays the single IToolApprovalPrompt and forwards a request to
         // this dialog only when the run does not come from Telegram.
         services.AddSingleton<IModalToolApprovalPrompt, PleasantToolApprovalPrompt>();
+        services.AddSingleton<ITelegramChatApprovalPrompt, PleasantTelegramChatApprovalPrompt>();
 
         // The core keeps secrets behind an abstraction so it stays platform neutral; this is the
         // only place that knows about the Windows data protection API.

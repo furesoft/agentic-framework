@@ -15,6 +15,7 @@
 | 2026-11-09 | BUG-Start | Startblocker behoben: zirkuläre DI-Abhängigkeit `ISemanticKernelService` ↔ `ITriggerRunner` ließ die App ohne Fenster hängen | ✅ |
 | 2026-11-09 | TG.1–TG.7 | Telegram-Bot: Long-Polling-API, Chat-Brücke mit Befehlen und Streaming, Werkzeug-Freigabe im Chat, Sprache ein/aus, Bild-Anhänge mit Vision-Gate, Einstellungsseite und Kanal-Hinweis im Systemprompt | ✅ |
 | 2026-11-09 | TG-Discovery | Telegram-Kanal startet auch mit leerer Allow-List (Discovery-Modus); jeder fremde Chat bekommt genau einmal seine eigene Chat-ID als Absage, damit die Freigabe ohne Fremdwerkzeug eingetragen werden kann | ✅ |
+| 2026-11-09 | TG-Approval | Freigabe unbekannter Telegram-Chats per Desktop-Dialog statt Chat-ID-Absage; die Einstellungsseite listet freigegebene Chats mit Namen und Entzugs-Button statt eines ID-Textfelds | ✅ |
 | 2026-11-08 | TZ.1–TZ.4 | Zeitpläne in natürlicher Sprache: Parser, Baustein-Editor, Cron-Feld und eingebautes Plugin `Scheduling` | ✅ |
 | 2026-11-08 | TN.3 | Benachrichtigungszentrum: Verlauf im Tray-Menü und als Seite | ✅ |
 | 2026-11-08 | Global-Prompt | Eigene Anweisungen für alle Agenten: ein Freitextfeld in den Einstellungen, das jedem Agenten zusätzlich vor dessen eigenem Systemprompt mitgegeben wird (Antwortsprache, Stil, dauerhafte Vorgaben), inkl. „Vorlage einfügen" | ✅ |
@@ -158,6 +159,25 @@
 - **Gotchas:**
   - `IsDiscoveryMode` leitet sich aus `IsReady` ab – ohne Token oder bei `Enabled = false` ist es ebenfalls `false`, die UI zeigt den Hinweis dann korrekt nicht an.
   - Die Absage ist über `_rejectedChats` auf **eine** Nachricht pro Chat und Prozesslauf gedrosselt; bei wiederholten Versuchen kommt keine zweite Antwort.
+
+### [2026-11-09] TG-Approval – Chat-Freigabe per Desktop-Dialog
+
+**Status:** ✅ (Solution-Build 0 Fehler, 838 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien (Core):** `src/Core/Models/TelegramAllowedChat.cs`, `TelegramChatApprovalRequest.cs` (neu) · `src/Core/Interfaces/ITelegramChatApprovalPrompt.cs` (neu) · `src/Core/Services/NullTelegramChatApprovalPrompt.cs` (neu) · `src/Core/Models/TelegramChannelSettings.cs` (`AllowedChatNames`, `AllowedChats`, `LabelFor`, `Approve`, `Revoke`, Aufräumen verwaister Namen) · `src/Core/Services/Telegram/TelegramBridge.cs` (`TryApproveUnknownChatAsync`, `_pendingChatApprovals`, `AllowedChatsChanged`) · `src/Core/Interfaces/ITelegramBridge.cs`, `src/Core/Models/TelegramIncomingMessage.cs`, `src/Core/Services/Telegram/TelegramUpdateParser.cs` (`ChatTitle`) · `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`
+- **Dateien (App):** `src/App/Services/PleasantTelegramChatApprovalPrompt.cs` (neu) · `src/App/App.axaml.cs` (Registrierung) · `src/App/ViewModels/TelegramViewModel.cs` (`TelegramAllowedChatItem`, `AllowedChats`, `ReloadAllowedChats`, `RevokeChat`) · `src/App/Views/TelegramView.axaml` (Liste mit Entzugs-Button statt ID-Textfeld)
+- **Dateien (i18n):** `de.json`/`en.json` – neu `Telegram.AllowedChats.Empty/.Revoke`, `Telegram.ChatApproval.Title/.Message/.Hint/.Approve/.Deny`, `Telegram.Text.Approved/.ApprovalDenied`; `Telegram.AllowedChats.Hint`, `Telegram.Hint.Discovery`, `Telegram.Text.NotAllowed` umformuliert
+- **Dateien (Tests):** `tests/AvaloniaAgentWorkspace.Tests/TelegramSupportTests.cs` (`ApproveAddsChatAndRemembersName`, `LabelFallsBackToIdentifierWithoutName`, `RevokeRemovesChatAndItsName`, `RevokeRejectsBlankIdentifier`, `NormalizeAllowedChatIdsPrunesOrphanedNames`)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ 0 Fehler · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ 838/838 · `tools/Test-Localization.ps1` ✅ Exit 0
+- **Entscheidungen:**
+  - **Dialog statt Textantwort:** Core kennt nur `ITelegramChatApprovalPrompt` (mit `NullTelegramChatApprovalPrompt` als Default), die App liefert die PleasantUI-Umsetzung. Bleibt der Prompt nicht verfügbar (Fenster zu, kein Desktop), fällt die Brücke auf die alte Absage mit Chat-ID zurück – der Discovery-Modus bleibt damit auch headless nutzbar.
+  - **Namen sind reine Anzeige:** `AllowedChatNames` ist ein `Dictionary<string,string>` und wird von `IsAllowed` **nicht** gelesen; `AllowedChatIds` bleibt die Sicherheitsgrenze, ein fehlender Name fällt auf die ID zurück (`LabelFor`).
+  - **Entzug sofort wirksam:** `RevokeChat` ändert die Einstellungen und speichert direkt, ohne Umweg über den Save-Button; der `SaveAsync`-Pfad schreibt nur noch Token/Endpunkt und ruft `NormalizeAllowedChatIds()`.
+  - **Drosselung:** `_pendingChatApprovals` verhindert parallele Dialoge pro Chat, `_rejectedChats` verhindert wiederholte Textabsagen.
+- **Gotchas:**
+  - PleasantUI-`ContentDialog` (5.3.1) hat **kein** `Title`-Property – die Überschrift ist ein `TextBlock` im `Content`-StackPanel; Buttons müssen **nach** dem Dialog erzeugt werden, weil sie `dialog.CloseAsync(result)` referenzieren.
+  - `Dispatcher.UIThread.InvokeAsync(() => ShowAsync(...))` liefert bereits `Task<bool>` (der Dispatcher entpackt), ein zweites `await` würde auf `bool` laufen – genau der Compilerfehler CS1929.
+  - Das Label des Entzugs-Buttons kommt als `RevokeLabel` aus dem Listeneintrag; eine `$parent[UserControl]`-Bindung auf das ViewModel wäre unnötig fragil.
 
 ### [2026-11-08] TZ.1–TZ.4 – Zeitpläne in natürlicher Sprache (Parser, Bausteine, Cron, Plugin)
 

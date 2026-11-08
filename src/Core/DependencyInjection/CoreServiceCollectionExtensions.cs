@@ -350,6 +350,10 @@ public static class CoreServiceCollectionExtensions
         // abstraction. Without a host implementation every question is denied.
         services.TryAddSingleton<IModalToolApprovalPrompt, NullToolApprovalPrompt>();
 
+        // The same split applies to unknown Telegram chats: the core asks, the host shows a dialog.
+        // Without a host implementation the chat is told its own identifier instead.
+        services.TryAddSingleton<ITelegramChatApprovalPrompt, NullTelegramChatApprovalPrompt>();
+
         services.AddSingleton<IToolApprovalPrompt>(sp =>
             new ToolApprovalPromptRouter(
                 sp.GetRequiredService<IModalToolApprovalPrompt>(),
@@ -368,7 +372,8 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<ISpeechRecognitionService>(),
                 sp.GetRequiredService<ISpeechAudioFileService>(),
                 sp.GetRequiredService<ILocalizationService>(),
-                sp.GetRequiredService<ILogger<TelegramBridge>>()));
+                sp.GetRequiredService<ILogger<TelegramBridge>>(),
+                sp.GetRequiredService<ITelegramChatApprovalPrompt>()));
 
         return services;
     }

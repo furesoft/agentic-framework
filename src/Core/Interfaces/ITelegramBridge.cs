@@ -59,6 +59,9 @@ public interface ITelegramBridge
     /// <summary>Raised after a message was answered or rejected, so the page can update its counters.</summary>
     event EventHandler? ActivityChanged;
 
+    /// <summary>Raised when a chat was approved through the desktop dialog, so the page can reload the list.</summary>
+    event EventHandler? AllowedChatsChanged;
+
     /// <summary>Gets the current state.</summary>
     TelegramBridgeState State { get; }
 
