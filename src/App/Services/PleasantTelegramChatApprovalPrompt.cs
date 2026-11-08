@@ -35,9 +35,13 @@ public sealed class PleasantTelegramChatApprovalPrompt : ITelegramChatApprovalPr
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Must stay free of Avalonia property reads: the bridge calls this from its polling thread, and
+    /// <c>Window.IsVisible</c> is a styled property whose getter calls <c>VerifyAccess()</c>.
+    /// The window checks therefore happen inside <see cref="ShowAsync"/>, which runs on the UI thread.
+    /// </remarks>
     public bool IsAvailable =>
-        Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
-        desktop.MainWindow is { IsVisible: true };
+        Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime;
 
     /// <inheritdoc />
     public async Task<bool> AskAsync(
@@ -70,7 +74,7 @@ public sealed class PleasantTelegramChatApprovalPrompt : ITelegramChatApprovalPr
             ? desktop.MainWindow
             : null;
 
-        if (window is null || cancellationToken.IsCancellationRequested)
+        if (window is null || !window.IsVisible || cancellationToken.IsCancellationRequested)
         {
             return false;
         }
@@ -88,12 +92,28 @@ public sealed class PleasantTelegramChatApprovalPrompt : ITelegramChatApprovalPr
                 _ = dialog.CloseAsync(result);
             });
 
+        // The callback runs on whichever thread cancels the token (timer, bridge shutdown), so the
+        // dialog must be closed through the dispatcher.
         using var registration = cancellationToken.Register(static state =>
         {
-            if (state is ContentDialog open)
+            if (state is not ContentDialog open)
             {
-                _ = open.CloseAsync();
+                return;
             }
+
+            Dispatcher.UIThread.Post(
+                () =>
+                {
+                    try
+                    {
+                        _ = open.CloseAsync();
+                    }
+                    catch (Exception)
+                    {
+                        // The dialog is already gone; nothing left to close.
+                    }
+                },
+                DispatcherPriority.Send);
         }, dialog);
 
         try

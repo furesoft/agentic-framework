@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using AvaloniaAgentWorkspace.App.ViewModels;
 using AvaloniaAgentWorkspace.App.Views;
 using AvaloniaAgentWorkspace.Core.Interfaces;
@@ -35,9 +36,12 @@ public sealed class PleasantToolApprovalPrompt : IModalToolApprovalPrompt
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Must stay free of Avalonia property reads: tool calls run on background threads, and
+    /// <c>Window.IsVisible</c> is a styled property whose getter calls <c>VerifyAccess()</c>.
+    /// </remarks>
     public bool IsAvailable =>
-        Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
-        desktop.MainWindow is { IsVisible: true };
+        Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime;
 
     /// <inheritdoc />
     public async Task<ToolApprovalChoice> AskAsync(
@@ -46,12 +50,31 @@ public sealed class PleasantToolApprovalPrompt : IModalToolApprovalPrompt
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        if (Application.Current is null)
+        {
+            return ToolApprovalChoice.Deny;
+        }
+
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            return await ShowAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await Dispatcher.UIThread
+            .InvokeAsync(() => ShowAsync(request, cancellationToken))
+            .ConfigureAwait(false);
+    }
+
+    private async Task<ToolApprovalChoice> ShowAsync(
+        ToolApprovalRequest request,
+        CancellationToken cancellationToken)
+    {
         var window = Application.Current?.ApplicationLifetime is
             IClassicDesktopStyleApplicationLifetime desktop
                 ? desktop.MainWindow
                 : null;
 
-        if (window is null || cancellationToken.IsCancellationRequested)
+        if (window is null || !window.IsVisible || cancellationToken.IsCancellationRequested)
         {
             return ToolApprovalChoice.Deny;
         }

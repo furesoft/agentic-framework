@@ -531,7 +531,7 @@ public sealed class TelegramBridge : ITelegramBridge
         var prompt = _approvalPrompt;
         var chatIdText = message.ChatId.ToString(CultureInfo.InvariantCulture);
 
-        if (prompt is null || !prompt.IsAvailable)
+        if (prompt is null || !IsPromptAvailable(prompt))
         {
             if (_rejectedChats.TryAdd(message.ChatId, 0))
             {
@@ -603,7 +603,7 @@ public sealed class TelegramBridge : ITelegramBridge
             Channel.NormalizeAllowedChatIds();
             _settingsService.Save();
             _rejectedChats.TryRemove(message.ChatId, out _);
-            AllowedChatsChanged?.Invoke(this, EventArgs.Empty);
+            RaiseAllowedChatsChanged();
 
             await TrySendAsync(
                 api,
@@ -618,6 +618,38 @@ public sealed class TelegramBridge : ITelegramBridge
         finally
         {
             _pendingChatApprovals.TryRemove(message.ChatId, out _);
+        }
+    }
+
+    /// <summary>
+    /// Reads <see cref="ITelegramChatApprovalPrompt.IsAvailable"/> without letting a host-side
+    /// exception escape into the polling loop.
+    /// </summary>
+    private bool IsPromptAvailable(ITelegramChatApprovalPrompt prompt)
+    {
+        try
+        {
+            return prompt.IsAvailable;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Die Verfügbarkeit des Freigabedialogs konnte nicht ermittelt werden.");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Raises <see cref="AllowedChatsChanged"/>; a broken subscriber must not tear down the polling loop.
+    /// </summary>
+    private void RaiseAllowedChatsChanged()
+    {
+        try
+        {
+            AllowedChatsChanged?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Ein Abonnent der Allow-List-Änderung ist fehlgeschlagen.");
         }
     }
 

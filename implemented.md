@@ -16,6 +16,7 @@
 | 2026-11-09 | TG.1–TG.7 | Telegram-Bot: Long-Polling-API, Chat-Brücke mit Befehlen und Streaming, Werkzeug-Freigabe im Chat, Sprache ein/aus, Bild-Anhänge mit Vision-Gate, Einstellungsseite und Kanal-Hinweis im Systemprompt | ✅ |
 | 2026-11-09 | TG-Discovery | Telegram-Kanal startet auch mit leerer Allow-List (Discovery-Modus); jeder fremde Chat bekommt genau einmal seine eigene Chat-ID als Absage, damit die Freigabe ohne Fremdwerkzeug eingetragen werden kann | ✅ |
 | 2026-11-09 | TG-Approval | Freigabe unbekannter Telegram-Chats per Desktop-Dialog statt Chat-ID-Absage; die Einstellungsseite listet freigegebene Chats mit Namen und Entzugs-Button statt eines ID-Textfelds | ✅ |
+| 2026-11-09 | BUG-Thread | `The calling thread cannot access this object…` behoben: Dialog-Prompts lesen keine Avalonia-Properties mehr aus Hintergrundthreads, Abbrüche schließen den Dialog über den Dispatcher | ✅ |
 | 2026-11-08 | TZ.1–TZ.4 | Zeitpläne in natürlicher Sprache: Parser, Baustein-Editor, Cron-Feld und eingebautes Plugin `Scheduling` | ✅ |
 | 2026-11-08 | TN.3 | Benachrichtigungszentrum: Verlauf im Tray-Menü und als Seite | ✅ |
 | 2026-11-08 | Global-Prompt | Eigene Anweisungen für alle Agenten: ein Freitextfeld in den Einstellungen, das jedem Agenten zusätzlich vor dessen eigenem Systemprompt mitgegeben wird (Antwortsprache, Stil, dauerhafte Vorgaben), inkl. „Vorlage einfügen" | ✅ |
@@ -178,6 +179,16 @@
   - PleasantUI-`ContentDialog` (5.3.1) hat **kein** `Title`-Property – die Überschrift ist ein `TextBlock` im `Content`-StackPanel; Buttons müssen **nach** dem Dialog erzeugt werden, weil sie `dialog.CloseAsync(result)` referenzieren.
   - `Dispatcher.UIThread.InvokeAsync(() => ShowAsync(...))` liefert bereits `Task<bool>` (der Dispatcher entpackt), ein zweites `await` würde auf `bool` laufen – genau der Compilerfehler CS1929.
   - Das Label des Entzugs-Buttons kommt als `RevokeLabel` aus dem Listeneintrag; eine `$parent[UserControl]`-Bindung auf das ViewModel wäre unnötig fragil.
+
+### [2026-11-09] BUG-Thread – Cross-Thread-Exception in den Freigabedialogen
+
+**Status:** ✅ (Solution-Build 0 Fehler, 838 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien:** `src/App/Services/PleasantTelegramChatApprovalPrompt.cs` · `src/App/Services/PleasantToolApprovalPrompt.cs` · `src/Core/Services/Telegram/TelegramBridge.cs` (`IsPromptAvailable`, `RaiseAllowedChatsChanged`)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ 0 Fehler · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ 838/838 · `tools/Test-Localization.ps1` ✅ Exit 0
+- **Ursache:** Beide Prompts prüften `IsAvailable` per `desktop.MainWindow is { IsVisible: true }`. `Visual.IsVisible` ist eine **StyledProperty**, und `AvaloniaObject.GetValue<T>(StyledProperty<T>)` ruft `VerifyAccess()` → `InvalidOperationException` „The calling thread cannot access this object because a different thread owns it.“ (Wortlaut identisch mit WPF, daher zunächst fehlgeleitet). Da `prompt.IsAvailable` in `TelegramBridge.TryApproveUnknownChatAsync` **vor** dem `try/catch` stand, stieg die Exception bis in `HandleMessageAsync` und wurde als `Telegram.Error.Generic` („Error: {0}“) in den Chat geschickt. Zweiter Pfad: der `CancellationToken.Register`-Callback schloss den Dialog direkt auf dem abbrechenden (Timer-)Thread.
+- **Entscheidungen:** `IsAvailable` prüft nur noch `Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime` (thread-neutral); die Fenster-/Sichtbarkeitsprüfung wandert in `ShowAsync`, das garantiert auf dem UI-Thread läuft und bei fehlendem/unsichtbarem Fenster `false` bzw. `Deny` liefert – gleiches Verhalten wie vorher. `PleasantToolApprovalPrompt.AskAsync` marshallt den Dialogaufbau jetzt ebenfalls über `Dispatcher.UIThread` (bisher wurde er direkt am Aufrufer-Thread erzeugt). Abbrüche schließen den Dialog per `Dispatcher.UIThread.Post(..., DispatcherPriority.Send)`.
+- **Gotchas:** Core-seitige Aufrufe von Host-Delegates (`IsAvailable`, `AllowedChatsChanged`) in `try/catch` kapseln – sonst reißt eine fremde UI-Exception den Polling-Loop mit. Details in `.github/skills/avalonia-agent-workspace/SKILL.md` (Gotchas → Threading).
 
 ### [2026-11-08] TZ.1–TZ.4 – Zeitpläne in natürlicher Sprache (Parser, Bausteine, Cron, Plugin)
 
