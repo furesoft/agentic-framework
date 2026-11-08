@@ -1,4 +1,4 @@
-# Master-Implementierungsplan: Avalonia AI-Agent Workspace
+﻿# Master-Implementierungsplan: Avalonia AI-Agent Workspace
 
 **Target:** C# .NET 10 (`net10.0`), Avalonia UI, Semantic Kernel, mehrere Modell-Provider (LM Studio, OpenRouter, Ollama, OpenAI-kompatibel) → siehe *Phase MP*
 **UI-Framework:** **PleasantUI** 5.2.2 (Avalonia 12, Theme + Controls) – verbindlich für alle Views
@@ -82,6 +82,8 @@ AvaloniaAgentWorkspace/
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
 | MP.10 | Token-Kosten anzeigen und pro Antwort mitschreiben | ☐ | P2 | MP.5 | Modellliste zeigt Preis pro 1 Mio. Tokens, wenn der Provider Preise publiziert · lokale Modelle zeigen „lokal (keine Kostenangabe)“ statt eines Preises · Kosten einer Antwort = `ModelPricing.EstimateCost(prompt, completion)` aus den gemeldeten Token-Zahlen · Summe pro Session in der UI sichtbar · Preise/Schätzung als solche gekennzeichnet · Tests grün |
+| MP.11 | Reasoning-Stufe: abschaltbar, niedrig, mittel, hoch (Vorbild GitHub Copilot) | ☐ | P1 | MP.5, 5.12 | `AgentConfig.ReasoningEffort` (`Default`/`Off`/`Low`/`Medium`/`High`) wird beim Request über `OpenAIPromptExecutionSettings.ReasoningEffort` (`ChatReasoningEffortLevel`) gesetzt – das Feld existiert in SK 1.82 (XML-Doku geprüft) · Auswahl unter dem Eingabefeld neben der Tool-Freigabestufe (5.12) und in der Agent-Konfiguration, Werte lokalisiert · die Stufe gilt pro Agent, kann je Sitzung übersteuert werden und wird mit der Sitzung gespeichert · bei Modellen ohne `SupportsReasoning` ist die Auswahl ausgeblendet bzw. deaktiviert mit lokalisiertem Hinweis · `Off` sendet **kein** `reasoning_effort` (Provider-Default), keinen erfundenen Wert · welcher Level der Provider akzeptiert, wird pro Profil geprüft (OpenRouter und LM Studio verhalten sich unterschiedlich); ein nicht unterstützter Wert führt zu einer lokalisierten Warnung und einer Meldung im Lauf-Protokoll, nicht zu einer stillen Änderung · die gewählte Stufe wird pro Request protokolliert (Datenquelle für 5.4/MP.12) · die vorhandene Reasoning-Anzeige füllt sich weiterhin aus dem SSE-Mitschnitt (5.9) · Tests für die Zuordnung Stufe → `ReasoningEffort` grün |
+| MP.12 | Kostenbericht: der Agent berichtet über die Kosten, die er verursacht hat | ☐ | P2 | MP.10 | Jeder Request schreibt seine Token-Nutzung (Prompt/Completion, Modell, Agent, Sitzung, Zeitpunkt) in ein Nutzungsprotokoll mit begrenzter Länge · ein eingebautes Kernel-Plugin `CostReport` stellt `get_cost_report(period)` bereit: Summen je Zeitraum, Agent und Modell inklusive Anzahl Requests · lokale Modelle erscheinen als „lokal (keine Kostenangabe)" und werden nicht mit 0 gerechnet · der Agent erzeugt den Bericht auf Anfrage im Chat als Markdown-Tabelle bzw. Adaptive Card, exportierbar als CSV/Markdown · Schätzungen sind als solche gekennzeichnet, fehlende Preise werden nicht als 0 gerechnet · Summen stammen aus den gespeicherten Nutzungsdaten, nicht aus einer Neuberechnung · alle Texte lokalisiert · Tests für Aggregation und Zeitraumfilter grün |
 
 ---
 
@@ -90,7 +92,7 @@ AvaloniaAgentWorkspace/
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
 | 4.7 | Prompt A/B Testing Workbench | ☐ | P2 | 4.2 | Compare 2 agents side-by-side |
-| 4.9 | Selbstkonfiguration: Agent ändert seine eigene Konfiguration per Semantic-Kernel-Plugin – nur nach Bestätigung | ☐ | P1 | 4.2, 5.4 | Das eingebaute Kernel-Plugin `AgentConfig` stellt dem Modell Funktionen wie `get_configuration`, `propose_change` und `apply_change` bereit (Name/Beschreibung, System-Prompt, Modell, Temperatur, MaxTokens, aktivierte Plugins) · **jede** Änderung läuft über einen Bestätigungsdialog (`PleasantUI` `ContentDialog`) und wird **erst nach Zustimmung** gespeichert – ohne Zustimmung bleibt das Profil unverändert und das Modell erhält ein Ergebnisfeld „vom Benutzer abgelehnt" statt einer Ausnahme · der Dialog zeigt eine **Vorher/Nachher-Gegenüberstellung nur der geänderten Felder** samt Agent-Name, mit den Aktionen *Übernehmen* und *Verwerfen* · das Plugin kennt das Ziel ausschließlich über das aktuell im Chat gewählte Agent-Profil (kein Agent-Id-Parameter im Funktionsaufruf), Änderungsversuche ohne gewählten Agenten werden mit lokalisierter Fehlermeldung abgewiesen · Wertgrenzen werden geprüft (Temperatur 0–2, MaxTokens > 0, Modellname nicht leer, unbekannte Plugin-Namen werden gemeldet statt still übernommen) · die Änderung ist sofort wirksam (Ablauf über `IAgentConfigStore.Save` + `AgentsChanged`) und der Chat nutzt beim nächsten Request das aktualisierte Profil · Änderungen werden pro Sitzung protokolliert (Werkzeugname, Feld, alt → neu, Entscheidung) als Datenquelle für 5.4 · `Core` bleibt UI-frei: das Plugin hängt an einer Core-Schnittstelle, die `ContentDialog`-Implementierung liegt in `src/App` und wird per DI aufgelöst; ein Host ohne Dialog bekommt eine `Null`-Umsetzung, die jede Änderung ablehnt · alle Texte lokalisiert (neue `AgentConfig.*`/`AgentSelfEdit.*`-Keys) · Tests für Vorschlagserstellung, Grenzwertprüfung, Ablehnung/Akzeptanz und Persistenz grün |
+| 4.9 | Selbstkonfiguration: Agent ändert seine eigene Konfiguration per Semantic-Kernel-Plugin – nur nach Bestätigung | ☐ | P1 | 4.2, 5.4 | Das eingebaute Kernel-Plugin `AgentConfig` stellt dem Modell Funktionen wie `get_configuration`, `propose_change` und `apply_change` bereit (Name/Beschreibung, System-Prompt, Modell, Temperatur, MaxTokens, aktivierte Plugins) · **jede** Änderung läuft über einen Bestätigungsdialog (`PleasantUI` `ContentDialog`) und wird **erst nach Zustimmung** gespeichert – ohne Zustimmung bleibt das Profil unverändert und das Modell erhält ein Ergebnisfeld „vom Benutzer abgelehnt" statt einer Ausnahme · der Dialog zeigt eine **Vorher/Nachher-Gegenüberstellung nur der geänderten Felder** samt Agent-Name, mit den Aktionen *Übernehmen* und *Verwerfen* · das Plugin kennt das Ziel ausschließlich über das aktuell im Chat gewählte Agent-Profil (kein Agent-Id-Parameter im Funktionsaufruf), Änderungsversuche ohne gewählten Agenten werden mit lokalisierter Fehlermeldung abgewiesen · Wertgrenzen werden geprüft (Temperatur 0–2, MaxTokens > 0, Modellname nicht leer, unbekannte Plugin-Namen werden gemeldet statt still übernommen) · die Änderung ist sofort wirksam (Ablauf über `IAgentConfigStore.Save` + `AgentsChanged`) und der Chat nutzt beim nächsten Request das aktualisierte Profil · Änderungen werden pro Sitzung protokolliert (Werkzeugname, Feld, alt → neu, Entscheidung) als Datenquelle für 5.4 · `Core` bleibt UI-frei: das Plugin hängt an einer Core-Schnittstelle, die `ContentDialog`-Implementierung liegt in `src/App` und wird per DI aufgelöst; ein Host ohne Dialog bekommt eine `Null`-Umsetzung, die jede Änderung ablehnt · alle Texte lokalisiert (neue `AgentConfig.*`/`AgentSelfEdit.*`-Keys) · Tests für Vorschlagserstellung, Grenzwertprüfung, Ablehnung/Akzeptanz, Persistenz **und automatischer Feldübernahme** grün · **Selbstkonfiguration wird bei jedem neuen Feature mitgedacht:** jedes neue Agent-Feld (z. B. Reasoning-Stufe MP.11, Sprachausgabe TS.2, Trigger-/Benachrichtigungsverhalten TR.1) wird in einer einzigen Feld-Registry (`AgentConfigFieldCatalog`) registriert und erscheint dadurch **ohne** Änderung am Plugin in `get_configuration`, im Vorschlag und im Bestätigungsdialog (Vorher/Nachher) · ein Test registriert ein neues Feld und weist nach, dass es vorgeschlagen, bestätigt und gespeichert wird · bleibt ein neues Feld absichtlich nicht selbstkonfigurierbar, wird das im `implemented.md`-Eintrag begründet |
 
 ---
 
@@ -111,6 +113,42 @@ AvaloniaAgentWorkspace/
 
 ---
 
+## 🔔 Phase TN: Benachrichtigungen (Toasts) & Entscheidungen ohne Chat
+
+> **Ziel:** Die App läuft im Hintergrund (Tray, ggf. ohne Hauptfenster). Der Agent meldet sich per Toast, holt sich Zustimmung für heikle Aktionen und stellt Fragen – **ohne** dass der Chat geöffnet ist. UI-Baustein ist `PleasantSnackbar` (Muster siehe `SKILL.md`).
+
+| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
+|---|------|--------|----------|--------------|---------------------|
+| TN.1 | Benachrichtigungsdienst: Core-Schnittstelle + `PleasantSnackbar`-Umsetzung | ☐ | P0 | - | `IHostNotificationService` in Core (`NotifyAsync(NotificationRequest)` → `Task<NotificationResult>`), `NotificationRequest` mit Titel, Text, Schweregrad, optionalen Aktionen (Id + Text-Key), Timeout und `RequiresDecision` · `NullHostNotificationService` + `TryAddSingleton` als Fallback für Headless/Tests · App-Umsetzung `PleasantHostNotificationService` zeigt `PleasantSnackbar.Show` mit `ButtonText`/`ButtonAction` und liefert die gedrückte Aktion zurück (Timeout oder weggewischt ⇒ `NotificationResult.None`) · Aufrufe aus beliebigem Thread werden auf den UI-Thread marshallt (`Dispatcher.UIThread`) · **Hintergrundbetrieb:** läuft die App nur im Tray, hängt die Snackbar-Queue an einem eigenen, immer vorhandenen `TopLevel` (verstecktes Host-Fenster bzw. `ChatOverlayWindow`) – ein Toast ist auch ohne sichtbares Hauptfenster zu sehen, ein Klick öffnet die App · Anzeigefehler werden geloggt und nie geworfen (der Agent darf an einer Benachrichtigung nicht scheitern) · alle Texte lokalisiert (`Notify.*`) · Tests für Request-Validierung, Fallback und Ergebnis-Zuordnung grün |
+| TN.2 | Agent fragt per Toast (Bestätigung ohne Chat) | ☐ | P0 | TN.1, 5.12 | Eingebautes Kernel-Plugin `Notify` mit `ask_user(question, options[])` und `notify_user(text)` · `ask_user` legt eine **offene Entscheidung** an, zeigt einen Toast mit den Optionen und liefert die gewählte Option als Funktionsergebnis an das Modell · bleibt die Antwort aus (Timeout, Default 5 min, konfigurierbar), erhält das Modell den Ergebnistext „keine Antwort" – **keine** Ausnahme und kein hängender Tool-Aufruf · eingehende Entscheidungen werden serialisiert, damit nicht mehrere Toasts gleichzeitig um Zustimmung bitten · eine Aktion, die laut Trigger-/Tool-Freigabestufe (5.12) bestätigt werden muss, nutzt denselben Weg („Ausführen"/„Überspringen") · jede Entscheidung wird mit Zeitpunkt, Frage, Optionen, Antwort und Quelle protokolliert (Datenquelle für TN.3 und 5.4) · alle Texte lokalisiert · Tests grün |
+| TN.3 | Benachrichtigungszentrum: Verlauf im Tray-Menü und als Seite | ☐ | P1 | TN.1, TN.2 | Benachrichtigungen und Entscheidungen werden mit Zeitpunkt, Text und Ergebnis gespeichert; die Liste ist längenbegrenzt, die ältesten fliegen raus · das Tray-Menü zeigt die letzten Einträge samt Ungelesen-Zähler und öffnet beim Klick die App · eine Seite „Benachrichtigungen" listet den Verlauf, filtert nach ungelesen und erlaubt das nachträgliche Beantworten offener Entscheidungen sowie „alle als gelesen" · unbeantwortete Entscheidungen bleiben nach einem Neustart erhalten und werden beim Start erneut angeboten · der Zähler wird live aktualisiert · alle Texte lokalisiert · Tests für Speicherung und Begrenzung grün |
+
+---
+
+## ⏰ Phase TR: Trigger & Automatik
+
+> **Abnahmefälle:** (1) Ein Trigger startet um 08:00 einen Agenten, der zu Testzwecken eine Webseite öffnet – **vor** der Ausführung fragt ein Toast nach, ob das jetzt passieren soll. (2) Beim Programmstart begrüßt ein Trigger den Nutzer und liefert das aktuelle Wetter.
+> **Abgrenzung:** Die Ausführung nutzt den bestehenden Chat-/Tool-Pfad inklusive Rechte-Prüfung (3.9/3.10) und Tool-Freigabestufe (5.12); Trigger planen nur ein.
+
+| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
+|---|------|--------|----------|--------------|---------------------|
+| TR.1 | Trigger-Modell + Scheduler (Core, UI-frei) | ☐ | P1 | TN.1 | `AgentTrigger` (Id, Name, Agent-Id, Art `Startup`/`Schedule`/`Interval`/`FileWatcher`/`Webhook`, Zeitplan, Prompt, `IsEnabled`, `ConfirmationMode` `Silent`/`Notify`/`Confirm`) wird in `AppSettings.Triggers` persistiert · ein Scheduler im Core prüft fällige Trigger (Cron-Ausdruck mit 5 Feldern) und feuert `Startup`-Trigger beim Programmstart genau einmal · überlappende Läufe desselben Triggers werden unterdrückt · der Scheduler läuft ohne UI-Thread, Aufrufe in die UI werden über den Dispatcher marshallt · Zeitplan und Fehlkonfiguration werden validiert und mit lokalisierter Meldung gemeldet; ein ungültiger Trigger wird nicht still deaktiviert · ein neues NuGet-Paket für Cron ist nur mit Begründung im `implemented.md` zulässig · Tests für Cron-Matching, Überlappungsschutz und Start-Trigger grün |
+| TR.2 | Trigger-Ausführung mit Bestätigung per Toast | ☐ | P1 | TR.1, TN.2, 5.12 | Läuft ein Trigger, wird der zugehörige Agent mit dem Trigger-Prompt gestartet; Werkzeugaufrufe laufen durch die Rechte-Prüfung (3.9/3.10) und die Freigabestufe (5.12) · im Modus `Confirm` fragt vorher ein Toast „Agent X möchte …" mit *Ausführen* / *Überspringen*; `Notify` führt aus und meldet das Ergebnis per Toast; `Silent` arbeitet ohne Hinweis · Ablehnung oder Timeout ⇒ der Lauf wird als „übersprungen" protokolliert und **nicht** ausgeführt · das Ergebnis (Kurzfassung im Toast, vollständige Antwort in der Trigger-Sitzung) landet im Benachrichtigungszentrum (TN.3) · jeder Lauf wird mit Start, Ende, Dauer und Ausgang protokolliert · Fehler im Lauf werden per Toast gemeldet, nicht verschluckt · der Ablauf funktioniert ohne geöffnetes Hauptfenster · Tests für die drei Modi grün |
+| TR.3 | Trigger-Verwaltung (UI) | ☐ | P2 | TR.1 | Seite/Einstellungsbereich zum Anlegen, Bearbeiten, Aktivieren und Löschen von Triggern (Agent-Auswahl, Art, Zeitplan mit lesbarer Vorschau des nächsten Feuerns, Prompt, Bestätigungsmodus) · Validierung inline mit lokalisierten Meldungen · „Jetzt ausführen"-Knopf zum Testen (mit Bestätigung) · Änderungen sind sofort wirksam, ohne Neustart · alle Texte lokalisiert (`Trigger.*`) · Tests für die Eingabeprüfung grün |
+
+---
+
+## 🔊 Phase TS: Sprachausgabe (Vorlesen)
+
+> **Ziel:** Antworten lassen sich auf Wunsch vorlesen – auf Knopfdruck je Nachricht und optional automatisch nach jeder Antwort. `Core` bleibt frei von UI- und Plattform-Abhängigkeiten.
+
+| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
+|---|------|--------|----------|--------------|---------------------|
+| TS.1 | Sprachausgabe-Dienst (`ISpeechSynthesisService`) | ☐ | P2 | 5.11 | `ISpeechSynthesisService` in Core (`GetVoicesAsync`, `SpeakAsync(text, voice, rate, ct)`, `StopAsync`, `IsAvailable`) mit `NullSpeechSynthesisService` als Fallback · Windows-Umsetzung in `src/App` (neues Plattform-Paket, Begründung im `implemented.md`); fehlende Stimmen oder Plattformen werden als „nicht verfügbar" gemeldet statt zu werfen · Markdown, Codeblöcke, Tabellen und Karten-JSON werden **vor** dem Vorlesen entfernt, Links als Text gesprochen, Aufzählungen als lesbare Sätze · `StopAsync` bricht sofort ab, ein neuer Aufruf ersetzt den laufenden · die Ausgabe läuft im Hintergrund und blockiert das Streaming nicht · Tests für die Textaufbereitung grün |
+| TS.2 | Vorlesen in der UI (Einzel-Nachricht und automatisch) | ☐ | P2 | TS.1 | Lautsprecher-Knopf an jeder Assistenten-Nachricht (Vorlesen/Stopp, Zustand sichtbar) · Einstellungen: Stimme, Geschwindigkeit, Lautstärke, „Antworten automatisch vorlesen" (Default aus) · Auto-Vorlesen startet erst, wenn die Antwort fertig gestreamt ist, und bricht ab, wenn eine neue Anfrage gesendet oder ein anderer Chat geöffnet wird · fehlt eine Stimme, ist der Knopf ausgeblendet und die Einstellungsseite erklärt warum (lokalisiert) · die Einstellungen sind in der Agent-Konfiguration registriert (Feld-Registry aus 4.9), damit ein Agent dauerhaft vorliest · alle Texte lokalisiert (`Speech.*`) · Tests grün |
+
+---
+
 ## ✅ Phase 7: CI/CD, Versionierung & Distribution
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
@@ -121,11 +159,12 @@ AvaloniaAgentWorkspace/
 
 ## ✅ Phase 8: Advanced Features (Post-MVP)
 
+> **Verschoben:** Feature **8.3** (Trigger System) ist als **Phase TR** ausgeplant – inklusive Bestätigung per Toast und Start-Trigger.
+
 | # | Feature | Priority | Notes |
 |---|---------|----------|-------|
 | 8.1 | Multi-Agent Workflows / Agent Swarm | P1 | Pipeline: Agent A → B → C |
 | 8.2 | Visual Graph Editor (NodeNetwork/PanAndZoom) | P2 | Drag-drop agent pipelines |
-| 8.3 | Trigger System: Cron, File Watcher, Webhooks | P2 | Background task execution |
 | 8.4 | Vector DB / RAG (Qdrant, Chroma, In-Memory) | P1 | Document memory for agents |
 | 8.6 | Token & Cost Dashboard | P2 | Usage analytics |
 
@@ -154,6 +193,7 @@ AvaloniaAgentWorkspace/
 4. Neue Sprache = **1 JSON-Datei** + 1 Eintrag in `LocalizationOptions`.
 5. Task gilt erst als fertig, wenn `dotnet build` **und** `dotnet test` grün sind.
 6. **UI-Bausteine kommen aus PleasantUI** (Theme, `NavigationView`, `ContentDialog`, `PleasantSnackbar`, `ProgressRing`, …). Keine eigenen Farb-, Radius- oder Schatten-Literale; Abweichungen nur mit Begründung im `implemented.md`-Eintrag.
+7. **Neue Agent-Einstellungen sind selbstkonfigurierbar:** Jedes neue Feld, das das Verhalten eines Agenten steuert (Modell, Temperatur, Reasoning-Stufe, Vorlesen, Trigger-/Benachrichtigungsverhalten, …), wird in der Feld-Registry aus Task 4.9 registriert – dadurch erscheint es automatisch im Selbstkonfigurations-Plugin und im Bestätigungsdialog. Ausnahmen werden im `implemented.md`-Eintrag begründet.
 
 ---
 
