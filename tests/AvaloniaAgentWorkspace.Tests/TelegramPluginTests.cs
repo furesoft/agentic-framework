@@ -8,7 +8,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Settings;
-using AvaloniaAgentWorkspace.Core.Settings;
 using AvaloniaAgentWorkspace.Telegram;
 using Xunit;
 
@@ -28,6 +27,73 @@ public sealed class TelegramPluginTests
         var result = await plugin.SendMessageAsync("hallo");
 
         Assert.Equal("Telegram.Plugin.NoChat", result);
+    }
+
+    [Fact]
+    public async Task SendMessageAsync_OutsideATelegramRun_UsesTheOnlyApprovedChat()
+    {
+        var plugin = CreatePlugin(out var channel, out var apiFactory);
+        channel.Approve(42, "Chris");
+
+        var result = await plugin.SendMessageAsync("hallo");
+
+        // The allow-list gate was passed; the factory throwing stands in for the actual send.
+        Assert.Equal(1, apiFactory.Created);
+        Assert.StartsWith("Telegram.Plugin.Failed", result);
+    }
+
+    [Fact]
+    public async Task SendMessageAsync_OutsideATelegramRun_NeedsARecipientWhenSeveralChatsAreApproved()
+    {
+        var plugin = CreatePlugin(out var channel, out var apiFactory);
+        channel.Approve(42, "Chris");
+        channel.Approve(43, "Team");
+
+        var result = await plugin.SendMessageAsync("hallo");
+
+        // The refusal names the choices, so the model can retry instead of guessing.
+        Assert.Equal("Telegram.Plugin.NeedRecipient:Chris, Team", result);
+        Assert.Equal(0, apiFactory.Created);
+    }
+
+    [Fact]
+    public async Task SendMessageAsync_OutsideATelegramRun_AcceptsAnApprovedRecipientByName()
+    {
+        var plugin = CreatePlugin(out var channel, out var apiFactory);
+        channel.Approve(42, "Chris");
+        channel.Approve(43, "Team");
+
+        var result = await plugin.SendMessageAsync("hallo", "team");
+
+        Assert.Equal(1, apiFactory.Created);
+        Assert.StartsWith("Telegram.Plugin.Failed", result);
+    }
+
+    [Fact]
+    public async Task SendMessageAsync_OutsideATelegramRun_RefusesAnUnknownRecipient()
+    {
+        var plugin = CreatePlugin(out var channel, out var apiFactory);
+        channel.Approve(42, "Chris");
+
+        var result = await plugin.SendMessageAsync("hallo", "Fremder");
+
+        Assert.Equal("Telegram.Plugin.UnknownRecipient:Fremder,Chris", result);        Assert.Equal(0, apiFactory.Created);
+    }
+
+    [Fact]
+    public async Task SendMessageAsync_InsideATelegramRun_KeepsTheCurrentChat()
+    {
+        var plugin = CreatePlugin(out var channel, out var apiFactory);
+        channel.Approve(42, "Chris");
+
+        using (TelegramRunScope.Begin(42))
+        {
+            // "Team" is not approved at all: if the recipient had won, the call would be refused.
+            var result = await plugin.SendMessageAsync("hallo", "Team");
+
+            Assert.Equal(1, apiFactory.Created);
+            Assert.StartsWith("Telegram.Plugin.Failed", result);
+        }
     }
 
     [Fact]

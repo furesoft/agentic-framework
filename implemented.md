@@ -12,6 +12,7 @@
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
 | 2026-11-10 | TR-Delivery | Trigger-Ergebnisse lassen sich zusätzlich an einen freigegebenen Telegram-Chat zustellen – ohne dass Core die Telegram-Welt kennt | ✅ |
+| 2026-11-08 | TG-Send-Direct | `send_telegram_message` funktioniert jetzt auch aus dem Desktop-Chat: der Agent nennt einen freigegebenen Chat (Name oder Id), die Allow-List bleibt die Grenze | ✅ |
 | 2026-11-10 | TG-Model-Click | Der Klick auf einen Modell-Knopf im Telegram-Chat wechselt jetzt wirklich das Modell und meldet sich sichtbar zurück (Toast + umgeschriebene Liste ohne Tasten + Antwortnachricht) | ✅ |
 | 2026-11-10 | BUG-AVLN5001 | `NotificationHostWindow` nutzt `WindowDecorations` statt des in Avalonia 12 veralteten `SystemDecorations` – Warnung AVLN5001 weg | ✅ |
 | 2026-11-09 | UI-Nav | Telegram-Seite hängt jetzt als Unterpunkt unter *Einstellungen*; der Eintrag *Einstellungen* ist ein reiner Container mit den Kindern *Allgemein* und *Telegram* | ✅ |
@@ -185,6 +186,29 @@
   - PleasantUI-`ContentDialog` (5.3.1) hat **kein** `Title`-Property – die Überschrift ist ein `TextBlock` im `Content`-StackPanel; Buttons müssen **nach** dem Dialog erzeugt werden, weil sie `dialog.CloseAsync(result)` referenzieren.
   - `Dispatcher.UIThread.InvokeAsync(() => ShowAsync(...))` liefert bereits `Task<bool>` (der Dispatcher entpackt), ein zweites `await` würde auf `bool` laufen – genau der Compilerfehler CS1929.
   - Das Label des Entzugs-Buttons kommt als `RevokeLabel` aus dem Listeneintrag; eine `$parent[UserControl]`-Bindung auf das ViewModel wäre unnötig fragil.
+
+### [2026-11-08] TG-Send-Direct – Telegram-Nachrichten auch aus dem Desktop-Chat
+
+**Status:** ✅ (868 Tests grün, Build 0 Fehler, Lokalisierungs-Check grün)
+
+**Problem:** Im Desktop-Chatfenster sagte der Agent auf „schick mir eine Telegram-Nachricht“ nur, es gäbe keinen Telegram-Chat-Kontext. `send_telegram_message` las den Chat ausschließlich aus `TelegramRunScope`, das nur die Bridge setzt.
+
+**Lösung:** Die Kernel-Funktion nimmt ein optionales `recipient` (Anzeigename oder Chat-Id). Außerhalb eines Telegram-Laufs wird daraus ein erlaubter Chat aufgelöst; ist genau ein Chat freigegeben und kein Empfänger genannt, wird dieser genommen. Bei mehreren Chats ohne Angabe oder einem unbekannten Namen verweigert die Funktion den Versand **und nennt die freigegebenen Chat-Namen**, damit das Modell sofort mit gültigem Empfänger erneut senden kann. Innerhalb eines Laufs gewinnt weiterhin der laufende Chat, ein `recipient` kann eine Antwort also nicht in einen anderen Chat umleiten.
+
+**Dateien:**
+- `src/Telegram/TelegramPlugin.cs` – zweiter Parameter `recipient`, `ResolveRecipient`/`ParseChatId`, Bestätigung mit Chat-Namen (`Telegram.Plugin.SentTo`)
+- `src/Core/Localization/Lang/de.json`, `en.json` – `Telegram.Plugin.NeedRecipient`, `Telegram.Plugin.UnknownRecipient`, `Telegram.Plugin.SentTo`, schärferer Text für `Telegram.Plugin.NoChat`
+- `tests/…/TelegramPluginTests.cs` – 5 neue Tests (einziger freigegebener Chat, mehrere Chats ohne Angabe, Treffer per Name, unbekannter Empfänger, laufender Chat gewinnt)
+
+**Entscheidungen:**
+- **Allow-List bleibt die Grenze:** Der Empfänger wird gegen `AllowedChats` aufgelöst (Name case-insensitiv, Id ordinal) – ein vom Modell erfundener Chat wird abgelehnt, statt gesendet zu werden.
+- **Kein stiller Default bei Mehrdeutigkeit:** Bei zwei oder mehr freigegebenen Chats ohne `recipient` sendet die Funktion nichts, sondern liefert `Telegram.Plugin.NeedRecipient` mit den Chat-Namen – der Agent kann den Aufruf selbst korrigieren.
+- **Laufender Chat hat Vorrang:** Auch mit `recipient` schreibt ein Telegram-Lauf in den Chat, aus dem er kam.
+
+**Gotchas:**
+- Die Prüfreihenfolge ist Text → Empfänger → Token → Allow-List; ein leerer Text muss vor dem Empfänger geprüft werden, sonst ändert sich die Antwort für bestehende Aufrufer.
+- `EchoLocalizationService.Get` hängt Argumente mit `:` an den Key – Tests prüfen daher `"Telegram.Plugin.UnknownRecipient:Fremder,Chris"` (die Auswahlliste wird mit `", "` verbunden).
+- `chatId` als `long?` erzeugte CS8629 bei `chatId.Value`; eine lokale `long chatId` (Zuweisung in beiden Zweigen) hält die Nullable-Analyse sauber.
 
 ### [2026-11-10] TR-Delivery – Trigger-Ergebnisse an einen Telegram-Chat zustellen
 
