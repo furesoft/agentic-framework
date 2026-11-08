@@ -11,6 +11,10 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | PLUGIN-OCR | Eingebautes Plugin `Ocr`: `read_image_text` liest Text aus Bildern, `read_screen_text` aus dem aktiven oder einem gesuchten Fenster; ohne Vision-Modell wird ein gesendetes Bild automatisch per OCR beschrieben, optional immer (Einstellung) | ✅ |
+| 2026-11-11 | PLUGIN-ARCHIVE | Eingebautes Plugin `Archive`: `list_archive`/`read_archive_entry` für zip, tar, tar.gz und tgz, rein lesend mit Größen- und Eintragsdeckel | ✅ |
+| 2026-11-11 | PLUGIN-ENVIRONMENT | Eingebautes Plugin `Environment`: `get_environment_variable`/`list_environment_variables`/`find_executable`, sensible Werte maskiert | ✅ |
+| 2026-11-11 | PLUGIN-FILEIO-METADATA | `FileIO` kennt jetzt `get_file_info`, `get_file_hash` (md5/sha1/sha256) und `diff_files` – Metadaten und Vergleiche ohne Volltext zu lesen | ✅ |
 | 2026-11-11 | PLUGIN-GREP | Eingebautes Plugin `Grep`: `grep_search`/`grep_list_files`/`grep_count` durchsuchen den Arbeitsbereich rein lesend nach Text oder Regex (Literal-, Ganzwort-, Groß-/Kleinschreibungs-Option, Glob, Kontextzeilen, Build-Ordner und Binärdateien übersprungen) | ✅ |
 | 2026-11-11 | PLUGIN-INSTALLED-PROGRAMS | Eingebautes Plugin `InstalledPrograms`: `list_installed_programs` liest die Windows-Deinstallations-Keys, rein lesend, ohne Rückfrage nutzbar | ✅ |
 | 2026-11-11 | PLUGIN-INSTALLED-PROGRAMS-SEARCH | `list_installed_programs` kann mehrere Suchwörter (beliebige Reihenfolge) und schlägt bei Teiltreffern ähnliche Programmnamen vor | ✅ |
@@ -165,6 +169,40 @@
 ---
 
 ## Details
+
+### [2026-11-11] PLUGIN-OCR, PLUGIN-ARCHIVE, PLUGIN-ENVIRONMENT, PLUGIN-FILEIO-METADATA – Bildtext, Archive, Umgebung, Datei-Metadaten
+
+**Status:** ✅ (Build 0 Fehler, 1131 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** „implementiere ein ocr tool. dabei kann ich einfach ein bild im chat oder telegram senden und wird falls kein vision modell aktiv ist mit ocr gemacht oder wenn der nutzer das wünscht. außerdem dateimetadaten tools, archiv und environment lesen“
+
+**Geänderte Dateien:**
+`src/Core/Interfaces/IOcrService.cs` (neu), `src/Core/Services/NullOcrService.cs` (neu),
+`src/Core/Plugins/BuiltIn/{OcrPlugin,ArchivePlugin,EnvironmentPlugin}.cs` (neu),
+`src/Core/Plugins/BuiltIn/FileIOPlugin.cs`, `src/Core/Plugins/BuiltIn/BuiltInPlugins.cs`,
+`src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/Core/Services/SemanticKernelService.cs`,
+`src/Core/Settings/AppSettings.cs`, `src/Core/Localization/Lang/{de,en}.json`,
+`src/App/Services/WindowsOcrService.cs` (neu), `src/App/App.axaml.cs`,
+`src/App/Views/SettingsView.axaml`, `src/App/ViewModels/SettingsViewModel.cs`,
+`src/App/AvaloniaAgentWorkspace.App.csproj`,
+`tests/…/{OcrPluginTests,ArchivePluginTests,EnvironmentPluginTests,FileIOToolTests}.cs` (neu),
+`tests/…/{BuiltInPluginTests,ToolSafetyTests}.cs`, `.github/skills/avalonia-agent-workspace/SKILL.md`.
+
+**Entscheidungen:**
+- **OCR hinter einer Schnittstelle:** `IOcrService` liegt in Core und bleibt portabel; der Host registriert `WindowsOcrService` (`Windows.Media.Ocr`) und gewinnt gegen das in Core per `TryAddSingleton` hinterlegte `NullOcrService`. Core baut damit weiterhin ohne Windows-SDK.
+- **Bilder aus Chat und Telegram landen automatisch in OCR:** `SemanticKernelService` prüft beim Anhängen, ob das antwortende Modell Vision hat. Ohne Vision wird der Bildtext per OCR in die Nachricht geschrieben (`Chat.Attachment.ImageText`) statt das Bild roh zu senden; mit Vision geht das Bild wie bisher raus. `AppSettings.OcrImagesAlways` (Schalter in den Einstellungen) schaltet OCR **zusätzlich** ein – dann steht der abgelesene Text auch bei Vision-Modellen neben dem Bild.
+- **OCR-Fehler dürfen den Chat nicht abbrechen:** Ein fehlendes Sprachpaket oder ein kaputtes Bild führt zu einem lokalisierten Hinweis, nicht zu einer Exception – `TryOcrAsync` fängt alles außer Abbruch ab.
+- **Archive ohne Fremdpaket:** `System.IO.Compression` (zip) und `System.Formats.Tar` + `GZipStream` (tar/tgz) reichen. Pfad-Traversal beim Lesen einzelner Einträge wird über `GetFullPath` + Präfixvergleich verhindert.
+- **Umgebungsvariablen maskiert:** Namen mit `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PWD`, `CREDENTIAL` werden in der Liste als `***` ausgegeben. `get_environment_variable` liefert den echten Wert nur bei exakter Namensnennung – so kann der Agent arbeiten, ohne dass Geheimnisse versehentlich im Verlauf landen.
+- **Datei-Metadaten statt Volltext:** `get_file_info` meldet Größe, Endung, Zeitstempel und – nur bei Textdateien – die Zeilenzahl. `get_file_hash` erlaubt Vergleich zweier Dateien ohne Inhalt; die Antwort ist `algo:hex`, ein unbekannter Algorithmus ergibt einen Hinweis statt einer Exception. `diff_files` listet nur die abweichenden Zeilen mit `-`/`+`.
+- **Werkzeugnamen ohne Schreib-Verb:** Alle neuen Funktionen beginnen mit `read_`/`list_`/`get_`/`find_`/`diff_`, damit `ToolSafety.IsReadOnly` sie ohne Rückfrage durchlässt.
+
+**Gotchas:**
+- **Windows-TFM in der App:** `Windows.Media.Ocr` gibt es nur im Windows-Zielframework. Die App zielt jetzt auf `net10.0-windows10.0.19041.0` mit `EnableWindowsTargeting`, `RuntimeIdentifiers` ist auf `win-x64` festgenagelt (die Targets aus `MrtCore.PriGen.targets` setzen sonst `win10-*`-RIDs, die der SDK nicht mehr kennt – NETSDK1083).
+- **`Microsoft.WindowsAppSDK` als reine `PackageReference` mit `ExcludeAssets="all"`:** Das Paket kommt transitiv über Iciclecreek → LibVLCSharp und zieht MSBuild-Targets mit, die `Microsoft.Build.AppxPackage.dll` aus Visual Studio erwarten (MSB4062). Die direkte Referenz ohne Assets unterdrückt den Import, ohne die Laufzeit zu ändern.
+- Die OCR-Engine muss zuerst `AvailableRecognizerLanguages` befragen; auf Systemen ohne Sprachpaket meldet `IsSupported == false` und das Plugin antwortet mit `Plugin.BuiltIn.Ocr.NotSupported` statt zu scheitern.
+- Bildgröße und Kantenlänge sind gedeckelt (20 MB, 1600 px), sonst kostet ein Screenshot eines 4K-Monitors mehr Tokens als die eigentliche Frage.
+- `Test-Localization.ps1` meldet `Plugin.BuiltIn.Archive.ReadFailed` und `Plugin.BuiltIn.Ocr.CaptureFailed` als „nie referenziert“, obwohl beide über `Text("…")` benutzt werden – bekannte Erkennungslücke des Skripts, kein Fehler.
 
 ### [2026-11-11] PLUGIN-GREP – Werkzeug „Textsuche“ (grep)
 

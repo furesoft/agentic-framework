@@ -53,6 +53,18 @@ public sealed class AppSettings
     /// </remarks>
     public string GlobalSystemPrompt { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Whether the text in a sent picture is always recognized and handed to the model, even when
+    /// the answering model reads images itself.
+    /// </summary>
+    /// <remarks>
+    /// The default is <see langword="false"/>: a vision model gets the picture alone, which is
+    /// better for layout questions. Turning it on adds the recognized characters next to the
+    /// picture, which helps with small print, invoices and screenshots of code. A model without
+    /// vision ignores this flag and always falls back to the recognized text.
+    /// </remarks>
+    public bool OcrImagesAlways { get; set; }
+
     /// <summary>Optional data directory; empty means the default under <c>%APPDATA%</c>.</summary>
     public string? DataDirectory { get; set; }
 

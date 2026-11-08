@@ -168,6 +168,10 @@ public partial class App : Application
         // service so the settings page can offer the switch.
         services.AddSingleton<IAutostartService, WindowsAutostartService>();
 
+        // Text recognition needs the WinRT projection, which only this layer references. Registered
+        // after the core, so this registration wins over the core no-op engine.
+        services.AddSingleton<IOcrService, WindowsOcrService>();
+
         // The only place that knows about the packaging library: it reads the release feed
         // described by UpdateFeedSettings and replaces the core no-op installer.
         services.AddSingleton<UpdateFeedSettings>(UpdateFeedSettings.Default);

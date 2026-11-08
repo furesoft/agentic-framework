@@ -1,7 +1,22 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <!--
+      The Windows target framework is required for the WinRT projection of the operating system,
+      which supplies the OCR engine (Windows.Media.Ocr) and the bitmap decoder. The core stays on
+      plain net10.0 so it keeps building on any platform; EnableWindowsTargeting keeps the Linux
+      build agent of CI working, because nothing WinRT is executed there.
+    -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!--
+      The Windows target framework makes LibVLCSharp (pulled in by the Adaptive Card renderer)
+      resolve its Windows-WinUI asset, which drags in Microsoft.WindowsAppSDK. That package is not
+      used here at all, but its MrtCore targets predefine the ancient win10-* runtime identifiers,
+      which the portable RID graph of modern SDKs rejects. Pinning the identifier keeps the WinAppSDK
+      defaults from applying and matches the only platform that is shipped.
+    -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
@@ -24,6 +39,13 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <!-- Renders Adaptive Cards (agent card responses) as Avalonia controls. -->
     <PackageReference Include="Iciclecreek.AdaptiveCards.Rendering.Avalonia" Version="1.0.4" />
+    <!--
+      Pinned to keep it out of the build: the card renderer pulls LibVLCSharp, whose Windows-WinUI
+      asset depends on the Windows App SDK. Its MSBuild targets expect the AppX tooling of a Visual
+      Studio installation (Microsoft.Build.AppxPackage) and would break every plain dotnet build.
+      Nothing in this app is packaged as MSIX, so the package is stripped down to nothing.
+    -->
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.1.1" ExcludeAssets="all" />
     <!--
       The renderer builds its controls at runtime with AvaloniaRuntimeXamlLoader.
       Its own dependency (min. 11.1.1) would otherwise win, so the loader would not

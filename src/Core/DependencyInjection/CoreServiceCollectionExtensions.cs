@@ -122,6 +122,11 @@ public static class CoreServiceCollectionExtensions
         // keeps the trigger feature free of transport knowledge.
         services.TryAddSingleton<ITriggerDelivery, NullTriggerDelivery>();
 
+        // Text recognition in pictures. The core cannot ship an engine (the OCR of the operating
+        // system needs a platform-specific target framework), so the host replaces this no-op with
+        // a real implementation. TryAdd keeps an already registered one intact.
+        services.TryAddSingleton<IOcrService>(NullOcrService.Instance);
+
         // Executes one trigger through the normal chat path, including the permission check.
         // The kernel resolves the trigger service (its scheduling plugin), so the runner must not
         // resolve the kernel eagerly - that would be a dependency cycle.
@@ -162,7 +167,8 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<ToolApprovalFunctionFilter>(),
                 sp.GetRequiredService<IModelMetadataSource>(),
                 sp.GetRequiredService<IChatAttachmentStore>(),
-                sp.GetService<ILocalizationService>());
+                sp.GetService<ILocalizationService>(),
+                sp.GetService<IOcrService>());
 
             foreach (var (name, plugin) in BuiltInPlugins.Create(
                 settingsService,
@@ -178,6 +184,7 @@ public static class CoreServiceCollectionExtensions
                 installedPrograms: sp.GetService<IInstalledProgramProvider>(),
                 windows: sp.GetService<IWindowEnumerator>(),
                 screenCapture: sp.GetService<IScreenCaptureService>(),
+                ocr: sp.GetService<IOcrService>(),
                 supportsVision: () =>
                 {
                     var metadata = sp.GetService<IModelMetadataSource>();

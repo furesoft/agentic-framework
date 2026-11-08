@@ -28,6 +28,9 @@ public static class BuiltInPlugins
     public const string NotesPluginName = NotesPlugin.PluginName;
     public const string WindowPluginName = WindowContextPlugin.PluginName;
     public const string TasksPluginName = TasksPlugin.PluginName;
+    public const string OcrPluginName = OcrPlugin.PluginName;
+    public const string ArchivePluginName = ArchivePlugin.PluginName;
+    public const string EnvironmentPluginName = EnvironmentPlugin.PluginName;
 
     /// <summary>
     /// Gets the names of all bundled plugins. Used to tell built-in references in an agent card
@@ -50,6 +53,9 @@ public static class BuiltInPlugins
         NotesPluginName,
         WindowPluginName,
         TasksPluginName,
+        ArchivePluginName,
+        EnvironmentPluginName,
+        OcrPluginName,
         UtcpBridgePluginName,
     ];
 
@@ -76,6 +82,7 @@ public static class BuiltInPlugins
         IInstalledProgramProvider? installedPrograms = null,
         IWindowEnumerator? windows = null,
         IScreenCaptureService? screenCapture = null,
+        IOcrService? ocr = null,
         Func<bool>? supportsVision = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -107,6 +114,14 @@ public static class BuiltInPlugins
                 supportsVision,
                 localization)),
             (TasksPluginName, new TasksPlugin(localization)),
+            (ArchivePluginName, new ArchivePlugin(workspace, localization)),
+            (EnvironmentPluginName, new EnvironmentPlugin(localization)),
+            (OcrPluginName, new OcrPlugin(
+                workspace,
+                ocr,
+                screenCapture,
+                windows,
+                localization)),
         };
 
         if (decisions is not null && localization is not null)

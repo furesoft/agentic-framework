@@ -219,6 +219,11 @@
                 <Button Content="{Binding InsertGlobalPromptTemplateLabel}"
                         Command="{Binding InsertGlobalPromptTemplateCommand}"
                         HorizontalAlignment="Left" />
+                <CheckBox Content="{Binding OcrImagesAlwaysLabel}"
+                          IsChecked="{Binding OcrImagesAlways, Mode=TwoWay}" />
+                <TextBlock Text="{Binding OcrImagesAlwaysHint}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Spacing="8">

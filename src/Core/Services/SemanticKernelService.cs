@@ -46,6 +46,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     private readonly IModelMetadataSource? _metadata;
     private readonly IChatAttachmentStore? _attachments;
     private readonly ILocalizationService? _localization;
+    private readonly IOcrService? _ocr;
     private readonly List<KernelPlugin> _plugins = [];
     private readonly Lock _sync = new();
 
@@ -85,6 +86,10 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     /// <param name="localization">
     /// Optional localization. Used for the placeholder that replaces a picture the model cannot read.
     /// </param>
+    /// <param name="ocr">
+    /// Optional text recognition. Lets a model without vision answer questions about a sent picture
+    /// without the host knowing any engine of its own.
+    /// </param>
     public SemanticKernelService(
         IAppSettingsService settings,
         IModelProviderCatalog providers,
@@ -92,7 +97,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         IFunctionInvocationFilter? functionInvocationFilter = null,
         IModelMetadataSource? metadata = null,
         IChatAttachmentStore? attachments = null,
-        ILocalizationService? localization = null)
+        ILocalizationService? localization = null,
+        IOcrService? ocr = null)
     {
         _settings = settings;
         _providers = providers;
@@ -101,6 +107,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         _metadata = metadata;
         _attachments = attachments;
         _localization = localization;
+        _ocr = ocr;
 
         // A profile switch must not be hidden behind a stale kernel, and the service cannot know
         // whether the fingerprint changed without being told.
@@ -216,7 +223,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         ICollection<ToolImage>? toolImages = null)
     {
         var kernel = GetKernel();
-        var chat = BuildChatHistory(history, agent, systemHint);
+        var chat = await BuildChatHistoryAsync(history, agent, systemHint, cancellationToken).ConfigureAwait(false);
         var executionSettings = CreateExecutionSettings(kernel, agent);
         var chatService = kernel.GetRequiredService<IChatCompletionService>();
 
@@ -258,7 +265,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         ICollection<ToolImage>? toolImages = null)
     {
         var kernel = GetKernel();
-        var chat = BuildChatHistory(history, agent, systemHint);
+        var chat = await BuildChatHistoryAsync(history, agent, systemHint, cancellationToken).ConfigureAwait(false);
         var executionSettings = CreateExecutionSettings(kernel, agent);
         var chatService = kernel.GetRequiredService<IChatCompletionService>();
 
@@ -622,10 +629,11 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
             : FunctionChoiceBehavior.Auto(functions, autoInvoke: true);
     }
 
-    private ChatHistory BuildChatHistory(
+    private async Task<ChatHistory> BuildChatHistoryAsync(
         IEnumerable<ChatMessageModel> messages,
         AgentConfig? agent,
-        string? systemHint = null)
+        string? systemHint = null,
+        CancellationToken cancellationToken = default)
     {
         var history = new ChatHistory();
 
@@ -649,7 +657,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                     history.Add(new ChatMessageContent(AuthorRole.Tool, message.Content));
                     break;
                 default:
-                    AddUserMessage(history, message, answerModel);
+                    await AddUserMessageAsync(history, message, answerModel, cancellationToken)
+                        .ConfigureAwait(false);
                     break;
             }
         }
@@ -709,11 +718,22 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     /// the file is still on disk. Otherwise the picture is described in words, so the model knows
     /// that something was sent without being handed content it cannot interpret - a silent drop
     /// would make the answer look wrong to the user.
+    /// <para>
+    /// When the host can recognize text in pictures, that text is used twice: it replaces the plain
+    /// placeholder for a model without vision, and it is appended to the picture for a vision model
+    /// if the user asked for it in the settings (<see cref="AppSettings.OcrImagesAlways"/>). The
+    /// second case covers the small print a vision model tends to skip.
+    /// </para>
     /// </remarks>
     /// <param name="history">Conversation to append to.</param>
     /// <param name="message">Message to add.</param>
     /// <param name="answerModel">Identifier of the model that answers this request.</param>
-    private void AddUserMessage(ChatHistory history, ChatMessageModel message, string? answerModel)
+    /// <param name="cancellationToken">Cancellation token.</param>
+    private async Task AddUserMessageAsync(
+        ChatHistory history,
+        ChatMessageModel message,
+        string? answerModel,
+        CancellationToken cancellationToken)
     {
         var images = message.Attachments?.Where(static attachment =>
             attachment.Kind == ChatAttachmentKind.Image).ToList();
@@ -725,20 +745,77 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         }
 
         var supportsVision = SupportsVision(answerModel);
+        var alwaysOcr = _settings.Current.OcrImagesAlways;
         var items = new ChatMessageContentItemCollection { new TextContent(message.Content) };
 
         foreach (var image in images)
         {
-            if (supportsVision && TryReadImage(image) is { } data)
+            var data = TryReadImage(image);
+
+            if (supportsVision && data is not null)
             {
                 items.Add(new ImageContent(data, image.MimeType));
+            }
+
+            if (supportsVision && !alwaysOcr)
+            {
                 continue;
             }
 
-            items.Add(new TextContent(DescribeImage(image)));
+            var text = await TryOcrAsync(image, data, cancellationToken).ConfigureAwait(false);
+
+            if (supportsVision)
+            {
+                // The picture already travelled along; the text only adds what the model might miss.
+                if (text is not null)
+                {
+                    items.Add(new TextContent(DescribeImageText(image, text)));
+                }
+
+                continue;
+            }
+
+            items.Add(new TextContent(text is null
+                ? DescribeImage(image)
+                : DescribeImageText(image, text)));
         }
 
         history.Add(new ChatMessageContent(AuthorRole.User, items));
+    }
+
+    /// <summary>Reads the text of a picture with the OCR engine of the host, when there is one.</summary>
+    /// <param name="attachment">Stored picture.</param>
+    /// <param name="data">Already read bytes, or <see langword="null"/> to read them here.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The recognized text, or <see langword="null"/> when there is none.</returns>
+    private async Task<string?> TryOcrAsync(
+        ChatAttachment attachment,
+        byte[]? data,
+        CancellationToken cancellationToken)
+    {
+        if (_ocr is null || !_ocr.IsSupported)
+        {
+            return null;
+        }
+
+        data ??= TryReadImage(attachment);
+
+        if (data is null or { Length: 0 })
+        {
+            return null;
+        }
+
+        try
+        {
+            var text = await _ocr.RecognizeAsync(data, cancellationToken).ConfigureAwait(false);
+
+            return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogDebug(ex, "Die Texterkennung für {File} ist fehlgeschlagen.", attachment.FileName);
+            return null;
+        }
     }
 
     /// <summary>Reads the bytes of a stored picture; a missing file is not an error.</summary>
@@ -765,6 +842,14 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     private string DescribeImage(ChatAttachment attachment)
         => _localization?.Get("Chat.Attachment.ImageNotSupported", attachment.FileName)
            ?? $"[{attachment.FileName}]";
+
+    /// <summary>Wraps recognized text so the model can tell it apart from the user's own words.</summary>
+    /// <param name="attachment">Picture the text belongs to.</param>
+    /// <param name="text">Recognized text.</param>
+    /// <returns>The labelled text block.</returns>
+    private string DescribeImageText(ChatAttachment attachment, string text)
+        => _localization?.Get("Chat.Attachment.ImageText", attachment.FileName, text)
+           ?? $"[{attachment.FileName} - recognized text]{Environment.NewLine}{text}";
 
     /// <summary>Tells whether a model reads pictures according to the local model database.</summary>
     /// <param name="modelId">Identifier of the answering model, or <see langword="null"/> for the profile one.</param>

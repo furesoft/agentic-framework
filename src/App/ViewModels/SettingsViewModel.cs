@@ -82,6 +82,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _theme = _settings.Current.Theme;
         _dataDirectory = _settings.Current.DataDirectory ?? string.Empty;
         _globalSystemPrompt = _settings.Current.GlobalSystemPrompt ?? string.Empty;
+        _ocrImagesAlways = _settings.Current.OcrImagesAlways;
 
         _isSystemTheme = _theme is not ("Light" or "Dark");
         _isLightTheme = _theme == "Light";
@@ -169,6 +170,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
     /// </summary>
     [ObservableProperty]
     private string _globalSystemPrompt;
+
+    /// <summary>
+    /// Whether the text of a sent picture is recognized even when the model reads pictures itself.
+    /// </summary>
+    [ObservableProperty]
+    private bool _ocrImagesAlways;
 
     /// <summary>Gets or sets the outcome of the last connection test.</summary>
     [ObservableProperty]
@@ -341,6 +348,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     /// <summary>Heading of the section with the instructions shared by all agents.</summary>
     public string GlobalSystemPromptLabel => _localization["Settings.GlobalPrompt"];
+
+    /// <summary>Label of the switch that also recognizes text in pictures for a vision model.</summary>
+    public string OcrImagesAlwaysLabel => _localization["Settings.Chat.OcrAlwaysLabel"];
+
+    /// <summary>Explains when the switch helps.</summary>
+    public string OcrImagesAlwaysHint => _localization["Settings.Chat.OcrAlwaysHint"];
 
     /// <summary>Explains what the shared instructions are used for.</summary>
     public string GlobalSystemPromptHint => _localization["Settings.GlobalPromptHint"];
@@ -632,6 +645,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _settings.Save();
     }
 
+    partial void OnOcrImagesAlwaysChanged(bool value)
+    {
+        _settings.Current.OcrImagesAlways = value;
+        _settings.Save();
+    }
+
     /// <summary>
     /// Fills the field with a ready-made block that covers the two things users ask for most: the
     /// answer language and the tone. It is a starting point, not a fixed preset - the text stays
@@ -919,6 +938,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(GlobalSystemPromptHint));
         OnPropertyChanged(nameof(GlobalSystemPromptPlaceholder));
         OnPropertyChanged(nameof(InsertGlobalPromptTemplateLabel));
+        OnPropertyChanged(nameof(OcrImagesAlwaysLabel));
+        OnPropertyChanged(nameof(OcrImagesAlwaysHint));
         OnPropertyChanged(nameof(UpdatesLabel));
         OnPropertyChanged(nameof(CheckUpdatesLabel));
         OnPropertyChanged(nameof(UpdateCurrentVersionLabel));

@@ -25,6 +25,16 @@ public sealed class ToolSafetyTests
     [InlineData("WebScraper.scrape_text")]
     [InlineData("UtcpBridge.list_tools")]
     [InlineData("Processes.get_process_info")]
+    [InlineData("Archive.list_archive")]
+    [InlineData("Archive.read_archive_entry")]
+    [InlineData("Environment.list_environment_variables")]
+    [InlineData("Environment.get_environment_variable")]
+    [InlineData("Environment.find_executable")]
+    [InlineData("Ocr.read_image_text")]
+    [InlineData("Ocr.read_screen_text")]
+    [InlineData("FileIO.get_file_info")]
+    [InlineData("FileIO.get_file_hash")]
+    [InlineData("FileIO.diff_files")]
     [InlineData("Time.GetCurrentTime")]
     public void IsReadOnly_AcceptsReadVerbs(string functionName)
         => Assert.True(ToolSafety.IsReadOnly(functionName));

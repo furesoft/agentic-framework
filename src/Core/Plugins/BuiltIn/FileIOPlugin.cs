@@ -139,6 +139,209 @@ public sealed class FileIOPlugin
         return true;
     }
 
+    /// <summary>Reports the metadata of a file or directory.</summary>
+    /// <param name="relativePath">Path relative to the workspace root.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>
+    /// Size, timestamps, extension and - for text files - the line count, one item per line.
+    /// </returns>
+    [KernelFunction("get_file_info")]
+    [Description("Reports size, creation and modification time, extension and (for text files) the line count of a file or directory. Use it before reading a file to decide whether reading it is worth it.")]
+    public async Task<string> GetFileInfoAsync(
+        [Description("Path relative to the workspace root.")] string relativePath,
+        CancellationToken cancellationToken = default)
+    {
+        var fullPath = ResolvePath(relativePath);
+
+        if (Directory.Exists(fullPath))
+        {
+            var directory = new DirectoryInfo(fullPath);
+            var entries = directory.EnumerateFileSystemInfos().Take(MaxSearchHits + 1).ToList();
+            var builder = new System.Text.StringBuilder();
+
+            builder.Append("kind: directory\n");
+            builder.Append("path: ").Append(Path.GetRelativePath(_root, fullPath)).Append('\n');
+            builder.Append("created: ").Append(FormatTimestamp(directory.CreationTimeUtc)).Append('\n');
+            builder.Append("modified: ").Append(FormatTimestamp(directory.LastWriteTimeUtc)).Append('\n');
+            builder.Append("entries: ").Append(entries.Count > MaxSearchHits ? $">{MaxSearchHits}" : entries.Count).Append('\n');
+
+            return builder.ToString().TrimEnd('\n');
+        }
+
+        if (!File.Exists(fullPath))
+        {
+            throw new FileNotFoundException($"File not found: '{relativePath}'.", fullPath);
+        }
+
+        var file = new FileInfo(fullPath);
+        var text = new System.Text.StringBuilder();
+
+        text.Append("kind: file\n");
+        text.Append("path: ").Append(Path.GetRelativePath(_root, fullPath)).Append('\n');
+        text.Append("size: ").Append(file.Length).Append(" bytes\n");
+        text.Append("extension: ").Append(file.Extension).Append('\n');
+        text.Append("created: ").Append(FormatTimestamp(file.CreationTimeUtc)).Append('\n');
+        text.Append("modified: ").Append(FormatTimestamp(file.LastWriteTimeUtc)).Append('\n');
+
+        if (file.Length is > 0 and <= MaxSearchFileBytes && await LooksLikeTextAsync(fullPath, cancellationToken).ConfigureAwait(false))
+        {
+            var lineCount = await CountLinesAsync(fullPath, cancellationToken).ConfigureAwait(false);
+            text.Append("lines: ").Append(lineCount).Append('\n');
+        }
+
+        return text.ToString().TrimEnd('\n');
+    }
+
+    /// <summary>Computes a hash of a file.</summary>
+    /// <param name="relativePath">Path relative to the workspace root.</param>
+    /// <param name="algorithm">Hash algorithm; <c>md5</c>, <c>sha1</c> or <c>sha256</c>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The lower-case hex digest, or a localized hint for an unknown algorithm.</returns>
+    [KernelFunction("get_file_hash")]
+    [Description("Computes a hash of a file so two files can be compared without reading them. Supported algorithms are md5, sha1 and sha256.")]
+    public async Task<string> GetFileHashAsync(
+        [Description("Path relative to the workspace root.")] string relativePath,
+        [Description("Hash algorithm: 'md5', 'sha1' or 'sha256'. Defaults to sha256.")] string algorithm = "sha256",
+        CancellationToken cancellationToken = default)
+    {
+        var fullPath = ResolvePath(relativePath);
+
+        if (!File.Exists(fullPath))
+        {
+            throw new FileNotFoundException($"File not found: '{relativePath}'.", fullPath);
+        }
+
+        var normalized = (algorithm ?? string.Empty).Trim().Replace("-", string.Empty).ToLowerInvariant();
+        await using var stream = File.OpenRead(fullPath);
+
+        byte[] hash;
+
+        switch (normalized)
+        {
+            case "" or "sha256":
+                hash = await System.Security.Cryptography.SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+                break;
+            case "md5":
+                hash = await System.Security.Cryptography.MD5.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+                break;
+            case "sha1":
+                hash = await System.Security.Cryptography.SHA1.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+                break;
+            default:
+                return _localization?.Get("Plugin.BuiltIn.FileIO.HashAlgorithmUnsupported", algorithm)
+                    ?? $"Unsupported hash algorithm '{algorithm}'. Supported: md5, sha1, sha256.";
+        }
+
+        return $"{normalized}:{Convert.ToHexString(hash).ToLowerInvariant()}";
+    }
+
+    /// <summary>Compares two text files line by line.</summary>
+    /// <param name="relativePathA">Path of the first file relative to the workspace root.</param>
+    /// <param name="relativePathB">Path of the second file relative to the workspace root.</param>
+    /// <param name="maxLines">Line cap; clamped to <see cref="MaxSearchFileBytes"/>'s spirit, 500.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A <c>-</c>/<c>+</c> listing of the differing lines, or a localized note.</returns>
+    [KernelFunction("diff_files")]
+    [Description("Compares two text files in the workspace line by line and lists the differing lines with '-' for the first and '+' for the second file. Use it instead of reading both files in full.")]
+    public async Task<string> DiffFilesAsync(
+        [Description("Path of the first file relative to the workspace root.")] string relativePathA,
+        [Description("Path of the second file relative to the workspace root.")] string relativePathB,
+        [Description("Maximum number of differing lines to report. Defaults to 200.")] int maxLines = 200,
+        CancellationToken cancellationToken = default)
+    {
+        var fullPathA = ResolvePath(relativePathA);
+        var fullPathB = ResolvePath(relativePathB);
+
+        if (!File.Exists(fullPathA))
+        {
+            throw new FileNotFoundException($"File not found: '{relativePathA}'.", fullPathA);
+        }
+
+        if (!File.Exists(fullPathB))
+        {
+            throw new FileNotFoundException($"File not found: '{relativePathB}'.", fullPathB);
+        }
+
+        var linesA = await File.ReadAllLinesAsync(fullPathA, cancellationToken).ConfigureAwait(false);
+        var linesB = await File.ReadAllLinesAsync(fullPathB, cancellationToken).ConfigureAwait(false);
+
+        if (linesA.AsSpan().SequenceEqual(linesB))
+        {
+            return _localization?.Get("Plugin.BuiltIn.FileIO.FilesIdentical", relativePathA, relativePathB)
+                ?? $"'{relativePathA}' and '{relativePathB}' are identical ({linesA.Length} lines).";
+        }
+
+        var limit = Math.Max(1, maxLines);
+        var differences = 0;
+        var builder = new System.Text.StringBuilder();
+        var max = Math.Max(linesA.Length, linesB.Length);
+
+        for (var index = 0; index < max; index++)
+        {
+            var left = index < linesA.Length ? linesA[index] : null;
+            var right = index < linesB.Length ? linesB[index] : null;
+
+            if (string.Equals(left, right, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (differences >= limit)
+            {
+                builder.Append(_localization?.Get("Plugin.BuiltIn.FileIO.DiffTruncated", limit, differences)
+                    ?? $"[truncated at {limit} differing lines]").Append('\n');
+                break;
+            }
+
+            differences++;
+
+            if (left is not null)
+            {
+                builder.Append(index + 1).Append(" -").Append(left).Append('\n');
+            }
+
+            if (right is not null)
+            {
+                builder.Append(index + 1).Append(" +").Append(right).Append('\n');
+            }
+        }
+
+        return builder.ToString().TrimEnd('\n');
+    }
+
+    private static string FormatTimestamp(DateTime value) => value.ToString("yyyy-MM-dd HH:mm:ss'Z'");
+
+    private static async Task<bool> LooksLikeTextAsync(string fullPath, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[512];
+        await using var stream = File.OpenRead(fullPath);
+        var read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+
+        for (var index = 0; index < read; index++)
+        {
+            if (buffer[index] == 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static async Task<int> CountLinesAsync(string fullPath, CancellationToken cancellationToken)
+    {
+        var count = 0;
+
+        using var reader = new StreamReader(fullPath);
+
+        while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is not null)
+        {
+            count++;
+        }
+
+        return count;
+    }
+
     /// <summary>
     /// Searches the workspace for a regular expression and reports the matching lines.
     /// </summary>
