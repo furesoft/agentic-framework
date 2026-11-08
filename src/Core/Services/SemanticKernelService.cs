@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -30,6 +32,13 @@ namespace AvaloniaAgentWorkspace.Core.Services;
 /// </remarks>
 public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
 {
+    /// <summary>
+    /// How often a single request may answer with a written-out tool call before the text is
+    /// accepted as the answer. A loop of its own would be worse: a model that keeps repeating the
+    /// same call would never stop.
+    /// </summary>
+    private const int MaxTextualToolCallRounds = 3;
+
     private readonly IAppSettingsService _settings;
     private readonly IModelProviderCatalog _providers;
     private readonly ILogger<SemanticKernelService>? _logger;
@@ -183,11 +192,22 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         // Tools must know what the answering model can do, not what the profile model can do.
         using var visionScope = ModelVisionScope.Begin(SupportsVision(ResolveAnswerModel(agent)));
 
-        var response = await chatService
-            .GetChatMessageContentAsync(chat, executionSettings, kernel, cancellationToken)
-            .ConfigureAwait(false);
+        for (var round = 0; ; round++)
+        {
+            var response = await chatService
+                .GetChatMessageContentAsync(chat, executionSettings, kernel, cancellationToken)
+                .ConfigureAwait(false);
 
-        return response.Content ?? string.Empty;
+            var content = response.Content ?? string.Empty;
+
+            if (round >= MaxTextualToolCallRounds
+                || !TextualToolCallParser.TryParse(content, out var call)
+                || call is null
+                || !await TryRunTextualToolCallAsync(kernel, chat, call, cancellationToken).ConfigureAwait(false))
+            {
+                return content;
+            }
+        }
     }
 
     public async IAsyncEnumerable<ChatStreamFragment> StreamAsync(
@@ -228,23 +248,72 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                 using var scope = ReasoningSinkScope.Begin(
                     fragment => channel.Writer.TryWrite(new ChatStreamFragment(Reasoning: fragment)));
 
-                await foreach (var chunk in chatService
-                                   .GetStreamingChatMessageContentsAsync(
-                                       chat, executionSettings, kernel, producerCancellation.Token)
-                                   .ConfigureAwait(false))
+                for (var round = 0; ; round++)
                 {
-                    if (!string.IsNullOrEmpty(chunk.Content))
+                    // The first characters decide whether the answer is a written-out tool call, so
+                    // they are held back until that is settled - the user must not see raw JSON for
+                    // a moment before the tool runs.
+                    var held = new StringBuilder();
+                    var holding = true;
+
+                    await foreach (var chunk in chatService
+                                       .GetStreamingChatMessageContentsAsync(
+                                           chat, executionSettings, kernel, producerCancellation.Token)
+                                       .ConfigureAwait(false))
                     {
-                        channel.Writer.TryWrite(new ChatStreamFragment(Text: chunk.Content!));
+                        if (!string.IsNullOrEmpty(chunk.Content))
+                        {
+                            if (!holding)
+                            {
+                                channel.Writer.TryWrite(new ChatStreamFragment(Text: chunk.Content!));
+                            }
+                            else
+                            {
+                                held.Append(chunk.Content);
+
+                                var soFar = held.ToString();
+
+                                if (!TextualToolCallParser.TryParse(soFar, out _)
+                                    && !TextualToolCallParser.CouldStillBecomeToolCall(soFar))
+                                {
+                                    holding = false;
+                                    channel.Writer.TryWrite(new ChatStreamFragment(Text: soFar));
+                                    held.Clear();
+                                }
+                            }
+                        }
+
+                        // Providers put the usage block on the last chunk only, and some skip it
+                        // entirely. A missing block stays missing - the caller then shows no price
+                        // instead of a made-up one.
+                        if (TokenUsageReader.Read(chunk.Metadata) is { } usage)
+                        {
+                            channel.Writer.TryWrite(new ChatStreamFragment(Usage: usage));
+                        }
                     }
 
-                    // Providers put the usage block on the last chunk only, and some skip it
-                    // entirely. A missing block stays missing - the caller then shows no price
-                    // instead of a made-up one.
-                    if (TokenUsageReader.Read(chunk.Metadata) is { } usage)
+                    if (!holding)
                     {
-                        channel.Writer.TryWrite(new ChatStreamFragment(Usage: usage));
+                        break;
                     }
+
+                    var answer = held.ToString();
+
+                    if (round < MaxTextualToolCallRounds
+                        && TextualToolCallParser.TryParse(answer, out var call)
+                        && call is not null
+                        && await TryRunTextualToolCallAsync(kernel, chat, call, producerCancellation.Token)
+                            .ConfigureAwait(false))
+                    {
+                        continue;
+                    }
+
+                    if (answer.Length > 0)
+                    {
+                        channel.Writer.TryWrite(new ChatStreamFragment(Text: answer));
+                    }
+
+                    break;
                 }
 
                 channel.Writer.TryComplete();
@@ -672,6 +741,188 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         var model = string.IsNullOrWhiteSpace(modelId) ? _providers.ActiveProfile.Model : modelId;
         return _metadata.Find(model)?.EffectiveCapabilities.SupportsVision == true;
     }
+
+    /// <summary>
+    /// Executes a tool call that the model wrote into its answer text and feeds the result back, so
+    /// the next request can produce a real answer instead of showing JSON to the user.
+    /// </summary>
+    /// <remarks>
+    /// The function is invoked through the kernel, so the approval filter and the image capture of
+    /// the running request apply exactly as they do for a native tool call.
+    /// </remarks>
+    /// <param name="kernel">Kernel with the plugins of this request.</param>
+    /// <param name="chat">Conversation that receives the result.</param>
+    /// <param name="call">The call found in the answer text.</param>
+    /// <param name="cancellationToken">Cancels the invocation.</param>
+    /// <returns>
+    /// <see langword="true"/> when a matching function ran and the conversation may continue;
+    /// <see langword="false"/> when the text is not a usable call and must be shown as the answer.
+    /// </returns>
+    private async Task<bool> TryRunTextualToolCallAsync(
+        Kernel kernel,
+        ChatHistory chat,
+        TextualToolCall call,
+        CancellationToken cancellationToken)
+    {
+        var function = ResolveFunction(kernel, call.Name);
+
+        if (function is null)
+        {
+            _logger?.LogDebug(
+                "The text answer looks like a tool call for '{Function}', but no such function is registered; the text stays the answer.",
+                call.Name);
+
+            return false;
+        }
+
+        string resultText;
+
+        try
+        {
+            _logger?.LogInformation(
+                "The model wrote the tool call '{Plugin}.{Function}' as text; it is executed for this request instead of being shown.",
+                function.PluginName,
+                function.Name);
+
+            var result = await function
+                .InvokeAsync(kernel, CreateArguments(function, call.ArgumentsJson), cancellationToken)
+                .ConfigureAwait(false);
+
+            resultText = DescribeFunctionResult(result.GetValue<object>());
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _logger?.LogWarning(exception, "The textual tool call '{Function}' failed.", call.Name);
+            resultText = exception.Message;
+        }
+
+        chat.Add(new ChatMessageContent(
+            AuthorRole.User,
+            _localization?.Get("Chat.ToolCall.Result", function.Name, resultText)
+            ?? $"The tool '{function.Name}' returned: {resultText}"));
+
+        return true;
+    }
+
+    /// <summary>
+    /// Finds the registered function a model named in a text call. Providers join plugin and
+    /// function name with <c>_</c>, <c>.</c> or <c>-</c> (or not at all), so every form is tried.
+    /// </summary>
+    /// <param name="kernel">Kernel to search.</param>
+    /// <param name="name">Name as written by the model.</param>
+    /// <returns>The function, or <see langword="null"/> when nothing matches.</returns>
+    private static KernelFunction? ResolveFunction(Kernel kernel, string name)
+    {
+        var candidate = name.Trim();
+        if (candidate.Length == 0)
+        {
+            return null;
+        }
+
+        foreach (var plugin in kernel.Plugins)
+        {
+            if (plugin.TryGetFunction(candidate, out var direct))
+            {
+                return direct;
+            }
+        }
+
+        foreach (var plugin in kernel.Plugins)
+        {
+            foreach (var separator in (ReadOnlySpan<char>)['_', '.', '-'])
+            {
+                var prefix = plugin.Name + separator;
+
+                if (candidate.Length > prefix.Length
+                    && candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                    && plugin.TryGetFunction(candidate[prefix.Length..], out var prefixed))
+                {
+                    return prefixed;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Turns the JSON arguments of a text call into kernel arguments. Only parameters the function
+    /// declares are taken over, so an invented field cannot break the invocation.
+    /// </summary>
+    /// <param name="function">Function that is about to run.</param>
+    /// <param name="argumentsJson">Arguments as written by the model.</param>
+    /// <returns>The arguments for the call, possibly empty.</returns>
+    private KernelArguments CreateArguments(KernelFunction function, string argumentsJson)
+    {
+        var arguments = new KernelArguments();
+
+        if (string.IsNullOrWhiteSpace(argumentsJson))
+        {
+            return arguments;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(argumentsJson);
+
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return arguments;
+            }
+
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                var parameter = function.Metadata.Parameters
+                    .FirstOrDefault(p => string.Equals(p.Name, property.Name, StringComparison.OrdinalIgnoreCase));
+
+                if (parameter?.Name is not { Length: > 0 } parameterName
+                    || ToArgumentValue(property.Value) is not { } value)
+                {
+                    continue;
+                }
+
+                arguments[parameterName] = value;
+            }
+        }
+        catch (JsonException exception)
+        {
+            _logger?.LogDebug(exception, "The arguments of a textual tool call are not valid JSON.");
+        }
+
+        return arguments;
+    }
+
+    private static object? ToArgumentValue(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.String => element.GetString(),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        JsonValueKind.Number when element.TryGetInt32(out var number) => number,
+        JsonValueKind.Number when element.TryGetInt64(out var wide) => wide,
+        JsonValueKind.Number => element.GetDouble(),
+        JsonValueKind.Object or JsonValueKind.Array => element.GetRawText(),
+        _ => null,
+    };
+
+    /// <summary>
+    /// Renders what a tool returned as text for the model. A picture is described, because the
+    /// model either cannot read it or already received it through the image sink.
+    /// </summary>
+    /// <param name="value">Value of the function result.</param>
+    /// <returns>Text for the follow-up request.</returns>
+    private string DescribeFunctionResult(object? value) => value switch
+    {
+        null => string.Empty,
+        ImageContent image => _localization?.Get("Chat.ToolCall.ImageDelivered", image.MimeType ?? string.Empty)
+                              ?? "The tool sent an image to the user.",
+        TextContent text => text.Text ?? string.Empty,
+        KernelContent content => content.ToString() ?? string.Empty,
+        _ => value.ToString() ?? string.Empty,
+    };
 
     /// <summary>
     /// Resolves the identifier of the model that answers a request: an agent may name its own, and

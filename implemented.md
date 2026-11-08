@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | TEXT-TOOLCALL | Werkzeugaufrufe, die das Modell nur als Text schreibt, werden erkannt und wirklich ausgeführt statt als JSON in der Chat-Blase zu landen | ✅ |
 | 2026-11-11 | IMG-NOVISION | Bilder gehen auch ohne Vision-Modell an den Benutzer: Werkzeuge können Bilder direkt in den Sink legen, `send_image` verschickt Dateien, der Screenshot-Guard verweigert nicht mehr | ✅ |
 | 2026-11-11 | FIX-VISIONGATE | Bilder aus dem Chat gehen jetzt an das Modell, das wirklich antwortet – Vision-Prüfung folgt dem Agent-/Sitzungs-Modell statt nur dem Profil | ✅ |
 | 2026-11-11 | TOOL-IMG | Bilder aus Werkzeug-Ergebnissen erreichen den Benutzer: Screenshot als Bild in der Chat-Blase und als Foto im Telegram-Chat | ✅ |
@@ -154,6 +155,27 @@
 ---
 
 ## Details
+
+### [2026-11-11] TEXT-TOOLCALL – als Text geschriebene Werkzeugaufrufe ausführen
+
+**Status:** ✅ (Build 0 Fehler, 993 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** Ein lokales Modell antwortete auf „mache ein Screenshot“ mit `{ "name": "Window_screenshot", "arguments": { "monitor": 0 } }` als **Text**. Der native Werkzeugkanal blieb leer, also wurde nichts ausgeführt und der Benutzer bekam rohes JSON zu sehen.
+
+**Geänderte Dateien:** `src/Core/Services/TextualToolCall.cs` (neu), `src/Core/Services/SemanticKernelService.cs`, `src/Core/Localization/Lang/{de,en}.json`, `tests/…/TextualToolCallParserTests.cs` (neu).
+
+**Entscheidungen:**
+- **Erkennung statt Prompt-Trick:** `TextualToolCallParser` liest einen Aufruf aus dem Antworttext (flaches `name`/`arguments`, verschachteltes `function`-Objekt, ```` ```json ````-Zaun und `<tool_call>`-Tags). Die Anweisung im Systemprompt bleibt unverändert – Modelle, die den Werkzeugkanal korrekt nutzen, werden nicht berührt.
+- **Nur der Anfang zählt:** Geprüft wird ausschließlich der Anfang der Antwort. Ein Aufruf, der hinter erklärendem Text steht, bleibt Text – sonst würden Beispiele aus Erklärungen ausgeführt.
+- **Ausführung über den Kernel:** `TryRunTextualToolCallAsync` löst den Namen gegen die registrierten Plugins auf (`Window_screenshot`, `Window.screenshot`, `Window-screenshot`, `screenshot`), übernimmt nur deklarierte Parameter und ruft die Funktion normal auf. Damit greifen Freigabe-Filter und Bild-Sink genau wie bei einem nativen Aufruf. Das Ergebnis geht als **User**-Nachricht (`Chat.ToolCall.Result`) zurück in die Konversation, danach wird erneut gefragt.
+- **Streaming hält zurück:** Die ersten Zeichen einer Antwort werden nicht sofort angezeigt, sondern gepuffert, solange `CouldStillBecomeToolCall` zustimmt. Erst wenn feststeht, dass kein Aufruf daraus wird, fließt der Text normal. So blitzt kein JSON in der Blase auf.
+- **Rundenlimit `MaxTextualToolCallRounds = 3`:** Danach gilt der Text als Antwort. Ein Modell, das denselben Aufruf endlos wiederholt, hängt sonst in einer Endlosschleife.
+- **Bild-Ergebnisse werden beschrieben:** Ein `ImageContent` aus dem Aufruf geht über den Bild-Sink an den Benutzer; dem Modell wird nur der Hinweis `Chat.ToolCall.ImageDelivered` gemeldet, weil es das Bild nicht lesen kann.
+
+**Gotchas:**
+- `CreateArguments` darf **nicht** `static` sein, obwohl es nur rechnet: der `catch` protokolliert, und `_logger` ist ein Instanzfeld.
+- Ohne Parameterprüfung gegen `function.Metadata.Parameters` bricht ein vom Modell erfundenes Feld die Invocation ab.
+- Beim Aufräumen der Bilder gilt weiter: `Publish` und `ToolImageCaptureFilter` dürfen dasselbe Bild nicht doppelt in den Sink legen – hier entsteht nur dann ein `ImageContent`, wenn der Filter ihn auch einsammelt.
 
 ### [2026-11-11] IMG-NOVISION – Bilder ohne Vision-Modell an den Benutzer
 

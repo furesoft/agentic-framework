@@ -297,6 +297,15 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **Vision-Fähigkeit im Werkzeug:** `ModelVisionScope` (AsyncLocal, gesetzt in `SendAsync`/`StreamAsync` aus `ResolveAnswerModel`) sagt dem Werkzeug, ob das **antwortende** Modell Bilder lesen kann. Reihenfolge im Plugin: `ModelVisionScope.Current` → DI-Callback (Profil-Modell) → `true`. Nie nur den Profil-Snapshot fragen.
 - **Gotchas:** `FunctionResult` hat kein `Value` – nur `GetValue<T>()` (ohne Typargument: CS0411). `ToolImageScope.Capture` erwartet `object?`; der Filter ruft `result.GetValue<object>()`. Ein `AsyncLocal`-Scope muss den Wert im `Begin` **setzen**, nicht nur im `IDisposable` zurückgeben. `Publish` und Capture-Filter nie doppelt nutzen: entweder `ImageContent` zurückgeben oder `Publish` aufrufen, nicht beides.
 
+## Werkzeugaufruf als Text (TextualToolCall)
+
+- **Problem:** Lokale Modelle schreiben den Aufruf manchmal in die Antwort, statt `tool_calls` zu liefern (`{ "name": "Window_screenshot", "arguments": { "monitor": 0 } }`). SK sieht dann keinen `FunctionCallContent`, nichts wird ausgeführt und der Benutzer bekommt rohes JSON.
+- **Erkennung:** `TextualToolCallParser.TryParse` (in `Core/Services/TextualToolCall.cs`) akzeptiert flaches `name`/`arguments`, verschachteltes `function.name`, ```` ```json ````-Zäune und `<tool_call>…</tool_call>`. Geprüft wird nur der **Anfang** der Antwort – ein Aufruf hinter erklärendem Text bleibt Text.
+- **Ausführung:** `SemanticKernelService.TryRunTextualToolCallAsync` löst den Namen über `ResolveFunction` gegen `kernel.Plugins` auf (`Plugin_func`, `Plugin.func`, `Plugin-func`, `func`), filtert die Argumente über `function.Metadata.Parameters` und ruft die Funktion normal auf – Freigabe-Filter und Bild-Sink greifen also mit. Ergebnis geht als **User**-Nachricht (`Chat.ToolCall.Result`) zurück, dann wird erneut gefragt.
+- **Streaming:** Der Anfang jeder Antwort wird gepuffert, solange `CouldStillBecomeToolCall` zustimmt, damit kein JSON aufblitzt. Grenze `MaxTextualToolCallRounds = 3`, danach gilt der Text als Antwort.
+- **Grenzen:** Ein Aufruf mitten im Prosa-Text bleibt sichtbar; die Erkennung ersetzt keine Modell-Fähigkeit (`ModelCapability.ToolCalling`) und prüft nicht `agent.EnabledPlugins` – das erledigt weiterhin der Freigabe-Filter.
+- **Gotcha:** Helfer, die `_logger` im `catch` benutzen, dürfen nicht `static` sein.
+
 ## ContentDialog-Muster mit Ergebnis
 
 PleasantUIs `ContentDialog` hat **keinen** `Title` und **keine** Button-Properties, und `ShowAsync()` liefert nur `Task`:
