@@ -66,6 +66,23 @@ public sealed class ChatSession
     /// <summary>Gets the messages of the conversation in chronological order.</summary>
     public List<ChatMessageModel> Messages { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets the task list the agent maintains for this conversation. The list belongs to
+    /// exactly one conversation and disappears with it.
+    /// </summary>
+    /// <remarks>
+    /// The property never yields <see langword="null"/>: a session file written before the list
+    /// existed simply starts with an empty one, and a session saved with an explicit null is
+    /// repaired on load instead of failing.
+    /// </remarks>
+    public TodoList Todos
+    {
+        get => _todos;
+        set => _todos = value ?? new TodoList();
+    }
+
+    private TodoList _todos = new();
+
     /// <summary>Stamps the session as changed.</summary>
     public void Touch() => UpdatedAt = DateTimeOffset.UtcNow;
 

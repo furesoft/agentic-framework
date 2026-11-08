@@ -326,7 +326,8 @@ public sealed class McpServerServiceTests
             AgentConfig? agent = null,
             CancellationToken cancellationToken = default,
             ToolApprovalContext? approvalContext = null,
-            string? systemHint = null)
+            string? systemHint = null,
+            TodoList? todoList = null)
             => throw new NotSupportedException();
 
         public IAsyncEnumerable<ChatStreamFragment> StreamAsync(
@@ -334,7 +335,8 @@ public sealed class McpServerServiceTests
             AgentConfig? agent = null,
             CancellationToken cancellationToken = default,
             ToolApprovalContext? approvalContext = null,
-            string? systemHint = null)
+            string? systemHint = null,
+            TodoList? todoList = null)
             => throw new NotSupportedException();
 
         public Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default)

@@ -274,6 +274,17 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **Vorrang:** Bringt der Aufrufer bereits eine eigene Systemnachricht mit, tritt der **Agent-Prompt** zurück, der globale Text bleibt.
 - **In `SemanticKernelService.BuildChatHistory`** (Instanzmethode, nicht `static` – braucht `_settings`) werden die Blöcke **von hinten nach vorn** an Index 0 eingefügt. Leere Texte filtern, sonst 400 vom Provider.
 
+## Aufgabenliste im Chat (TD)
+
+- **Wo sie liegt:** `ChatSession.Todos` (`Core/Models/TodoList.cs`) – **pro Sitzung**, nicht global. `TodoList` kapselt `TodoItem`-Datensätze, ist threadsicher (Lock) und meldet Änderungen über `Changed`.
+- **Wer sie schreibt:** ausschließlich das eingebaute Kernel-Plugin `Tasks` (`Core/Plugins/BuiltIn/TasksPlugin.cs`, Werkzeug `todo_write(items)`). Der Chat reicht die Liste über `TodoScope.Begin(list)` (AsyncLocal) in `SemanticKernelService.Send/StreamAsync`; Kanäle ohne Sitzung (Telegram, Trigger) übergeben nichts, dort antwortet das Werkzeug mit `Tasks.Error.NoSession`.
+- **Warum Voll-Ersetzung:** das Modell sendet **immer die komplette Liste**. Ein Diff-/Einzel-Update-Modell erzeugt Duplikate, verliert Einträge und die Reihenfolge. Reihenfolge der Einträge = Reihenfolge der Ausgabe, `Order` wird beim Setzen neu vergeben.
+- **Regeln (Validierung statt Ausnahme):** genau **ein** `InProgress` (nur bei nicht-leerer Liste), kein leerer Text, maximal `TodoList.MaxItems = 20`. Verstöße liefern einen **lokalisierten Fehlertext** als Werkzeugergebnis zurück – das Modell korrigiert und der Chat bricht nicht ab.
+- **Status tolerant lesen:** `TodoStatusJsonConverter` akzeptiert Namen und Zahlen und fällt bei Unbekanntem auf `Pending`; der Setter von `ChatSession.Todos` macht aus `null` eine leere Liste, ältere Sitzungsdateien laden weiter.
+- **Darstellung:** `ChatViewModel` spiegelt die Liste in `ObservableCollection<TodoItemViewModel> TaskItems` (Snapshot-Zeilen: `Glyph` ○/●/✓, `StatusLabel` aus `Tasks.Status.*`). `Changed` kommt aus dem Streaming-Thread → über `IUiThreadDispatcher` marshallen, sonst kracht die Bindung.
+- **Sichtbarkeit:** `HasTasks` = Liste nicht leer; Klappzustand `IsTaskListExpanded` lebt nur im ViewModel (nicht persistiert). Kopfzeile `Tasks.Header` = `"{0}/{1}"` mit erledigt/gesamt.
+- **Systemprompt:** `BuildChatHistory` hängt `Tasks.SystemHint` nur an, wenn `RegisteredPlugins` den Namen `Tasks` enthält – sonst würde das Modell ein Werkzeug suchen, das nicht registriert ist.
+
 ## ContentDialog-Muster mit Ergebnis
 
 PleasantUIs `ContentDialog` hat **keinen** `Title` und **keine** Button-Properties, und `ShowAsync()` liefert nur `Task`:

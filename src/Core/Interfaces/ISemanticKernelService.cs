@@ -29,12 +29,17 @@ public interface ISemanticKernelService
     /// Optional extra system text of the calling channel (for example the chat-only rules of the
     /// Telegram bridge). It is appended after the global instructions and the agent prompt.
     /// </param>
+    /// <param name="todoList">
+    /// Optional task list of the calling conversation. While set, the <c>todo_write</c> tool of the
+    /// <c>Tasks</c> plugin writes into it; without it the tool reports that there is no list.
+    /// </param>
     Task<string> SendAsync(
         IEnumerable<ChatMessageModel> history,
         AgentConfig? agent = null,
         CancellationToken cancellationToken = default,
         ToolApprovalContext? approvalContext = null,
-        string? systemHint = null);
+        string? systemHint = null,
+        TodoList? todoList = null);
 
     /// <summary>
     /// Sends the history as a stream and yields the fragments of the answer, including the separate
@@ -54,6 +59,10 @@ public interface ISemanticKernelService
     /// Optional extra system text of the calling channel (for example the chat-only rules of the
     /// Telegram bridge). It is appended after the global instructions and the agent prompt.
     /// </param>
+    /// <param name="todoList">
+    /// Optional task list of the calling conversation. While set, the <c>todo_write</c> tool of the
+    /// <c>Tasks</c> plugin writes into it; without it the tool reports that there is no list.
+    /// </param>
     /// <returns>
     /// Fragments in arrival order; a fragment carries either answer text or reasoning, never both.
     /// </returns>
@@ -62,7 +71,8 @@ public interface ISemanticKernelService
         AgentConfig? agent = null,
         CancellationToken cancellationToken = default,
         ToolApprovalContext? approvalContext = null,
-        string? systemHint = null);
+        string? systemHint = null,
+        TodoList? todoList = null);
 
     /// <summary>Checks whether the configured endpoint is reachable.</summary>
     Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default);

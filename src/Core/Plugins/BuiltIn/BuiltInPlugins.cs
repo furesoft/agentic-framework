@@ -25,6 +25,7 @@ public static class BuiltInPlugins
     public const string ProcessesPluginName = ProcessesPlugin.PluginName;
     public const string NotesPluginName = NotesPlugin.PluginName;
     public const string WindowPluginName = WindowContextPlugin.PluginName;
+    public const string TasksPluginName = TasksPlugin.PluginName;
 
     /// <summary>
     /// Gets the names of all bundled plugins. Used to tell built-in references in an agent card
@@ -44,6 +45,7 @@ public static class BuiltInPlugins
         ProcessesPluginName,
         NotesPluginName,
         WindowPluginName,
+        TasksPluginName,
         UtcpBridgePluginName,
     ];
 
@@ -97,6 +99,7 @@ public static class BuiltInPlugins
                 screenCapture,
                 supportsVision,
                 localization)),
+            (TasksPluginName, new TasksPlugin(localization)),
         };
 
         if (decisions is not null && localization is not null)

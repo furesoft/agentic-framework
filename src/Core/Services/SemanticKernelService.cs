@@ -7,6 +7,7 @@ using System.Threading.Channels;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
 using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -163,7 +164,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         AgentConfig? agent = null,
         CancellationToken cancellationToken = default,
         ToolApprovalContext? approvalContext = null,
-        string? systemHint = null)
+        string? systemHint = null,
+        TodoList? todoList = null)
     {
         var kernel = GetKernel();
         var chat = BuildChatHistory(history, agent, systemHint);
@@ -171,8 +173,10 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         var chatService = kernel.GetRequiredService<IChatCompletionService>();
 
         // The filter hangs off the kernel, so the approval mode travels with the call instead of
-        // with the kernel: two parallel requests must not share one answer.
+        // with the kernel: two parallel requests must not share one answer. The task list travels
+        // the same way, so a tool call of this request cannot land in another conversation.
         using var approvalScope = ToolApprovalScope.Begin(approvalContext);
+        using var todoScope = TodoScope.Begin(todoList);
 
         var response = await chatService
             .GetChatMessageContentAsync(chat, executionSettings, kernel, cancellationToken)
@@ -186,7 +190,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         AgentConfig? agent = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default,
         ToolApprovalContext? approvalContext = null,
-        string? systemHint = null)
+        string? systemHint = null,
+        TodoList? todoList = null)
     {
         var kernel = GetKernel();
         var chat = BuildChatHistory(history, agent, systemHint);
@@ -207,6 +212,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
             {
                 using var approvalScope = ToolApprovalScope.Begin(approvalContext);
 
+                using var todoScope = TodoScope.Begin(todoList);
+
                 using var scope = ReasoningSinkScope.Begin(
                     fragment => channel.Writer.TryWrite(new ChatStreamFragment(Reasoning: fragment)));
 
@@ -218,6 +225,14 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                     if (!string.IsNullOrEmpty(chunk.Content))
                     {
                         channel.Writer.TryWrite(new ChatStreamFragment(Text: chunk.Content!));
+                    }
+
+                    // Providers put the usage block on the last chunk only, and some skip it
+                    // entirely. A missing block stays missing - the caller then shows no price
+                    // instead of a made-up one.
+                    if (TokenUsageReader.Read(chunk.Metadata) is { } usage)
+                    {
+                        channel.Writer.TryWrite(new ChatStreamFragment(Usage: usage));
                     }
                 }
 
@@ -534,8 +549,29 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
             history.AddSystemMessage(systemHint.Trim());
         }
 
+        // The task list is only worth a hint when the tool is really registered; otherwise the
+        // model would be told about a function it cannot call.
+        if (IsRegistered(BuiltInPlugins.TasksPluginName))
+        {
+            var taskHint = _localization?["Tasks.SystemHint"];
+
+            if (!string.IsNullOrWhiteSpace(taskHint))
+            {
+                history.AddSystemMessage(taskHint.Trim());
+            }
+        }
+
         return history;
     }
+
+    /// <summary>
+    /// Tells whether a plugin is currently registered, compared case-insensitively because the
+    /// names arrive from settings and from the built-in catalog.
+    /// </summary>
+    /// <param name="pluginName">Name of the plugin.</param>
+    /// <returns><see langword="true"/> when the plugin is part of the current kernel.</returns>
+    private bool IsRegistered(string pluginName) =>
+        RegisteredPlugins.Any(name => string.Equals(name, pluginName, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Adds a user message, including the pictures that came with it.

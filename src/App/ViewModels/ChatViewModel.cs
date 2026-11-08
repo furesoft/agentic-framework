@@ -34,10 +34,16 @@ public sealed partial class ChatViewModel : ViewModelBase
     private readonly IModelMetadataSource _metadata;
     private readonly IModelProviderCatalog _providers;
     private readonly IChatAttachmentStore? _attachments;
+    private readonly IUiThreadDispatcher? _uiDispatcher;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private readonly EventHandler _agentsChangedHandler;
     private readonly EventHandler<LlmAvailabilityChangedEventArgs> _availabilityHandler;
     private readonly EventHandler<ModelProviderChangedEventArgs> _providerHandler;
+
+    // The list the view model currently listens to; the tool writes into it from the streaming
+    // thread, so the rows are rebuilt through the dispatcher.
+    private readonly EventHandler _tasksChangedHandler;
+    private TodoList? _taskList;
 
     private CancellationTokenSource? _cancellation;
     private bool _isReloadingAgents;
@@ -82,7 +88,8 @@ public sealed partial class ChatViewModel : ViewModelBase
         IModelCatalogService catalog,
         IModelMetadataSource metadata,
         IModelProviderCatalog providers,
-        IChatAttachmentStore? attachments = null)
+        IChatAttachmentStore? attachments = null,
+        IUiThreadDispatcher? uiDispatcher = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(kernel);
@@ -104,6 +111,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         _metadata = metadata;
         _providers = providers;
         _attachments = attachments;
+        _uiDispatcher = uiDispatcher;
 
         // The localization service keeps culture handlers in a weak-reference list,
         // so a plain lambda/method group would be collected. Holding the delegate here
@@ -120,7 +128,14 @@ public sealed partial class ChatViewModel : ViewModelBase
         _providerHandler = OnProviderChanged;
         _providers.Changed += _providerHandler;
 
-        Messages.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
+        _tasksChangedHandler = OnTasksChanged;
+
+        Messages.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(IsEmpty));
+            UpdateSessionCost();
+        };
+
         Agents.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasAgents));
 
         ReloadAgents();
@@ -142,6 +157,26 @@ public sealed partial class ChatViewModel : ViewModelBase
 
     /// <summary>Gets the models offered above the input.</summary>
     public ObservableCollection<ChatModelOption> ModelOptions { get; } = [];
+
+    /// <summary>Gets the task list of the active conversation, newest state of the last write.</summary>
+    public ObservableCollection<TodoItemViewModel> TaskItems { get; } = [];
+
+    /// <summary>Gets a value indicating whether the conversation has a task list.</summary>
+    public bool HasTasks => TaskItems.Count > 0;
+
+    /// <summary>Gets the header of the task card, for example <c>Tasks (2/5)</c>.</summary>
+    public string TasksHeader => HasTasks
+        ? _localization.Get(
+            "Tasks.Header",
+            TaskItems.Count(item => item.IsCompleted).ToString(System.Globalization.CultureInfo.CurrentCulture),
+            TaskItems.Count.ToString(System.Globalization.CultureInfo.CurrentCulture))
+        : string.Empty;
+
+    /// <summary>Gets the tooltip of the button that folds the task card.</summary>
+    public string ToggleTasksTooltip => _localization[IsTaskListExpanded ? "Tasks.Collapse" : "Tasks.Expand"];
+
+    /// <summary>Gets the chevron shown on the button that folds the task card.</summary>
+    public string TasksToggleGlyph => IsTaskListExpanded ? "\u2303" : "\u2304";
 
     /// <summary>
     /// Gets the captions of the reasoning selector above the input. Index 0 means "the agent
@@ -176,7 +211,6 @@ public sealed partial class ChatViewModel : ViewModelBase
 
     /// <summary>Gets the localized label in front of the tool approval selector.</summary>
     public string ToolApprovalLabel => _localization[ToolApprovalOptions.LabelKey];
-
     /// <summary>Gets the localized explanation shown as tooltip of the tool approval selector.</summary>
     public string ToolApprovalHint => _localization["ToolApproval.Hint"];
 
@@ -197,6 +231,97 @@ public sealed partial class ChatViewModel : ViewModelBase
 
     /// <summary>Gets a value indicating whether the history is empty.</summary>
     public bool IsEmpty => Messages.Count == 0;
+
+    /// <summary>
+    /// Gets or sets the footer line that sums up the tokens and the estimated cost of the
+    /// conversation. <see langword="null"/> while no answer reported any token count.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSessionCost))]
+    private string? _sessionCostText;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the rows of the task card are shown. The card
+    /// itself stays visible while the conversation has a list, so a collapsed card still reports
+    /// how many steps are left.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToggleTasksTooltip))]
+    [NotifyPropertyChangedFor(nameof(TasksToggleGlyph))]
+    private bool _isTaskListExpanded = true;
+
+    /// <summary>Gets a value indicating whether the conversation shows a cost summary.</summary>
+    public bool HasSessionCost => !string.IsNullOrEmpty(SessionCostText);
+
+    /// <summary>Gets the localized tooltip that marks the shown amount as an estimate.</summary>
+    public string SessionCostTooltip => _localization["Chat.Cost.Tooltip"];
+
+    /// <summary>
+    /// Returns the reference prices of the model the next request uses, or <see langword="null"/>
+    /// when neither the provider nor the local snapshot knows a price for it.
+    /// </summary>
+    /// <returns>The prices of the model, or <see langword="null"/>.</returns>
+    private ModelPricing? ResolveRequestPricing()
+    {
+        var modelId = ResolveRequestAgent()?.Model;
+
+        if (string.IsNullOrWhiteSpace(modelId))
+        {
+            return null;
+        }
+
+        var entry = _availableModels.FirstOrDefault(
+            candidate => string.Equals(candidate.Id, modelId, StringComparison.OrdinalIgnoreCase));
+
+        return entry?.Pricing;
+    }
+
+    /// <summary>
+    /// Recomputes the conversation summary from the reported token counts. The cost is only shown
+    /// when every answer with a reported usage also has an estimate; a single unknown price turns
+    /// the line into a token-only sum, so the displayed money never understates the real bill.
+    /// </summary>
+    private void UpdateSessionCost()
+    {
+        var promptTokens = 0;
+        var completionTokens = 0;
+        var cost = 0m;
+        var hasCost = true;
+        var hasUsage = false;
+
+        foreach (var message in Messages)
+        {
+            if (message.Usage is not { } usage)
+            {
+                continue;
+            }
+
+            hasUsage = true;
+            promptTokens += usage.PromptTokens;
+            completionTokens += usage.CompletionTokens;
+
+            if (message.EstimatedCost is { } estimated)
+            {
+                cost += estimated;
+            }
+            else
+            {
+                hasCost = false;
+            }
+        }
+
+        if (!hasUsage)
+        {
+            SessionCostText = null;
+            return;
+        }
+
+        var tokens = ChatTokenUsage.FormatCount(promptTokens + completionTokens);
+
+        SessionCostText = hasCost
+            ? _localization.Get("Chat.Cost.SessionWithEstimate", tokens, ChatMessageItemViewModel.FormatCost(cost))
+            : _localization.Get("Chat.Cost.SessionTokens", tokens);
+    }
 
     /// <summary>Gets a value indicating whether a status message is shown.</summary>
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
@@ -397,6 +522,67 @@ public sealed partial class ChatViewModel : ViewModelBase
     [RelayCommand]
     private void ToggleSessionList() => IsSessionListVisible = !IsSessionListVisible;
 
+    /// <summary>Folds and unfolds the rows of the task card.</summary>
+    [RelayCommand]
+    private void ToggleTaskList() => IsTaskListExpanded = !IsTaskListExpanded;
+
+    /// <summary>
+    /// Reacts to a write of the <c>todo_write</c> tool. The tool runs while the answer streams, so
+    /// the rows are rebuilt on the UI thread instead of the streaming thread.
+    /// </summary>
+    /// <param name="sender">The list that changed.</param>
+    /// <param name="args">Unused.</param>
+    private void OnTasksChanged(object? sender, EventArgs args)
+    {
+        if (_uiDispatcher is null)
+        {
+            RebuildTasks();
+            return;
+        }
+
+        _ = _uiDispatcher.InvokeAsync(() =>
+        {
+            RebuildTasks();
+            return Task.CompletedTask;
+        });
+    }
+
+    /// <summary>
+    /// Rebuilds the visible rows from the list of the active conversation. A row is a snapshot, so
+    /// a whole-list write simply replaces all of them.
+    /// </summary>
+    private void RebuildTasks()
+    {
+        TaskItems.Clear();
+
+        foreach (var item in _taskList?.Items ?? [])
+        {
+            TaskItems.Add(new TodoItemViewModel(item, _localization));
+        }
+
+        OnPropertyChanged(nameof(HasTasks));
+        OnPropertyChanged(nameof(TasksHeader));
+    }
+
+    /// <summary>Listens to the list of the newly activated conversation and drops the old one.</summary>
+    /// <param name="session">The conversation that takes over.</param>
+    private void AttachTaskList(ChatSession? session)
+    {
+        if (_taskList is not null)
+        {
+            _taskList.Changed -= _tasksChangedHandler;
+        }
+
+        _taskList = session?.Todos;
+
+        if (_taskList is not null)
+        {
+            _taskList.Changed += _tasksChangedHandler;
+        }
+
+        RebuildTasks();
+    }
+
     /// <summary>Sends the current input and streams the answer into the history.</summary>
     /// <returns>A task representing the asynchronous operation.</returns>
     [RelayCommand(CanExecute = nameof(CanSend))]
@@ -449,14 +635,28 @@ public sealed partial class ChatViewModel : ViewModelBase
         // gateway echoes such a field. Unknown models keep showing whatever arrives.
         var acceptsReasoning = AcceptsReasoningOutput();
 
+        // Summed over the whole stream; a provider that reports nothing leaves both at null and
+        // the bubble shows no cost line at all.
+        ChatTokenUsage? usage = null;
+        var pricing = ResolveRequestPricing();
+
         try
         {
             await foreach (var fragment in _kernel.StreamAsync(
                 history,
                 ResolveRequestAgent(),
                 cancellation.Token,
-                CreateToolApprovalContext()))
+                CreateToolApprovalContext(),
+                todoList: ActiveSession?.Todos))
             {
+                if (fragment.Usage is { } reportedUsage)
+                {
+                    // Providers report the usage of the whole request with the last chunk, so the
+                    // counter only ever grows by one block per answer.
+                    usage = ChatTokenUsage.Add(usage, reportedUsage);
+                    continue;
+                }
+
                 if (acceptsReasoning && !string.IsNullOrEmpty(fragment.Reasoning))
                 {
                     if (!hasReasoning)
@@ -484,6 +684,10 @@ public sealed partial class ChatViewModel : ViewModelBase
             // fragment, which would re-parse the whole answer for each token.
             answer.CommitStreamingContent();
             answer.ApplyAdaptiveCards();
+
+            // The price is estimated from the numbers the provider reported and the reference
+            // price of the chosen model. Either side missing keeps the cost hidden.
+            answer.SetUsage(usage, usage?.EstimateCost(pricing));
         }
         catch (OperationCanceledException)
         {
@@ -514,6 +718,7 @@ public sealed partial class ChatViewModel : ViewModelBase
             _cancellation = null;
             cancellation.Dispose();
             IsBusy = false;
+            UpdateSessionCost();
 
             // Only the conversation the message was sent in records the result; a session switch
             // during the stream leaves the newly opened conversation untouched.
@@ -616,6 +821,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         OnPropertyChanged(nameof(SessionListTitle));
         OnPropertyChanged(nameof(NewSessionLabel));
         OnPropertyChanged(nameof(ToggleSessionListTooltip));
+        OnPropertyChanged(nameof(ToggleTasksTooltip));
 
         foreach (var message in Messages)
         {
@@ -630,6 +836,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         RebuildModelOptions();
         RebuildReasoningOptions();
         RebuildToolApprovalOptions();
+        RebuildTasks();
     }
 
     private void OnAgentsChanged(object? sender, EventArgs args) => ReloadAgents();
@@ -810,7 +1017,9 @@ public sealed partial class ChatViewModel : ViewModelBase
                 _clipboardWriter,
                 message.Role,
                 message.Content,
-                message.Reasoning));
+                message.Reasoning,
+                message.Usage,
+                message.EstimatedCost));
         }
 
         foreach (var item in SessionItems)
@@ -825,6 +1034,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         SyncModelSelection();
         SyncReasoningSelection();
         SyncToolApprovalSelection();
+        AttachTaskList(newValue);
         PersistSessions();
     }
 
@@ -1203,7 +1413,7 @@ public sealed partial class ChatViewModel : ViewModelBase
                     entry.Caption,
                     capabilities: entry.Capabilities,
                     contextLabel: entry.ContextLabel,
-                    priceLabel: entry.PriceLabel));
+                    priceLabel: ResolvePriceLabel(entry)));
             }
 
             // A model stored with the conversation stays listed even when the provider no longer
@@ -1224,6 +1434,25 @@ public sealed partial class ChatViewModel : ViewModelBase
         }
 
         SyncModelSelection();
+    }
+
+    /// <summary>
+    /// Returns the price line of a model. Local providers bill nothing and publish no prices, so
+    /// their models say so explicitly instead of leaving the field empty — an empty line would
+    /// read like "unknown" rather than "runs on your own machine".
+    /// </summary>
+    /// <param name="entry">The catalog entry to describe.</param>
+    /// <returns>The localized price line, or <see langword="null"/> when there is nothing to say.</returns>
+    private string? ResolvePriceLabel(ModelCatalogEntry entry)
+    {
+        if (entry.HasPriceLabel)
+        {
+            return entry.PriceLabel;
+        }
+
+        return _providers.ActiveProfile.Kind is ModelProviderKind.LmStudio or ModelProviderKind.Ollama
+            ? _localization["Model.Price.Local"]
+            : null;
     }
 
     /// <summary>Points the chooser at the override of the active conversation, else at the agent model.</summary>

@@ -11,6 +11,8 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | TD.1–TD.4 | Aufgabenübersicht im Chat: `TodoList` je Sitzung, Werkzeug `todo_write` (Plugin `Tasks`), einklappbare Karte über dem Eingabefeld, Systemprompt-Hinweis | ✅ |
+| 2026-11-11 | MP.10 | Token-Zahlen pro Antwort und je Sitzung inklusive geschätzter Kosten, Preise pro 1 Mio. Tokens in der Modellliste | ✅ |
 | 2026-11-11 | TR-Lifecycle-Silent | Start- und Beenden-Trigger melden ihr Ergebnis nicht mehr (weder Benachrichtigung noch Kanal-Zustellung), Bestätigungsoptionen im Editor entfallen für diese Arten | ✅ |
 | 2026-11-11 | UI-Nav-PluginPages | Plugin-Seiten hängen jetzt als Unterpunkte unter *Einstellungen* statt auf oberster Ebene | ✅ |
 | 2026-11-11 | UI-Nav-PluginManager | Der Eintrag *Plugins* (Plugin-Manager) ist ebenfalls ein Unterpunkt von *Einstellungen* | ✅ |
@@ -148,6 +150,43 @@
 ---
 
 ## Details
+
+### [2026-11-11] MP.10 – Token-Zahlen und Kosten je Antwort und Sitzung
+
+**Status:** ✅ (Build 0 Fehler, 959 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** Jede Antwort zeigt, wie viele Tokens sie verbraucht hat, und die Sitzung summiert sie – mit geschätzten Kosten, wenn der Provider Preise veröffentlicht.
+
+**Geänderte Dateien:** `src/Core/Models/ChatTokenUsage.cs` (neu), `src/Core/Services/TokenUsageReader.cs` (neu), `src/Core/Models/ChatStreamFragment.cs`, `src/Core/Models/ChatMessageModel.cs`, `src/App/ViewModels/ChatMessageItemViewModel.cs`, `src/App/ViewModels/ChatViewModel.cs`, `src/App/Views/ChatView.axaml`, `tests/AvaloniaAgentWorkspace.Tests/TokenUsageReaderTests.cs` (neu), beide Sprachkataloge.
+
+**Entscheidungen:**
+- **Nutzung kommt aus dem Provider-Fragment:** `ChatStreamFragment` trägt jetzt ein drittes Feld `Usage`; der Reader liest `prompt_tokens`/`completion_tokens`, `input_tokens`/`output_tokens`, `JsonElement`, Dictionaries und die SK-Eigenschaftsnamen – case-insensitiv, weil die Provider hier drei Schreibweisen mischen.
+- **Fehlende Preise sind `null`, nicht 0:** lokale Modelle zeigen „lokal (keine Kostenangabe)“; eine 0 würde echte Kosten vortäuschen.
+- **Persistenz:** `ChatMessageModel` speichert `PromptTokens`, `CompletionTokens` und `EstimatedCost`, damit die Sitzung nach einem Neustart dieselbe Summe zeigt.
+
+### [2026-11-11] TD.1–TD.4 – Aufgabenübersicht im Chat
+
+**Status:** ✅ (Build 0 Fehler, 959 Tests grün, `Test-Localization.ps1` grün, 568 referenzierte Keys)
+
+**Ziel:** Der Agent führt eine sichtbare Aufgabenliste und arbeitet sie ab – als einklappbare Karte über dem Eingabefeld, Modell im Core, Darstellung in `src/App`.
+
+**Geänderte Dateien:** `src/Core/Models/TodoStatus.cs`, `TodoItem.cs`, `TodoStatusJsonConverter.cs`, `TodoList.cs` (alle neu), `ChatSession.cs`, `src/Core/Services/TodoScope.cs` (neu), `src/Core/Services/SemanticKernelService.cs`, `src/Core/Interfaces/ISemanticKernelService.cs`, `src/Core/Plugins/BuiltIn/TasksPlugin.cs` (neu), `src/Core/Plugins/BuiltIn/BuiltInPlugins.cs`, `src/App/ViewModels/TodoItemViewModel.cs` (neu), `src/App/ViewModels/ChatViewModel.cs`, `src/App/Views/ChatView.axaml`, `tests/.../TodoListTests.cs` (neu), `TasksPluginTests.cs` (neu), `BuiltInPluginTests.cs`, `McpServerServiceTests.cs`, `PromptVariableResolverTests.cs`, beide Sprachkataloge.
+
+**Entscheidungen:**
+- **Voll-Ersetzung statt Diff:** `todo_write(items)` bekommt immer die komplette Liste. Ein Modell, das nur Einzel-Updates schickt, erzeugt sonst stillschweigend Duplikate und verliert die Reihenfolge.
+- **Genau ein `in_progress`:** Verstöße (keiner, mehrere, leerer Text, mehr als 20 Einträge) werden als **lokalisierter Fehlertext** an das Modell zurückgegeben, nicht als Ausnahme – der Aufruf bricht die Antwort nicht ab und das Modell kann korrigieren.
+- **Liste gehört zur Sitzung:** `ChatSession.Todos` mit tolerantem Setter (`= value ?? new TodoList()`); alte Sitzungsdateien laden ohne Feld weiter, `TodoStatusJsonConverter` liest Namen **und** Zahlen und wirft nie.
+- **Kontext über `AsyncLocal`:** `TodoScope.Current` reicht die Liste vom Chat in das Kernel-Plugin, ohne sie durch alle Signaturen zu fädeln; Telegram und andere Kanäle übergeben keine Liste – dort meldet das Werkzeug „keine offene Unterhaltung“.
+- **UI-Thread:** `TodoList.Changed` feuert aus dem Streaming-Thread; `ChatViewModel.OnTasksChanged` marshallt über `IUiThreadDispatcher`, die Karte wird also nie aus dem Hintergrund angefasst.
+- **Sichtbarkeit bewusst einfach:** Die Karte ist sichtbar, solange die Liste Einträge hat; das automatische Ausblenden „alles erledigt und eingeklappt“ aus der Akzeptanz wurde nicht umgesetzt, weil die Karte sonst mitten in der Antwort verschwindet – der Zähler in der Kopfzeile erklärt den Zustand besser.
+- **Klappzustand ist nicht persistiert:** `IsTaskListExpanded` lebt im ViewModel (gilt für die Sitzung im laufenden Programm), nicht in der Sitzungsdatei.
+- **Prompt-Hinweis nur bei registriertem Plugin:** `BuildChatHistory` hängt `Tasks.SystemHint` nur an, wenn `RegisteredPlugins` den Namen `Tasks` enthält – sonst würde das Modell ein Werkzeug suchen, das nicht da ist.
+
+**Gotchas:**
+- `multi_replace_string_in_file` erwartet die Liste unter `replacements`; ein falsch aufgebauter Aufruf hat in dieser Sitzung zwei Properties zerstört – Änderungen an großen ViewModels lieber einzeln prüfen.
+- Das Testprojekt referenziert **nicht** `AvaloniaAgentWorkspace.App`; ViewModels aus `src/App` sind dort nicht testbar. Abgedeckt wird die Logik im Core (`TodoList`, `TasksPlugin`), die App-Seite bleibt manuell geprüft.
+- `"""`-Raw-Strings mit interpolierten JSON-Brüchen haben den Status-Test kaputt gemacht; JSON in Tests per String-Konkatenation bauen.
+- `BuiltInPluginTests` zählt die Plugins fest (11 → 12): ein neues Built-in bricht den Test sofort – gewollt, aber beim Hinzufügen mitzählen.
 
 ### [2026-11-11] UI-Nav-PluginManager – *Plugins* unter *Einstellungen*
 

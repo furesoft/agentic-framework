@@ -23,6 +23,32 @@
             <Setter Property="Opacity" Value="0.2" />
         </Style>
 
+        <Style Selector="TextBlock.todo-glyph">
+            <Setter Property="Opacity" Value="0.5" />
+        </Style>
+
+        <Style Selector="TextBlock.todo-glyph.active">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+
+        <Style Selector="TextBlock.todo-glyph.done">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+
+        <Style Selector="TextBlock.todo-text">
+            <Setter Property="Opacity" Value="0.85" />
+        </Style>
+
+        <Style Selector="TextBlock.todo-text.active">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style Selector="TextBlock.todo-text.done">
+            <Setter Property="Opacity" Value="0.5" />
+            <Setter Property="TextDecorations" Value="Strikethrough" />
+        </Style>
+
         <Style Selector="Ellipse.typingDotFirst">
             <Style.Animations>
                 <Animation Duration="0:0:1.2" IterationCount="INFINITE" Easing="SineEaseInOut">
@@ -356,6 +382,14 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
 
+                                    <TextBlock Text="{Binding UsageText}"
+                                               IsVisible="{Binding HasUsageText}"
+                                               ToolTip.Tip="{Binding UsageTooltip}"
+                                               FontSize="11"
+                                               Opacity="0.55"
+                                               Margin="0,2,0,0"
+                                               TextWrapping="Wrap" />
+
                                     <TextBlock Text="{Binding CopyError}"
                                                IsVisible="{Binding HasCopyError}"
                                                FontSize="11"
@@ -492,6 +526,13 @@
                        Opacity="0.8"
                        TextWrapping="Wrap" />
 
+            <TextBlock Text="{Binding SessionCostText}"
+                       IsVisible="{Binding HasSessionCost}"
+                       ToolTip.Tip="{Binding SessionCostTooltip}"
+                       FontSize="12"
+                       Opacity="0.6"
+                       TextWrapping="Wrap" />
+
             <pui:PleasantBorder IsVisible="{Binding IsServiceUnavailable}"
                                 BorderBrush="#C05B4D">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="12">
@@ -515,6 +556,59 @@
                        IsVisible="{Binding HasStatus}"
                        Opacity="0.7"
                        TextWrapping="Wrap" />
+
+            <pui:PleasantBorder IsVisible="{Binding HasTasks}">
+                <StackPanel Spacing="6" Margin="12,8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding TasksHeader}"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+
+                        <Button Grid.Column="1"
+                                Content="{Binding TasksToggleGlyph}"
+                                Command="{Binding ToggleTaskListCommand}"
+                                ToolTip.Tip="{Binding ToggleTasksTooltip}"
+                                AutomationProperties.Name="{Binding ToggleTasksTooltip}"
+                                Padding="8,2"
+                                FontSize="12"
+                                VerticalAlignment="Center" />
+                    </Grid>
+
+                    <ScrollViewer MaxHeight="168"
+                                  IsVisible="{Binding IsTaskListExpanded}"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding TaskItems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,2">
+                                        <TextBlock Grid.Column="0"
+                                                   Text="{Binding Glyph}"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Top"
+                                                   Classes="todo-glyph"
+                                                   Classes.active="{Binding IsInProgress}"
+                                                   Classes.done="{Binding IsCompleted}"
+                                                   ToolTip.Tip="{Binding StatusLabel}" />
+
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{Binding Text}"
+                                                   FontSize="12"
+                                                   TextWrapping="NoWrap"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip.Tip="{Binding Text}"
+                                                   Classes="todo-text"
+                                                   Classes.active="{Binding IsInProgress}"
+                                                   Classes.done="{Binding IsCompleted}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </pui:PleasantBorder>
 
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <TextBox Grid.Column="0"

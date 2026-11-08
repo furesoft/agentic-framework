@@ -33,6 +33,8 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     private readonly Stopwatch _markdownRefresh = Stopwatch.StartNew();
 
     private TimeSpan? _reasoningDuration;
+    private ChatTokenUsage? _usage;
+    private decimal? _estimatedCost;
 
     /// <summary>Initializes a new instance of the <see cref="ChatMessageItemViewModel"/> class.</summary>
     /// <param name="localization">Localization service for the author label.</param>
@@ -40,12 +42,16 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     /// <param name="role">Role of the message.</param>
     /// <param name="content">Initial message text.</param>
     /// <param name="reasoning">Reasoning a restored message carries, if any.</param>
+    /// <param name="usage">Token usage a restored answer carries, if any.</param>
+    /// <param name="estimatedCost">Estimated cost a restored answer carries, if any.</param>
     public ChatMessageItemViewModel(
         ILocalizationService localization,
         IClipboardWriter clipboardWriter,
         ChatRole role,
         string content = "",
-        string? reasoning = null)
+        string? reasoning = null,
+        ChatTokenUsage? usage = null,
+        decimal? estimatedCost = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(clipboardWriter);
@@ -61,7 +67,17 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         _isReasoningComplete = _reasoningBuilder.Length > 0;
 
         ApplyAdaptiveCards();
+        SetUsage(usage, estimatedCost);
     }
+
+    /// <summary>
+    /// Gets the tokens the provider reported for this answer, or <see langword="null"/> when it
+    /// reported none.
+    /// </summary>
+    public ChatTokenUsage? Usage => _usage;
+
+    /// <summary>Gets the cost estimated for this answer, or <see langword="null"/>.</summary>
+    public decimal? EstimatedCost => _estimatedCost;
 
     /// <summary>Gets the role of the message.</summary>
     public ChatRole Role { get; }
@@ -109,6 +125,53 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     private bool _isStreaming;
+
+    /// <summary>
+    /// Gets or sets the footer line of the bubble: the reported token count and, when the model has
+    /// a reference price, the cost estimated from it. <see langword="null"/> hides the line.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUsageText))]
+    private string? _usageText;
+
+    /// <summary>Gets a value indicating whether the bubble shows a token or cost footer.</summary>
+    public bool HasUsageText => !string.IsNullOrEmpty(UsageText);
+
+    /// <summary>Gets the localized tooltip that marks the shown cost as an estimate.</summary>
+    public string UsageTooltip => _localization["Chat.Cost.Tooltip"];
+
+    /// <summary>
+    /// Records the reported usage of the answer and refreshes the footer line.
+    /// </summary>
+    /// <param name="usage">Reported usage, or <see langword="null"/> when the provider sent none.</param>
+    /// <param name="estimatedCost">Estimated cost, or <see langword="null"/> when unknown.</param>
+    public void SetUsage(ChatTokenUsage? usage, decimal? estimatedCost)
+    {
+        _usage = usage;
+        _estimatedCost = usage is null ? null : estimatedCost;
+
+        if (usage is null)
+        {
+            UsageText = null;
+            return;
+        }
+
+        var tokens = ChatTokenUsage.FormatCount(usage.TotalTokens);
+
+        UsageText = _estimatedCost is { } cost
+            ? _localization.Get("Chat.Cost.TokensWithEstimate", tokens, FormatCost(cost))
+            : _localization.Get("Chat.Cost.TokensOnly", tokens);
+    }
+
+    /// <summary>Formats a cost with enough decimals to keep a sub-cent amount readable.</summary>
+    /// <param name="cost">Cost in the currency of the reference price.</param>
+    /// <returns>The formatted amount.</returns>
+    public static string FormatCost(decimal cost)
+    {
+        var format = Math.Abs(cost) < 0.01m ? "0.0000" : "0.00";
+
+        return "$" + cost.ToString(format, System.Globalization.CultureInfo.CurrentCulture);
+    }
 
     /// <summary>Gets a value indicating whether the message has reasoning to show at all.</summary>
     public bool HasReasoning => !string.IsNullOrEmpty(Reasoning);
@@ -278,6 +341,9 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         Role = Role,
         Content = Content,
         Reasoning = string.IsNullOrEmpty(Reasoning) ? null : Reasoning,
+        PromptTokens = _usage?.PromptTokens,
+        CompletionTokens = _usage?.CompletionTokens,
+        EstimatedCost = _estimatedCost,
     };
 
     /// <summary>Copies the visible text of the message to the clipboard.</summary>
@@ -299,6 +365,10 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         OnPropertyChanged(nameof(CopyTextTooltip));
         OnPropertyChanged(nameof(CopyMarkdownTooltip));
         OnPropertyChanged(nameof(ReasoningHeader));
+        OnPropertyChanged(nameof(UsageTooltip));
+
+        // Re-rendering keeps the culture-specific number formatting of the new culture.
+        SetUsage(_usage, _estimatedCost);
 
         // The previous message names the old culture only, so it is dropped rather than translated.
         CopyError = null;
