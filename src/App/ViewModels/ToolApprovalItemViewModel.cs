@@ -1,7 +1,7 @@
+using System;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
-
 namespace AvaloniaAgentWorkspace.App.ViewModels;
 
 /// <summary>
@@ -11,6 +11,7 @@ namespace AvaloniaAgentWorkspace.App.ViewModels;
 public sealed partial class ToolApprovalItemViewModel : ObservableObject
 {
     private readonly IToolApprovalService _approvals;
+    private readonly ILocalizationService _localization;
 
     /// <summary>Set while the constructor copies the stored grant into the switch, so building the
     /// list does not write grants back into the settings file.</summary>
@@ -22,9 +23,18 @@ public sealed partial class ToolApprovalItemViewModel : ObservableObject
     /// <summary>Creates the row for one registered function.</summary>
     /// <param name="entry">The function as it is registered with the kernel.</param>
     /// <param name="approvals">Service that stores the permanent grants.</param>
-    public ToolApprovalItemViewModel(ToolCatalogEntry entry, IToolApprovalService approvals)
+    /// <param name="localization">Source of the read-only badge text.</param>
+    public ToolApprovalItemViewModel(
+        ToolCatalogEntry entry,
+        IToolApprovalService approvals,
+        ILocalizationService localization)
     {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(approvals);
+        ArgumentNullException.ThrowIfNull(localization);
+
         _approvals = approvals;
+        _localization = localization;
         FunctionName = entry.FunctionName;
         PluginName = entry.PluginName;
         Description = entry.Description;
@@ -55,6 +65,9 @@ public sealed partial class ToolApprovalItemViewModel : ObservableObject
 
     /// <summary>Gets a value indicating whether the switch can be used at all.</summary>
     public bool IsEditable => !IsReadOnly;
+
+    /// <summary>Gets the badge text that explains why the switch is disabled.</summary>
+    public string ReadOnlyLabel => _localization["Settings.Tools.ReadOnly"];
 
     /// <summary>
     /// Gets or sets a value indicating whether the tool may run without asking. Switching the value

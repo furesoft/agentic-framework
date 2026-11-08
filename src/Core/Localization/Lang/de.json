@@ -125,6 +125,7 @@
   "Settings.Tools.Description": "Lege fest, welche Werkzeuge das Modell ohne Rückfrage benutzen darf. Lesezugriffe sind standardmäßig erlaubt, alles andere fragt nach.",
   "Settings.Tools.ReadOnly": "Nur Lesen",
   "Settings.Tools.Hint": "Alle Werkzeuge, die dem Modell gerade zur Verfügung stehen. Ein Haken erlaubt das Werkzeug dauerhaft – es läuft dann in jeder Sitzung ohne Rückfrage.",
+  "Settings.Tools.GroupCount": "{0} Werkzeuge",
   "Settings.Tools.Empty": "Es ist kein Werkzeug registriert.",
   "Settings.Tools.Refresh": "Aktualisieren",
   "AgentEditor.Title": "Agent-Editor",

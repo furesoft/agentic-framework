@@ -1,6 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Linq;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -54,10 +55,11 @@ public sealed partial class ToolApprovalsViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Gets every function that is currently registered with the kernel. Each row switches the
-    /// permanent approval of that single tool, so the user never has to type a function name.
+    /// Gets the registered functions grouped by plugin. Each group is collapsed by default and each
+    /// row switches the permanent approval of that single tool, so the user never has to type a
+    /// function name.
     /// </summary>
-    public ObservableCollection<ToolApprovalItemViewModel> RegisteredTools { get; } = [];
+    public ObservableCollection<ToolApprovalGroupViewModel> ToolGroups { get; } = [];
 
     /// <summary>
     /// Gets the tools the user allowed permanently. They run without asking in every session and at
@@ -91,9 +93,6 @@ public sealed partial class ToolApprovalsViewModel : ViewModelBase
     /// <summary>Label of the button that re-reads the kernel registrations.</summary>
     public string ToolsRefreshLabel => _localization["Settings.Tools.Refresh"];
 
-    /// <summary>Badge that marks a tool which only reads and therefore never asks.</summary>
-    public string ReadOnlyLabel => _localization["Settings.Tools.ReadOnly"];
-
     /// <summary>Heading of the section with the permanently allowed tools.</summary>
     public string ToolApprovalsLabel => _localization["Settings.ToolApprovals.Label"];
 
@@ -113,7 +112,7 @@ public sealed partial class ToolApprovalsViewModel : ViewModelBase
     public string ToolApprovalsPlaceholder => _localization["Settings.ToolApprovals.Placeholder"];
 
     /// <summary>Gets a value indicating whether the catalog has entries.</summary>
-    public bool HasRegisteredTools => RegisteredTools.Count > 0;
+    public bool HasRegisteredTools => ToolGroups.Count > 0;
 
     /// <summary>Gets a value indicating whether the list has entries.</summary>
     public bool HasGlobalToolApprovals => GlobalToolApprovals.Count > 0;
@@ -190,18 +189,41 @@ public sealed partial class ToolApprovalsViewModel : ViewModelBase
 
     private void RefreshRegisteredTools()
     {
-        foreach (var item in RegisteredTools)
+        // Rebuilding the list must not collapse the groups the user just opened.
+        var expandedPlugins = ToolGroups
+            .Where(group => group.IsExpanded)
+            .Select(group => group.PluginName)
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (var group in ToolGroups)
         {
-            item.PropertyChanged -= OnToolItemChanged;
+            foreach (var item in group.Tools)
+            {
+                item.PropertyChanged -= OnToolItemChanged;
+            }
         }
 
-        RegisteredTools.Clear();
+        ToolGroups.Clear();
 
+        // Kernel registrations arrive plugin by plugin, so keeping the order of the first
+        // appearance keeps the built-in plugins on top.
         foreach (var entry in _kernel.RegisteredTools)
         {
-            var item = new ToolApprovalItemViewModel(entry, _approvals);
+            var group = ToolGroups.FirstOrDefault(candidate => candidate.PluginName == entry.PluginName);
+
+            if (group is null)
+            {
+                group = new ToolApprovalGroupViewModel(entry.PluginName, _localization)
+                {
+                    IsExpanded = expandedPlugins.Contains(entry.PluginName),
+                };
+
+                ToolGroups.Add(group);
+            }
+
+            var item = new ToolApprovalItemViewModel(entry, _approvals, _localization);
             item.PropertyChanged += OnToolItemChanged;
-            RegisteredTools.Add(item);
+            group.Tools.Add(item);
         }
 
         OnPropertyChanged(nameof(HasRegisteredTools));
@@ -230,7 +252,6 @@ public sealed partial class ToolApprovalsViewModel : ViewModelBase
         OnPropertyChanged(nameof(ToolsHint));
         OnPropertyChanged(nameof(ToolsEmpty));
         OnPropertyChanged(nameof(ToolsRefreshLabel));
-        OnPropertyChanged(nameof(ReadOnlyLabel));
         OnPropertyChanged(nameof(ToolApprovalsLabel));
         OnPropertyChanged(nameof(ToolApprovalsHint));
         OnPropertyChanged(nameof(ToolApprovalsEmpty));
@@ -243,5 +264,8 @@ public sealed partial class ToolApprovalsViewModel : ViewModelBase
         {
             GlobalApprovalStatus = _localization[_globalApprovalStatusKey];
         }
+
+        // The rows and groups carry their own texts, so they are rebuilt with the new language.
+        RefreshRegisteredTools();
     }
 }

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-08 | SETTINGS-TOOL-GROUPS | Die Werkzeugliste ist nach Plugins gruppiert und startet eingeklappt | ✅ |
 | 2026-11-11 | SETTINGS-TOOL-PAGE | Werkzeuge & Freigaben sind ein eigener Unterpunkt der Einstellungen; Lesezugriffe erlaubt der Host standardmäßig ohne Rückfrage | ✅ |
 | 2026-11-11 | SETTINGS-TOOL-CATALOG | Die Einstellungen listen alle registrierten Werkzeuge mit Schalter auf – dauerhaft erlauben ohne Namen zu tippen | ✅ |
 | 2026-11-11 | TELEGRAM-APPROVAL-NODONE | Die Freigabenachricht im Telegram-Chat zeigt die getroffene Entscheidung statt eines nichtssagenden „Erledigt.“ | ✅ |
@@ -161,6 +162,24 @@
 ---
 
 ## Details
+
+### [2026-11-08] SETTINGS-TOOL-GROUPS – Werkzeugliste nach Plugins gruppiert, eingeklappt
+
+**Status:** ✅ (Build 0 Fehler, 1043 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** „in der tool ansicht sollen die builtins gruppiert sein und standardmäßig eingeklappt sein“ – der flache Katalog wuchs mit jedem Plugin unübersichtlich.
+
+**Geänderte Dateien:** `src/App/ViewModels/ToolApprovalGroupViewModel.cs` (neu), `src/App/ViewModels/ToolApprovalsViewModel.cs`, `src/App/ViewModels/ToolApprovalItemViewModel.cs`, `src/App/Views/ToolApprovalsView.axaml`, `src/Core/Localization/Lang/{de,en}.json`.
+
+**Entscheidungen:**
+- **Gruppe = Plugin:** `ToolApprovalGroupViewModel` hält den Plugin-Namen, die Zeilen und `IsExpanded` (Standard `false`). Die Reihenfolge folgt dem ersten Auftreten in den Kernel-Registrierungen, damit die eingebauten Plugins oben bleiben.
+- **Kopfzeile verrät den Inhalt:** Neben dem Plugin-Namen steht die lokalisierte Anzahl (`Settings.Tools.GroupCount`, `{0} Werkzeuge`), sonst wäre eine eingeklappte Gruppe nichtssagend.
+- **Aufklappzustand überlebt das Neuladen:** `RefreshRegisteredTools` merkt sich die offenen Plugin-Namen und stellt sie nach dem Neuaufbau wieder her (Aktualisieren und Sprachwechsel klappen nichts zu).
+- **Badge-Text wandert ins Zeilen-ViewModel:** `ToolApprovalItemViewModel.ReadOnlyLabel` ersetzt die `$parent[ItemsControl]`-Bindung – in der verschachtelten Vorlage (ItemsControl in Expander) würde sie auf das Gruppen-ViewModel zeigen.
+
+**Gotchas:**
+- `ToolApprovalItemViewModel` braucht jetzt `ILocalizationService` im Konstruktor; Test-Fakes, die die Zeile von Hand bauen, müssen ihn mitgeben.
+- Bilder der Kopfzeile: `Expander.HorizontalContentAlignment="Stretch"` ist nötig, sonst stehen die Zeilen nicht in voller Breite.
 
 ### [2026-11-11] SETTINGS-TOOL-PAGE – Nur-Lese-Werkzeuge ohne Rückfrage, Werkzeug-Seite als eigener Unterpunkt
 

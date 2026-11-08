@@ -124,6 +124,7 @@
   "Settings.Tools.Description": "Decide which tools the model may use without asking. Read-only access is allowed by default, everything else asks.",
   "Settings.Tools.ReadOnly": "Read only",
   "Settings.Tools.Hint": "Every tool the model can currently use. A check mark allows the tool permanently, so it runs in every session without asking.",
+  "Settings.Tools.GroupCount": "{0} tools",
   "Settings.Tools.Empty": "No tool is registered.",
   "Settings.Tools.Refresh": "Refresh",
   "Chat.Model.LoadFailed": "The models could not be loaded: {0}",
