@@ -11,6 +11,11 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | PB.5 | Doku & manuelle Verifikation der Beispiel-Plugins (SKILL-Abschnitt „eigenes Plugin schreiben“) | ✅ |
+| 2026-11-11 | PB.4 | Beispiel-Plugin „Notizen“: UI-Seite + `list_notes`/`add_note`/`delete_note`, `FileSystem`-Freigabe erzwungen | ✅ |
+| 2026-11-11 | PB.3 | Beispiel-Plugin „Rechner“: `calculate` plus eigene Navigationsseite mit Ausdrucksauswertung | ✅ |
+| 2026-11-11 | PB.2 | Beispiel-Plugin „Uhrzeit“: `get_current_time`/`get_current_date`/`get_current_weekday`, rechtefrei | ✅ |
+| 2026-11-11 | PB.1 | Grundgerüst `src/Plugins/`: gemeinsame Build-Einstellungen, Deploy-Target in den Plugin-Ordner, NuGet-Paket pro Plugin, Solution-Einträge | ✅ |
 | 2026-11-11 | BP.8 | Doku & Entscheidungshilfe für die neuen Built-ins: `implemented.md`-Einträge und `SKILL.md`-Abschnitt „welches Plugin wofür, welche Tokens“ | ✅ |
 | 2026-11-11 | BP.7 | Eingebautes Plugin `Notes` (`remember`/`recall`) auf `notes.json`, atomar geschrieben, user-weit statt sitzungsgebunden | ✅ |
 | 2026-11-11 | BP.6 | Eingebautes Plugin `Processes`: `list_processes`/`get_process_info`, rein lesend, Rechte `Processes` | ✅ |
@@ -141,6 +146,48 @@
 
 ## Details
 
+### [2026-11-11] PB.1–PB.5 – Beispiel-Plugins unter `src/Plugins/`
+
+**Status:** ✅ (915 Tests grün, Build 0 Fehler, `Test-Localization.ps1` grün, Deploy + Pakete manuell geprüft)
+
+**Ziel:** Drei lauffähige Beispiel-Plugins, die den kompletten Autorenweg zeigen (Agent-Funktionen, eigene UI-Seite, Rechte) und als **NuGet-Paket** ausgeliefert werden. Sie sind eigene Projekte und **nicht** Teil des App-/Core-Builds; geladen wird ausschließlich über den bestehenden Plugin-Manager.
+
+**Neue Dateien:**
+- `src/Plugins/Directory.Build.props`, `Directory.Build.targets` (gemeinsame Plugin-Einstellungen, Deploy- und Pack-Targets)
+- `src/Plugins/Time/Example.Time.csproj`, `TimePlugin.cs`
+- `src/Plugins/Calculator/Example.Calculator.csproj`, `CalculatorPlugin.cs`, `Localization.cs`, `Services/ExpressionEvaluator.cs`, `ViewModels/CalculatorViewModel.cs`, `Views/CalculatorView.axaml(.cs)`
+- `src/Plugins/Notes/Example.Notes.csproj`, `NotesPlugin.cs`, `Localization.cs`, `NotesStore.cs`, `ViewModels/NotesViewModel.cs`, `Views/NotesView.axaml(.cs)`
+
+**Geänderte Dateien:** `AvaloniaAgentWorkspace.slnx` (Ordner `/src/Plugins/` mit drei Projekten), `src/Core/Localization/Lang/de.json`, `en.json` (`Plugins.Example.*`).
+
+**Verifikation:**
+- `dotnet build AvaloniaAgentWorkspace.slnx` → 0 Fehler; `dotnet test` → 915/915 grün; `tools/Test-Localization.ps1` → „Localization check passed".
+- Deploy-Ordner `%APPDATA%\AvaloniaAgentWorkspace\plugins\{example.time,example.calculator,example.notes}\0.1.0-132\` entstehen automatisch; enthalten **keine** Host-Assembly (`AvaloniaAgentWorkspace.*`, `Avalonia*`, `PleasantUI*`, `Microsoft.SemanticKernel*`, `Microsoft.Extensions.*`, `ModelContextProtocol*`, `System.ComponentModel.Composition`), aber die mitgelieferte `CommunityToolkit.Mvvm.dll`.
+- `artifacts/packages/{example.time,example.calculator,example.notes}.0.1.0-132.nupkg` enthalten `lib/net10.0/` mit eigener Assembly **und** den gebündelten Abhängigkeiten.
+
+**Entscheidungen:**
+- **Shared vs. gebündelt:** Host-geteilte Assemblies werden mit `PrivateAssets="all" ExcludeAssets="runtime"` referenziert (nur Compile-Zeit), alles andere wird über `CopyLocalLockFileAssemblies` mitkopiert. `CommunityToolkit.Mvvm` ist bewusst **nicht** Teil von `HostSharedAssemblies.SharedPrefixes` und reist deshalb mit jedem Plugin.
+- **Ein Paket pro Plugin, ohne Abhängigkeitsgruppen:** `SuppressDependenciesWhenPacking=true` + `NoWarn=NU5128`, weil die Abhängigkeiten bereits als Dateien in `lib/net10.0/` liegen. Der Plugin-Manager installiert durch Kopieren des `lib`-Ordners.
+- **Version aus GitVersion:** Ordner- und Paketnamen benutzen `GitVersion_NuGetVersion`, per Regex auf `major.minor.patch[-pre]` gekürzt (Build-Metadaten sind kein gültiger Ordnername).
+- **Keine automatisierten Tests** für die Beispiele (Entscheidung aus dem Plan) – dafür dokumentierter manueller Ablauf.
+- **Notizen-Ablage:** `%APPDATA%\AvaloniaAgentWorkspace\plugin-data\example.notes\notes.json` (Pfad aus `AppSettingsService.AppFolderName`), nicht im generischen `notes.json` des Built-ins.
+
+**Gotchas:**
+- **`MSB4186` in Property-Funktionen:** `$([System.Environment]::GetFolderPath('ApplicationData'))` und die `SpecialFolder`-Variante scheitern; `$([System.Environment]::GetEnvironmentVariable('APPDATA'))` funktioniert.
+- **Klassenbibliotheken kopieren keine NuGet-Runtime-Assets:** ohne `CopyLocalLockFileAssemblies=true` fehlt z. B. `CommunityToolkit.Mvvm.dll` im Output *und* im Paket – das Plugin lädt dann zur Laufzeit nicht.
+- **`BuildOutputInPackage` nur über `TargetsForTfmSpecificBuildOutput`:** Zusätzliche Dateien landen sonst nicht in `lib/{tfm}`; beide Targets nutzen dieselbe Klassifizierung (`_ClassifyPluginOutputs`), damit die Liste der geteilten Assemblies nur an einer Stelle steht.
+- **`partial` ist Pflicht:** `[ObservableProperty]`/`[RelayCommand]` erzeugen eine zweite Teilklasse – fehlt `partial`, kommt `CS0260`.
+- **Kein `{loc:Localize}` in Plugin-AXAML:** die Extension liegt nur in der App; Plugins lesen Texte zur Laufzeit über `LocalizationLocator.Current` (eigener `Localization`-Helper je Plugin). Resultat: `Title`/Beschreibung der Seite sind ein **Snapshot zum Ladezeitpunkt**; ein Sprachwechsel zur Laufzeit aktualisiert den Navigations-Titel nicht.
+- **Icon-Keys** sind PleasantUI-`MaterialIcons`-Namen (`Calculator`, `NotebookOutline`); unbekannte Keys fallen auf `PuzzleOutline` zurück.
+
+**Manueller Prüfablauf:**
+1. `dotnet build src/Plugins/<Projekt>` → Ordner unter `%APPDATA%\AvaloniaAgentWorkspace\plugins\` prüfen.
+2. App starten → *Plugins*: `example.time`, `example.calculator`, `example.notes` aktivieren.
+3. Chat: „Wie spät ist es?" (Uhrzeit), „Rechne (2+3)*4,5" (Rechner), „Notiere: Milch kaufen" + „Welche Notizen habe ich?" (Notizen).
+4. `example.notes` **ohne** `FileSystem`-Freigabe aktivieren → Freigabe-Dialog bzw. Rechte-Fehler, kein Absturz.
+5. Deaktivieren → Seite und Funktionen verschwinden wieder.
+
+---
 ### [2026-11-11] BP.1–BP.8 – Erweiterte Built-in-Plugins (Kontext aus dem Host)
 
 **Status:** ✅ (915 Tests grün, Build 0 Fehler, `Test-Localization.ps1` grün)
