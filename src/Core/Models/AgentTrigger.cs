@@ -49,8 +49,9 @@ public sealed class AgentTrigger
 
     /// <summary>
     /// Optional target the run result is additionally delivered to, in the neutral form
-    /// <c>channel:address</c> (see <see cref="TriggerDeliveryTarget"/>). <see langword="null"/> means
-    /// the result is only reported inside the application.
+    /// <c>channel:address</c> (see <see cref="TriggerDeliveryTarget"/>). The wildcard address
+    /// <c>*</c> delivers to every approved chat of the channel. <see langword="null"/> means the
+    /// result is only reported inside the application.
     /// </summary>
     public string? DeliveryTarget { get; set; }
 

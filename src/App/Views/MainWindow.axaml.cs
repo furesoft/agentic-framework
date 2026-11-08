@@ -67,6 +67,14 @@ public partial class MainWindow : PleasantWindow
         MainNavigationView.SelectedItem = NotificationsNavigationItem;
     }
 
+    /// <summary>
+    /// Selects the automation page, so the tray menu can jump straight to the configured rules.
+    /// </summary>
+    public void ShowAutomationsPage()
+    {
+        MainNavigationView.SelectedItem = AutomationsNavigationItem;
+    }
+
     /// <inheritdoc />
     protected override void OnClosed(EventArgs e)
     {

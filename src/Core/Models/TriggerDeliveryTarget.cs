@@ -15,10 +15,36 @@ public static class TriggerDeliveryTarget
     /// <summary>Prefix of the Telegram channel.</summary>
     public const string TelegramPrefix = "telegram:";
 
+    /// <summary>Address that stands for "every approved chat of the channel".</summary>
+    public const string AllChatsAddress = "*";
+
     /// <summary>Builds the target string of a Telegram chat.</summary>
     /// <param name="chatId">Chat identifier as stored in the allow-list of the channel.</param>
     /// <returns>The target string to persist on a trigger.</returns>
     public static string ForTelegram(string chatId) => TelegramPrefix + (chatId ?? string.Empty).Trim();
+
+    /// <summary>Builds the target string that delivers to every approved Telegram chat.</summary>
+    /// <returns>The target string to persist on a trigger.</returns>
+    public static string ForTelegramAllChats() => TelegramPrefix + AllChatsAddress;
+
+    /// <summary>Checks whether a target addresses every approved Telegram chat.</summary>
+    /// <param name="target">Target string to inspect.</param>
+    /// <returns><see langword="true"/> for the "all chats" target.</returns>
+    public static bool IsTelegramAllChats(string? target)
+    {
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            return false;
+        }
+
+        var trimmed = target.Trim();
+
+        return trimmed.StartsWith(TelegramPrefix, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(
+                trimmed[TelegramPrefix.Length..].Trim(),
+                AllChatsAddress,
+                StringComparison.Ordinal);
+    }
 
     /// <summary>Checks whether a configured target is usable.</summary>
     /// <param name="target">Target string; empty means "no delivery" and is accepted.</param>
@@ -30,7 +56,7 @@ public static class TriggerDeliveryTarget
             return true;
         }
 
-        return TryParseTelegram(target, out _);
+        return IsTelegramAllChats(target) || TryParseTelegram(target, out _);
     }
 
     /// <summary>Extracts the chat identifier of a Telegram target.</summary>

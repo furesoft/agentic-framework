@@ -25,6 +25,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
     private readonly EventHandler _agentsChangedHandler;
     private readonly TriggerAgentOption _noAgentOption;
     private TriggerDeliveryOption _noDeliveryOption;
+    private TriggerDeliveryOption _allChatsDeliveryOption;
 
     private string? _editingId;
     private string _name = string.Empty;
@@ -78,6 +79,9 @@ public sealed partial class TriggersViewModel : ViewModelBase
 
         _noAgentOption = new TriggerAgentOption(null, _localization["Trigger.NoAgent"]);
         _noDeliveryOption = new TriggerDeliveryOption(null, _localization["Trigger.DeliveryTargetNone"]);
+        _allChatsDeliveryOption = new TriggerDeliveryOption(
+            TriggerDeliveryTarget.ForTelegramAllChats(),
+            _localization["Trigger.DeliveryTargetAllChats"]);
         Agents.Add(_noAgentOption);
         DeliveryTargets.Add(_noDeliveryOption);
         ReloadAgents();
@@ -660,7 +664,18 @@ public sealed partial class TriggersViewModel : ViewModelBase
         DeliveryTargets.Clear();
         DeliveryTargets.Add(_noDeliveryOption);
 
-        foreach (var chat in _settings.Current.Telegram.AllowedChats)
+        var chats = _settings.Current.Telegram.AllowedChats;
+
+        // "All chats" only makes sense while the channel has at least one approved recipient.
+        if (chats.Count > 0)
+        {
+            _allChatsDeliveryOption = new TriggerDeliveryOption(
+                TriggerDeliveryTarget.ForTelegramAllChats(),
+                _localization["Trigger.DeliveryTargetAllChats"]);
+            DeliveryTargets.Add(_allChatsDeliveryOption);
+        }
+
+        foreach (var chat in chats)
         {
             DeliveryTargets.Add(new TriggerDeliveryOption(
                 TriggerDeliveryTarget.ForTelegram(chat.ChatId),
@@ -761,6 +776,19 @@ public sealed partial class TriggersViewModel : ViewModelBase
         if (DeliveryTargets.Count > 0 && DeliveryTargets[0].Target is null)
         {
             DeliveryTargets[0] = _noDeliveryOption;
+        }
+
+        _allChatsDeliveryOption = new TriggerDeliveryOption(
+            TriggerDeliveryTarget.ForTelegramAllChats(),
+            _localization["Trigger.DeliveryTargetAllChats"]);
+
+        for (var position = 0; position < DeliveryTargets.Count; position++)
+        {
+            if (TriggerDeliveryTarget.IsTelegramAllChats(DeliveryTargets[position].Target))
+            {
+                DeliveryTargets[position] = _allChatsDeliveryOption;
+                break;
+            }
         }
 
         foreach (var item in Items)

@@ -53,6 +53,24 @@ public sealed class TriggerDeliveryTests
         => Assert.False(TriggerDeliveryTarget.TryParseTelegram(target, out _));
 
     [Fact]
+    public void ForTelegramAllChats_BuildsTheWildcardTarget()
+        => Assert.Equal("telegram:*", TriggerDeliveryTarget.ForTelegramAllChats());
+
+    [Theory]
+    [InlineData("telegram:*", true)]
+    [InlineData("TELEGRAM:*", true)]
+    [InlineData(" telegram: * ", true)]
+    [InlineData("telegram:42", false)]
+    [InlineData(null, false)]
+    [InlineData("signal:*", false)]
+    public void IsTelegramAllChats_DetectsTheWildcard(string? target, bool expected)
+        => Assert.Equal(expected, TriggerDeliveryTarget.IsTelegramAllChats(target));
+
+    [Fact]
+    public void IsValid_AcceptsTheAllChatsTarget()
+        => Assert.True(TriggerDeliveryTarget.IsValid(TriggerDeliveryTarget.ForTelegramAllChats()));
+
+    [Fact]
     public void Validate_AcceptsATelegramTarget()
     {
         var trigger = new AgentTrigger

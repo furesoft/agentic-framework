@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | TR-Tray-Delivery | Tray-Eintrag *Automationen*, Trigger-Ergebnisse gehen als reiner Modelltext raus, neue Zustelloption „An alle freigegebenen Chats“ (`telegram:*`) | ✅ |
 | 2026-11-11 | TR-Shutdown | Neue Auslöseart *Beim Beenden*: aktivierte Shutdown-Trigger laufen einmal beim Herunterfahren, mit begrenztem Zeitbudget | ✅ |
 | 2026-11-11 | TG-Typing-Proactive | Schreibt das Modell von sich aus in einen Telegram-Chat (Plugin oder Trigger-Ergebnis), steht vorher der Status „tippt …" | ✅ |
 | 2026-11-11 | BUG-ChatScroll | Eine geöffnete Sitzung startet jetzt immer bei der neuesten Nachricht – Wachstum des Inhalts hebt das „am Ende folgen"-Flag nicht mehr auf | ✅ |
@@ -128,6 +129,34 @@
 ---
 
 ## Details
+
+### [2026-11-11] TR-Tray-Delivery – Tray-Sprung zu den Automationen & reine Trigger-Nachrichten
+
+**Status:** ✅ (885 Tests grün, Build 0 Fehler, Lokalisierung 525 Schlüssel geprüft)
+
+**Wunsch:** Drei Punkte an den Automationen: (1) ein Tray-Eintrag, der direkt zur Automationsseite springt, (2) die zugestellte Nachricht soll **nur** den Text des Modells enthalten – keinen Automationsnamen und keinen Hinweis „das ist ein Ergebnis aus einer Automation“, (3) ein Ziel, das das Ergebnis an **alle** freigegebenen Chats liefert statt an genau einen.
+
+**Dateien:**
+- `src/Core/Models/TriggerDeliveryTarget.cs`, `src/Core/Models/AgentTrigger.cs`
+- `src/Telegram/TelegramTriggerDelivery.cs`, `src/Core/Services/TriggerRunner.cs`
+- `src/App/ViewModels/TriggersViewModel.cs`, `src/App/App.axaml.cs`, `src/App/Views/MainWindow.axaml` + `.axaml.cs`
+- `src/Core/Localization/Lang/{de,en}.json`
+- `tests/AvaloniaAgentWorkspace.Tests/TriggerDeliveryTests.cs`
+
+**Entscheidungen:**
+- **Tray-Sprung über die Navigation, nicht über einen neuen Dialog:** `NativeMenuItem` → `OpenAutomationsPage()` → `ShowMainWindow()` + `MainWindow.ShowAutomationsPage()` (setzt `MainNavigationView.SelectedItem = AutomationsNavigationItem`). Dasselbe Muster wie der bestehende Benachrichtigungs-Eintrag.
+- **Leerer Titel = reine Nachricht:** `ITriggerDelivery.DeliverAsync(target, title, message, ct)` bleibt unverändert; `TriggerRunner` übergibt `string.Empty` als Titel und `TelegramTriggerDelivery` lässt dann den Fettkopf samt Leerzeile weg. Kein Interface-Umbau, andere Kanäle bleiben kompatibel.
+- **Voller Text statt Auszug:** Für die Zustellung wird die komplette Antwort genutzt, nicht der auf 400 Zeichen gekürzte `Excerpt`, der in der In-App-Benachrichtigung steht.
+- **Sternchen-Ziel statt Sonderfall im Runner:** `TriggerDeliveryTarget.ForTelegramAllChats()` liefert `telegram:*`; `IsTelegramAllChats` prüft getrennt von `TryParseTelegram` (weil `*` nicht numerisch ist) und `IsValid` fragt den Wildcard **zuerst**.
+- **Ein Ziel pro Chat bleibt:** `TriggersViewModel` hängt die Option „An alle freigegebenen Chats“ nur an, wenn die Allow-List gefüllt ist; die Auswahl wird weiterhin über den Ziel-String verglichen, deshalb war an der Speicherlogik nichts zu ändern.
+- **Tote i18n-Keys entfernt:** `Trigger.Delivery.Title`, `.Succeeded`, `.Failed` werden nicht mehr verwendet; neu sind `Tray.Automations` und `Trigger.DeliveryTargetAllChats`.
+
+**Gotchas:**
+- `TryParseTelegram` lehnt `*` ab – wer die Wildcard dort mitprüft, bekommt stillschweigend „ungültiges Ziel“.
+- `TelegramTriggerDelivery` liest die Allow-List aus den **Kanal**-Einstellungen, nicht aus dem Ziel; bei leerer Liste gibt es eine Warnung im Log und `false` zurück, statt an alle zu senden.
+- Die Chat-Ids werden mit `long.TryParse(..., NumberStyles.Integer, CultureInfo.InvariantCulture)` geparst – die Einstellungsseite erlaubt Freitext, kaputte Einträge werden übersprungen.
+- `Task.WhenAll` wäre hier falsch: die Zustellungen laufen nacheinander, damit die Typing-Anzeige pro Chat sauber gesetzt und wieder gelöscht wird; das Ergebnis wird per `&=` gesammelt.
+- Der Tray-Eintrag muss in `ApplyTrayTexts()` mitgezogen werden, sonst bleibt er nach einem Sprachwechsel auf dem alten Text stehen.
 
 ### [2026-11-09] TG.1–TG.7 – Telegram-Bot als mobiler Zugang
 

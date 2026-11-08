@@ -58,14 +58,55 @@ public sealed class TelegramTriggerDelivery : ITriggerDelivery
         string message,
         CancellationToken cancellationToken = default)
     {
+        var channel = _settings.Current.Telegram;
+
+        if (TriggerDeliveryTarget.IsTelegramAllChats(target))
+        {
+            var chats = channel.AllowedChats;
+
+            if (chats.Count == 0)
+            {
+                _logger?.LogWarning(
+                    "Ein Trigger-Ergebnis sollte an alle Chats gehen, aber die Freigabeliste ist leer.");
+                return false;
+            }
+
+            var allSent = true;
+
+            foreach (var chat in chats)
+            {
+                if (!long.TryParse(chat.ChatId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var chatId))
+                {
+                    continue;
+                }
+
+                var sent = await DeliverToChatAsync(channel, chatId, title, message, cancellationToken)
+                    .ConfigureAwait(false);
+                allSent &= sent;
+            }
+
+            return allSent;
+        }
+
         if (!TriggerDeliveryTarget.TryParseTelegram(target, out var chatIdText))
         {
             return false;
         }
 
-        var chatId = long.Parse(chatIdText, CultureInfo.InvariantCulture);
-        var channel = _settings.Current.Telegram;
+        var singleChatId = long.Parse(chatIdText, CultureInfo.InvariantCulture);
 
+        return await DeliverToChatAsync(channel, singleChatId, title, message, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Sends one report to a single approved chat.</summary>
+    private async Task<bool> DeliverToChatAsync(
+        TelegramChannelSettings channel,
+        long chatId,
+        string title,
+        string message,
+        CancellationToken cancellationToken)
+    {
         if (!channel.IsAllowed(chatId))
         {
             _logger?.LogWarning(
@@ -82,8 +123,12 @@ public sealed class TelegramTriggerDelivery : ITriggerDelivery
         }
 
         // The report is built as markdown so the answer of the agent keeps its formatting; the
-        // converter turns it into Telegram HTML and splits it at the length limit.
-        var markdown = $"**{title}**{Environment.NewLine}{Environment.NewLine}{message}";
+        // converter turns it into Telegram HTML and splits it at the length limit. A report without
+        // a title is passed through as the bare message, so a trigger result reads like a plain
+        // message instead of a notification about an automation.
+        var markdown = string.IsNullOrWhiteSpace(title)
+            ? message
+            : $"**{title}**{Environment.NewLine}{Environment.NewLine}{message}";
 
         using var api = _factory.Create(token);
 

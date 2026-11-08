@@ -177,7 +177,8 @@ public sealed class TriggerRunner : ITriggerRunner
                     .ConfigureAwait(false);
             }
 
-            await DeliverResultAsync(trigger, finished, cancellationToken).ConfigureAwait(false);
+            // The delivered report carries the full answer, not the excerpt used inside the app.
+            await DeliverResultAsync(trigger, answer, cancellationToken).ConfigureAwait(false);
 
             return finished;
         }
@@ -195,7 +196,7 @@ public sealed class TriggerRunner : ITriggerRunner
                 .ConfigureAwait(false);
 
             var failed = Finish(record, TriggerRunOutcome.Failed, message);
-            await DeliverResultAsync(trigger, failed, CancellationToken.None).ConfigureAwait(false);
+            await DeliverResultAsync(trigger, message, CancellationToken.None).ConfigureAwait(false);
 
             return failed;
         }
@@ -262,32 +263,24 @@ public sealed class TriggerRunner : ITriggerRunner
     /// <remarks>
     /// The channel is independent of the confirmation mode: "silent" only means "no desktop
     /// notification", not "no report at all". A refused delivery is logged instead of failing the
-    /// run - a broken transport must never look like a broken automation.
+    /// run - a broken transport must never look like a broken automation. Only the bare text of the
+    /// run is delivered: no automation name and no "this is a result" framing, so the message reads
+    /// like a normal answer of the agent.
     /// </remarks>
     private async Task DeliverResultAsync(
         AgentTrigger trigger,
-        TriggerRunRecord record,
+        string message,
         CancellationToken cancellationToken)
     {
-        if (_delivery is null || string.IsNullOrWhiteSpace(trigger.DeliveryTarget))
+        if (_delivery is null || string.IsNullOrWhiteSpace(trigger.DeliveryTarget) || string.IsNullOrWhiteSpace(message))
         {
             return;
         }
 
-        var title = _localization.Get("Trigger.Delivery.Title", trigger.Name);
-        var status = _localization.Get(
-            record.Outcome == TriggerRunOutcome.Succeeded
-                ? "Trigger.Delivery.Succeeded"
-                : "Trigger.Delivery.Failed",
-            trigger.Name);
-        var body = string.IsNullOrWhiteSpace(record.Message)
-            ? status
-            : status + Environment.NewLine + Environment.NewLine + record.Message;
-
         try
         {
             var sent = await _delivery
-                .DeliverAsync(trigger.DeliveryTarget!, title, body, cancellationToken)
+                .DeliverAsync(trigger.DeliveryTarget!, string.Empty, message, cancellationToken)
                 .ConfigureAwait(false);
 
             if (!sent)

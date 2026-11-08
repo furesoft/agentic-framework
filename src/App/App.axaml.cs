@@ -34,6 +34,7 @@ public partial class App : Application
     private NativeMenuItem? _overlayMenuItem;
     private NativeMenuItem? _agentsMenuItem;
     private NativeMenuItem? _notificationsMenuItem;
+    private NativeMenuItem? _automationsMenuItem;
     private NativeMenuItem? _mainWindowMenuItem;
     private NativeMenuItem? _exitMenuItem;
 
@@ -260,6 +261,11 @@ public partial class App : Application
         // The last notifications, so the history is reachable without opening the shell window.
         var notificationsItem = new NativeMenuItem { Menu = new NativeMenu() };
 
+        // Jumps straight to the automation page, so a rule can be checked without digging through
+        // the navigation.
+        var automationsItem = new NativeMenuItem();
+        automationsItem.Click += (_, _) => OpenAutomationsPage();
+
         var mainWindowItem = new NativeMenuItem();
         mainWindowItem.Click += (_, _) => ShowMainWindow(desktop);
 
@@ -270,6 +276,7 @@ public partial class App : Application
         menu.Items.Add(overlayItem);
         menu.Items.Add(agentsItem);
         menu.Items.Add(notificationsItem);
+        menu.Items.Add(automationsItem);
         menu.Items.Add(mainWindowItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(exitItem);
@@ -277,6 +284,7 @@ public partial class App : Application
         _overlayMenuItem = overlayItem;
         _agentsMenuItem = agentsItem;
         _notificationsMenuItem = notificationsItem;
+        _automationsMenuItem = automationsItem;
         _mainWindowMenuItem = mainWindowItem;
         _exitMenuItem = exitItem;
         _desktop = desktop;
@@ -526,6 +534,18 @@ public partial class App : Application
         _mainWindow?.ShowNotificationsPage();
     }
 
+    /// <summary>Opens the shell window and selects the automation page.</summary>
+    private void OpenAutomationsPage()
+    {
+        if (_desktop is null)
+        {
+            return;
+        }
+
+        ShowMainWindow(_desktop);
+        _mainWindow?.ShowAutomationsPage();
+    }
+
     /// <summary>
     /// Offers the decisions that were still open when the application last ended. Runs in the
     /// background so a slow answer does not delay the start.
@@ -632,6 +652,11 @@ public partial class App : Application
         if (_agentsMenuItem is not null)
         {
             _agentsMenuItem.Header = _localization["Tray.Agents"];
+        }
+
+        if (_automationsMenuItem is not null)
+        {
+            _automationsMenuItem.Header = _localization["Tray.Automations"];
         }
 
         if (_mainWindowMenuItem is not null)
