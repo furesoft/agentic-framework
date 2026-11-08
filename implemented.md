@@ -11,6 +11,8 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | SETTINGS-TOOL-CATALOG | Die Einstellungen listen alle registrierten Werkzeuge mit Schalter auf – dauerhaft erlauben ohne Namen zu tippen | ✅ |
+| 2026-11-11 | TELEGRAM-APPROVAL-NODONE | Die Freigabenachricht im Telegram-Chat zeigt die getroffene Entscheidung statt eines nichtssagenden „Erledigt.“ | ✅ |
 | 2026-11-11 | TELEGRAM-APPROVAL-ALWAYS | Auch im Telegram-Chat lässt sich ein Werkzeug dauerhaft erlauben (vierter Knopf), die Bestätigung weist auf das Entziehen in den Einstellungen hin | ✅ |
 | 2026-11-11 | TOOL-APPROVAL-GLOBAL | Werkzeug-Freigaben gehen dauerhaft: „Immer erlauben" im Dialog, Verwaltung in den Einstellungen, überstimmt jede Freigabestufe und überlebt Neustarts | ✅ |
 | 2026-11-11 | FIX-AUTOPILOT-IMG | Screenshots werden auch im Autopilot aufgenommen und gehen an den Benutzer (das Modell erhält nur einen Satz) – Bilder kommen wieder im Chat an | ✅ |
@@ -158,6 +160,43 @@
 ---
 
 ## Details
+
+### [2026-11-11] SETTINGS-TOOL-CATALOG – Werkzeugkatalog mit Schaltern in den Einstellungen
+
+**Status:** ✅ (Build 0 Fehler, 1001 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** „ich möchte unter settings eine ui haben, wo ich alle tools sehe die registriert sind und diese global aktivieren kann“ – die bisherige Verwaltung listete nur bereits erteilte Freigaben und verlangte den Namen `Plugin.Funktion` von Hand.
+
+**Geänderte Dateien:** `src/Core/Models/ToolCatalogEntry.cs` (neu), `src/Core/Interfaces/ISemanticKernelService.cs`, `src/Core/Services/SemanticKernelService.cs`, `src/App/ViewModels/ToolApprovalItemViewModel.cs` (neu), `src/App/ViewModels/SettingsViewModel.cs`, `src/App/Views/SettingsView.axaml`, `src/Core/Localization/Lang/{de,en}.json`, `tests/…/McpServerServiceTests.cs`, `tests/…/PromptVariableResolverTests.cs`, `tests/…/DynamicPluginLoaderTests.cs`.
+
+**Entscheidungen:**
+- **Katalog kommt aus dem Kernel selbst:** `ISemanticKernelService.RegisteredTools` liest die registrierten `KernelPlugin`-Instanzen. Damit erscheinen eingebaute Plugins, Plugin-Pakete und MCP-Werkzeuge ohne eigene Registrierung, und die Liste ist immer deckungsgleich mit dem, was das Modell wirklich aufrufen kann.
+- **Name wie im Filter:** Der Katalogeintrag wird genau so gebildet wie `ToolApprovalFunctionFilter.GetFunctionName` (`Plugin.Funktion`). Eine Freigabe aus dem Schalter trifft deshalb sicher.
+- **Sortiert und ohne Duplikate:** Der Dienst sortiert nach Funktionsnamen, damit die Liste bei jedem Öffnen gleich aussieht.
+- **Schalter schreibt sofort:** `ToolApprovalItemViewModel.IsAllowed` ruft beim Umschalten direkt `GrantGlobally`/`RevokeGlobal`. Ein `_isInitializing`-Flag verhindert, dass das Aufbauen der Liste die Einstellungsdatei beschreibt.
+- **Zwei Sichten bleiben synchron:** `SettingsViewModel` hört auf `PropertyChanged` der Zeilen und aktualisiert die Liste der dauerhaften Freigaben mit. Die manuelle Eingabe bleibt als Notausgang für Namen erhalten, die (noch) nicht registriert sind.
+- **`RefreshToolsCommand`:** Nach dem Laden eines Plugin-Pakets lässt sich der Katalog ohne Neustart neu lesen.
+
+**Gotchas:**
+- Ein Test-Double von `ISemanticKernelService` muss `RegisteredTools` mitliefern, sobald es die Schnittstelle implementiert – zwei Fakes in den Tests waren anzupassen.
+- `KernelPlugin` ist `IEnumerable<KernelFunction>`; die Beschreibung steht in `function.Description`, der Plugin-Name in `function.Metadata.PluginName` (kann leer sein, dann gilt `plugin.Name`).
+
+### [2026-11-11] TELEGRAM-APPROVAL-NODONE – Freigabeantwort nennt die Entscheidung
+
+**Status:** ✅ (Build 0 Fehler, 1001 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** „außerdem soll bei approvals kein done geantwortet werden“ – nach jeder Freigabe erschien im Chat „Erledigt.“, unabhängig davon, welcher Knopf gedrückt wurde.
+
+**Geänderte Dateien:** `src/Telegram/TelegramBridge.cs` (`AskApprovalAsync`, neu `DescribeDecision`), `src/Core/Localization/Lang/{de,en}.json`.
+
+**Entscheidungen:**
+- **Die Entscheidung wird gemerkt:** `AskApprovalAsync` hält die Antwort in einer lokalen Variable, bevor `finally` die Nachricht bearbeitet – vorher war sie im `finally` nicht mehr bekannt.
+- **Fünf Ergebnis-Texte statt einem:** `Telegram.Approval.Result.Once/Session/Always/Denied/Timeout` sagen, was passiert ist; der Timeout-Text erklärt, dass nichts ausgeführt wurde.
+- **`Telegram.Approval.Answered` entfällt** aus beiden Katalogen – ein toter Schlüssel wäre nur noch Rauschen.
+
+**Gotchas:**
+- `finally` läuft vor dem `return` des `await`-Ergebnisses, deshalb muss die Zuweisung an `decision` *vor* dem `return` stehen; ein `return await …` ohne Zuweisung hätte weiter den Timeout-Text gezeigt.
+- Die Toast-Meldung (`Telegram.Approval.Recorded*`) bleibt unverändert – sie ist eine kurze Quittung, die Nachricht selbst trägt jetzt den Inhalt.
 
 ### [2026-11-11] TOOL-APPROVAL-GLOBAL – Werkzeug-Freigaben dauerhaft erteilen
 

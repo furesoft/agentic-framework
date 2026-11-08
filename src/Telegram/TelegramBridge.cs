@@ -1383,6 +1383,7 @@ public sealed class TelegramBridge : ITelegramBridge
         };
 
         long? messageId = null;
+        ToolApprovalChoice? decision = null;
 
         try
         {
@@ -1406,7 +1407,8 @@ public sealed class TelegramBridge : ITelegramBridge
                 static state => ((TaskCompletionSource<ToolApprovalChoice?>)state!).TrySetResult(null),
                 completion);
 
-            return await completion.Task.ConfigureAwait(false);
+            decision = await completion.Task.ConfigureAwait(false);
+            return decision;
         }
         catch (OperationCanceledException)
         {
@@ -1422,11 +1424,26 @@ public sealed class TelegramBridge : ITelegramBridge
                     api,
                     chatId,
                     messageId.Value,
-                    _localization.Get("Telegram.Approval.Answered"),
+                    DescribeDecision(decision),
                     []).ConfigureAwait(false);
             }
         }
     }
+
+    /// <summary>
+    /// Turns the answer to an approval question into the text the message shows afterwards. A
+    /// plain "done" would leave the user guessing which button was actually recorded.
+    /// </summary>
+    /// <param name="decision">The answer, or <see langword="null"/> when nobody answered.</param>
+    /// <returns>The localized result line.</returns>
+    private string DescribeDecision(ToolApprovalChoice? decision) => decision switch
+    {
+        ToolApprovalChoice.AllowOnce => _localization.Get("Telegram.Approval.Result.Once"),
+        ToolApprovalChoice.AllowForSession => _localization.Get("Telegram.Approval.Result.Session"),
+        ToolApprovalChoice.AllowAlways => _localization.Get("Telegram.Approval.Result.Always"),
+        ToolApprovalChoice.Deny => _localization.Get("Telegram.Approval.Result.Denied"),
+        _ => _localization.Get("Telegram.Approval.Result.Timeout"),
+    };
 
     private async Task HandleCallbackAsync(
         ITelegramBotApi api,
