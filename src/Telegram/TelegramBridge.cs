@@ -1378,6 +1378,7 @@ public sealed class TelegramBridge : ITelegramBridge
         {
             new(_localization.Get("Telegram.Approval.AllowOnce"), $"ta:{key}:once"),
             new(_localization.Get("Telegram.Approval.AllowSession"), $"ta:{key}:session"),
+            new(_localization.Get("Telegram.Approval.AllowAlways"), $"ta:{key}:always"),
             new(_localization.Get("Telegram.Approval.Deny"), $"ta:{key}:deny"),
         };
 
@@ -1464,6 +1465,7 @@ public sealed class TelegramBridge : ITelegramBridge
         {
             "once" => ToolApprovalChoice.AllowOnce,
             "session" => ToolApprovalChoice.AllowForSession,
+            "always" => ToolApprovalChoice.AllowAlways,
             _ => ToolApprovalChoice.Deny,
         };
 
@@ -1472,7 +1474,10 @@ public sealed class TelegramBridge : ITelegramBridge
                        && completion.TrySetResult(choice);
 
         var confirmation = answered
-            ? _localization.Get("Telegram.Approval.Recorded")
+            ? _localization.Get(
+                choice == ToolApprovalChoice.AllowAlways
+                    ? "Telegram.Approval.RecordedAlways"
+                    : "Telegram.Approval.Recorded")
             : _localization.Get("Telegram.Approval.Expired");
 
         await api.AnswerCallbackQueryAsync(message.CallbackQueryId!, confirmation, cancellationToken)

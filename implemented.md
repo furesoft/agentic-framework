@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | TELEGRAM-APPROVAL-ALWAYS | Auch im Telegram-Chat lässt sich ein Werkzeug dauerhaft erlauben (vierter Knopf), die Bestätigung weist auf das Entziehen in den Einstellungen hin | ✅ |
 | 2026-11-11 | TOOL-APPROVAL-GLOBAL | Werkzeug-Freigaben gehen dauerhaft: „Immer erlauben" im Dialog, Verwaltung in den Einstellungen, überstimmt jede Freigabestufe und überlebt Neustarts | ✅ |
 | 2026-11-11 | FIX-AUTOPILOT-IMG | Screenshots werden auch im Autopilot aufgenommen und gehen an den Benutzer (das Modell erhält nur einen Satz) – Bilder kommen wieder im Chat an | ✅ |
 | 2026-11-11 | TEXT-TOOLCALL | Werkzeugaufrufe, die das Modell nur als Text schreibt, werden erkannt und wirklich ausgeführt statt als JSON in der Chat-Blase zu landen | ✅ |
@@ -177,24 +178,21 @@
 - `GlobalApprovalStatus` hat keinen Setter für die Sichtbarkeit; `HasGlobalApprovalStatus` wird über den `partial void OnGlobalApprovalStatusChanged`-Hook aktualisiert.
 - Der Status-Text wird über einen gespeicherten Schlüssel neu erzeugt, damit er beim Sprachwechsel mitgeht.
 
-### [2026-11-11] TOOL-APPROVAL-GLOBAL – Werkzeug-Freigaben dauerhaft erteilen
+### [2026-11-11] TELEGRAM-APPROVAL-ALWAYS – Werkzeuge im Telegram-Chat dauerhaft erlauben
 
 **Status:** ✅ (Build 0 Fehler, 1000 Tests grün, `Test-Localization.ps1` grün)
 
-**Ziel:** „dass tool approvals global sein können, z. B. dass ich Screenshots immer erlaube“ – bisher galt eine Freigabe nur für eine Sitzung und nur bei `AllowForSession`. Jetzt gibt es eine dauerhafte, app-weite Freigabe je Funktion.
+**Ziel:** „im telegram gab es keine option um tools immer zu erlauben" – die Inline-Tastatur der Freigabe kannte nur *Einmal*, *Sitzung* und *Ablehnen*. Jetzt gibt es dort auch *Immer erlauben*.
 
-**Geänderte Dateien:** `src/Core/Models/ToolApprovalChoice.cs` (`AllowAlways`), `src/Core/Models/AppSettings.cs` (`GlobalToolApprovals`), `src/Core/Interfaces/IToolApprovalService.cs`, `src/Core/Services/ToolApprovalService.cs`, `src/Core/Services/ToolApprovalFunctionFilter.cs`, `src/App/ViewModels/ToolApprovalDialogViewModel.cs`, `src/App/Services/PleasantToolApprovalPrompt.cs`, `src/App/ViewModels/SettingsViewModel.cs`, `src/App/Views/SettingsView.axaml`, `src/Core/Localization/Lang/{de,en}.json`, `tests/…/ToolApprovalTests.cs`.
+**Geänderte Dateien:** `src/Telegram/TelegramBridge.cs` (`AskApprovalAsync`, `HandleCallbackAsync`), `src/Core/Localization/Lang/{de,en}.json`.
 
 **Entscheidungen:**
-- **Dauerhafte Freigabe liegt in den Einstellungen** (`AppSettings.GlobalToolApprovals`), nicht in der Sitzung – nur so überlebt sie den Neustart und gilt für jeden Agenten.
-- **Vorrang vor der Stufe:** `IsGrantedGlobally` wird vor der Stufenprüfung ausgewertet. `Manual` fragt also nicht mehr nach, sobald die Funktion dauerhaft erlaubt ist.
-- **`ToolApprovalService` nimmt die Einstellungen optional:** ohne `IAppSettingsService` (Tests, Headless-Hosts) funktioniert alles weiter, nur ohne Persistenz.
-- **Verwalten statt nur erteilen:** Die Einstellungen listen die dauerhaften Freigaben auf und erlauben das Entziehen; ein Freigabe-Name muss die Form `Plugin.Funktion` haben.
-- **`ToolTip.Tip` im Objekt-Initialisierer ist ungültig** – die Zuweisung erfolgt über `ToolTip.SetTip(control, text)`.
+- **Kein neuer Dienst:** Der vierte Knopf schickt `ta:{key}:always`; der Callback mappt auf `ToolApprovalChoice.AllowAlways`, und der bereits vorhandene `ToolApprovalFunctionFilter` persistiert die Freigabe über `GrantGlobally`. Telegram braucht daher keine eigene Verwaltung.
+- **Eigene Bestätigung:** `Telegram.Approval.RecordedAlways` weist darauf hin, dass die Freigabe in den Einstellungen entzogen werden kann – sonst wirkt der Knopf wie eine reine Sitzungsfreigabe.
+- **Kein Test angepasst:** `TelegramSupportTests` prüft nur, dass das Payload-Format `ta:abc:once` JSON-Parsing übersteht; die Knopfanzahl wird nirgends geprüft.
 
 **Gotchas:**
-- `GlobalApprovalStatus` hat keinen Setter für die Sichtbarkeit; `HasGlobalApprovalStatus` wird über den `partial void OnGlobalApprovalStatusChanged`-Hook aktualisiert.
-- Der Status-Text wird über einen gespeicherten Schlüssel neu erzeugt, damit er beim Sprachwechsel mitgeht.
+- Die Bestätigung wird über `choice` gewählt, nicht über einen zweiten Aufruf von `IsGrantedGlobally` – der Callback kennt die Nutzerentscheidung direkt, und der abgelaufene Fall (`answered == false`) bleibt davon unberührt.
 
 ### [2026-11-11] FIX-AUTOPILOT-IMG – Screenshot im Autopilot kommt beim Benutzer an
 
