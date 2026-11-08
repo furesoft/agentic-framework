@@ -147,7 +147,7 @@ Alle Built-ins liegen in `src/Core/Plugins/BuiltIn/`, sind UI-frei und werden in
 | `WebScraper` | Seiten manuell einfügen | `Network` | – |
 | `Clipboard` | Nutzer kopiert Text in den Chat | `Clipboard` | 8 000 Zeichen |
 | `Processes` | Task-Manager-Screenshots | `Processes` | 20 Zeilen, rein lesend |
-| `InstalledPrograms` | „ist X installiert?“ / Programme aufzählen | `System` | 40 Zeilen (max. 120), rein lesend |
+| `InstalledPrograms` | „ist X installiert?“ / Programme aufzählen | `System` | 40 Zeilen (max. 120), rein lesend; `filter` = mehrere Wörter in beliebiger Reihenfolge + Vorschlagsliste |
 | `Git` | Repo-Dateien im Gespräch nachbauen | `FileSystem` | 8 000 Zeichen / 400 Diff-Zeilen / 10 s |
 | `Notes` | der Nutzer wiederholt Vorlieben | `FileSystem` | 10 Einträge × 400 Zeichen |
 | `WindowContext` | Screenshot ohne Grund | `Screen` | Bildkante 1 600 px |

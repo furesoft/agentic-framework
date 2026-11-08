@@ -32,10 +32,17 @@ public sealed class InstalledProgramsPlugin : IPluginPermissions
     /// <summary>Number of rows reported when the caller does not ask for fewer.</summary>
     public const int DefaultRows = 40;
 
+    /// <summary>Maximum number of alternative names reported when a filter finds nothing.</summary>
+    public const int MaxSuggestions = 5;
+
     private const string DefaultNotSupported = "The list of installed programs is only available on Windows.";
     private const string DefaultEmpty = "No installed programs were found.";
     private const string DefaultNoMatch = "No installed program matches '{0}'.";
+    private const string DefaultSuggestions = "No installed program matches '{0}'. Similar entries: {1}.";
     private const string DefaultTruncated = "Showing {0} of {1} programs.";
+
+    private static readonly char[] TokenSeparators =
+        [' ', '\t', '-', '_', '.', ',', ';', ':', '/', '\\', '(', ')', '[', ']', '+', '&', '\'', '"'];
 
     private readonly IInstalledProgramProvider? _provider;
     private readonly ILocalizationService? _localization;
@@ -55,14 +62,20 @@ public sealed class InstalledProgramsPlugin : IPluginPermissions
     public PluginPermission Permissions => PluginPermission.System;
 
     /// <summary>Lists the installed programs, alphabetically, optionally filtered.</summary>
-    /// <param name="filter">Text that has to appear in the program name or publisher.</param>
+    /// <param name="filter">Words that have to appear in the program name or publisher.</param>
     /// <param name="top">Number of rows, capped at <see cref="MaxRows"/>.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>One line per program with name, version, publisher and install date.</returns>
+    /// <remarks>
+    /// A filter may contain several words; every word must be found in the name or the publisher,
+    /// in any order ("photoshop adobe" matches "Adobe Photoshop 2024"). When nothing matches at
+    /// all, up to <see cref="MaxSuggestions"/> partially matching names are reported instead, so the
+    /// model can recover from a guess like "photoshop".
+    /// </remarks>
     [KernelFunction("list_installed_programs")]
     [Description("Lists the programs installed on this machine with name, version, publisher and install date. Use it to check whether an application is installed or to summarize what is on the computer.")]
     public Task<string> ListInstalledProgramsAsync(
-        [Description("Text that has to appear in the program name or publisher, for example 'office'. Leave empty for the full list.")] string? filter = null,
+        [Description("Words that have to appear in the program name or publisher, for example 'office' or 'adobe photoshop'. All words must match, order does not matter. Leave empty for the full list.")] string? filter = null,
         [Description("How many programs to report; at most 120.")] int top = DefaultRows,
         CancellationToken cancellationToken = default)
     {
@@ -81,14 +94,23 @@ public sealed class InstalledProgramsPlugin : IPluginPermissions
         }
 
         var query = filter?.Trim();
-        var matching = string.IsNullOrEmpty(query)
+        var tokens = string.IsNullOrEmpty(query) ? [] : Tokenize(query);
+
+        var matching = tokens.Length == 0
             ? programs
-            : programs
-                .Where(entry => Contains(entry.Name, query) || Contains(entry.Publisher, query))
-                .ToList();
+            : programs.Where(entry => MatchesAllTokens(entry, tokens)).ToList();
 
         if (matching.Count == 0)
         {
+            var suggestions = Suggest(programs, tokens);
+            if (suggestions.Count > 0)
+            {
+                var names = string.Join(", ", suggestions.Select(entry => entry.Name));
+                return Task.FromResult(_localization is null
+                    ? string.Format(CultureInfo.CurrentCulture, DefaultSuggestions, query, names)
+                    : _localization.Get(GetKey("Suggestions"), query, names));
+            }
+
             return Task.FromResult(_localization is null
                 ? string.Format(CultureInfo.CurrentCulture, DefaultNoMatch, query)
                 : _localization.Get(GetKey("NoMatch"), query));
@@ -112,6 +134,40 @@ public sealed class InstalledProgramsPlugin : IPluginPermissions
         }
 
         return Task.FromResult(builder.ToString().TrimEnd());
+    }
+
+    private static string[] Tokenize(string query)
+        => query.Split(TokenSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static bool MatchesAllTokens(InstalledProgram entry, string[] tokens)
+    {
+        foreach (var token in tokens)
+        {
+            if (!Contains(entry.Name, token) && !Contains(entry.Publisher, token))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static IReadOnlyList<InstalledProgram> Suggest(IReadOnlyList<InstalledProgram> programs, string[] tokens)
+    {
+        if (tokens.Length == 0)
+        {
+            return [];
+        }
+
+        return programs
+            .Select(entry => (entry, score: tokens.Count(token => Contains(entry.Name, token) || Contains(entry.Publisher, token))))
+            .Where(candidate => candidate.score > 0)
+            .OrderByDescending(candidate => candidate.score)
+            .ThenBy(candidate => candidate.entry.Name.Length)
+            .ThenBy(candidate => candidate.entry.Name, StringComparer.OrdinalIgnoreCase)
+            .Take(MaxSuggestions)
+            .Select(candidate => candidate.entry)
+            .ToList();
     }
 
     private static bool Contains(string? value, string query)

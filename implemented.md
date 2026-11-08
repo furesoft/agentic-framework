@@ -12,6 +12,7 @@
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
 | 2026-11-11 | PLUGIN-INSTALLED-PROGRAMS | Eingebautes Plugin `InstalledPrograms`: `list_installed_programs` liest die Windows-Deinstallations-Keys, rein lesend, ohne Rückfrage nutzbar | ✅ |
+| 2026-11-11 | PLUGIN-INSTALLED-PROGRAMS-SEARCH | `list_installed_programs` kann mehrere Suchwörter (beliebige Reihenfolge) und schlägt bei Teiltreffern ähnliche Programmnamen vor | ✅ |
 | 2026-11-08 | SETTINGS-TOOL-GROUPS | Die Werkzeugliste ist nach Plugins gruppiert und startet eingeklappt | ✅ |
 | 2026-11-11 | SETTINGS-TOOL-PAGE | Werkzeuge & Freigaben sind ein eigener Unterpunkt der Einstellungen; Lesezugriffe erlaubt der Host standardmäßig ohne Rückfrage | ✅ |
 | 2026-11-11 | SETTINGS-TOOL-CATALOG | Die Einstellungen listen alle registrierten Werkzeuge mit Schalter auf – dauerhaft erlauben ohne Namen zu tippen | ✅ |
@@ -163,6 +164,22 @@
 ---
 
 ## Details
+
+### [2026-11-11] PLUGIN-INSTALLED-PROGRAMS-SEARCH – Mehrwortsuche und Vorschläge
+
+**Status:** ✅ (Build 0 Fehler, 1056 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** „macht es sinn auch string tools zu verfügung zu stellen? also dass ich zb nach konkreten programmen fragen kann?“ – ein zusätzliches Werkzeug wäre Duplikat, die **Suche im bestehenden Werkzeug** war nur zu streng: Teilstrings mussten als ein Block vorkommen.
+
+**Geänderte Dateien:** `src/Core/Plugins/BuiltIn/InstalledProgramsPlugin.cs`, `src/Core/Localization/Lang/{de,en}.json`, `tests/…/InstalledProgramsPluginTests.cs`.
+
+**Entscheidungen:**
+- **Kein zweites Werkzeug:** Jede zusätzliche Funktion kostet Kontext und verwirrt die Werkzeugauswahl. `filter` bleibt der einzige Einstieg, kann aber jetzt mehrere Wörter enthalten – **alle** müssen in Name oder Herausgeber vorkommen, Reihenfolge egal (`"photoshop adobe"` findet `Adobe Photoshop 2024`).
+- **Trenner werden ignoriert:** `Tokenize` splittet an Leerzeichen, Bindestrich, Punkt, Klammer usw., damit `"7 zip"` das Programm `7-Zip 24.09 (x64)` findet.
+- **Recovery bei Fehlversuch:** Findet nichts, werden bis zu 5 Namen mit Teilübereinstimmung (Token-Treffer absteigend, kürzere Namen zuerst) als „Ähnliche Einträge“ gemeldet (`Plugin.BuiltIn.InstalledPrograms.Suggestions`). Das Modell kann dann gezielt nachfassen, statt blind zu raten.
+
+**Gotchas:**
+- Die Vorschlagszeile erscheint **nur**, wenn ein Wort mindestens einmal passt. Passt gar nichts, bleibt es bei `NoMatch` – sonst würde jede Fantasieabfrage eine Zufallsliste liefern.
 
 ### [2026-11-11] PLUGIN-INSTALLED-PROGRAMS – Werkzeug „installierte Programme“
 

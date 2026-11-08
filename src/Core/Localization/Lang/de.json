@@ -819,6 +819,7 @@
   "Plugin.BuiltIn.InstalledPrograms.NotSupported": "Die Liste installierter Programme gibt es nur unter Windows.",
   "Plugin.BuiltIn.InstalledPrograms.Empty": "Es wurden keine installierten Programme gefunden.",
   "Plugin.BuiltIn.InstalledPrograms.NoMatch": "Kein installiertes Programm passt zu '{0}'.",
+  "Plugin.BuiltIn.InstalledPrograms.Suggestions": "Kein installiertes Programm passt zu '{0}'. Ähnliche Einträge: {1}.",
   "Plugin.BuiltIn.InstalledPrograms.Truncated": "Es werden {0} von {1} Programmen angezeigt.",
   "Plugin.BuiltIn.Notes.Name": "Notizen",
   "Plugin.BuiltIn.Notes.Description": "Kleine Gedächtnisablage: Fakten merken und später wiederfinden.",

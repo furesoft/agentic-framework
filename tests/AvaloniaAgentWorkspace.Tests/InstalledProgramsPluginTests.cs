@@ -50,6 +50,40 @@ public sealed class InstalledProgramsPluginTests
     }
 
     [Fact]
+    public async Task ListInstalledPrograms_MatchesAllWordsInAnyOrder()
+    {
+        var plugin = new InstalledProgramsPlugin(new FakeProvider(Programs));
+
+        var oneWay = await plugin.ListInstalledProgramsAsync("studio code");
+        var otherWay = await plugin.ListInstalledProgramsAsync("code studio");
+
+        Assert.Contains("Visual Studio Code", oneWay);
+        Assert.Contains("Visual Studio Code", otherWay);
+        Assert.DoesNotContain("Mozilla Firefox", oneWay);
+    }
+
+    [Fact]
+    public async Task ListInstalledPrograms_FilterIgnoresSeparatorsAndCase()
+    {
+        var plugin = new InstalledProgramsPlugin(new FakeProvider(Programs));
+
+        var result = await plugin.ListInstalledProgramsAsync("7 zip");
+
+        Assert.Contains("7-Zip", result);
+    }
+
+    [Fact]
+    public async Task ListInstalledPrograms_SuggestsSimilarNamesOnPartialMatch()
+    {
+        var plugin = new InstalledProgramsPlugin(new FakeProvider(Programs));
+
+        var result = await plugin.ListInstalledProgramsAsync("studio pro");
+
+        Assert.Contains("studio pro", result);
+        Assert.Contains("Visual Studio Code", result);
+    }
+
+    [Fact]
     public async Task ListInstalledPrograms_ReportsNoMatch()
     {
         var plugin = new InstalledProgramsPlugin(new FakeProvider(Programs));

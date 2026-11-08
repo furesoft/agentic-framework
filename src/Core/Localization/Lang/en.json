@@ -817,6 +817,7 @@
   "Plugin.BuiltIn.InstalledPrograms.NotSupported": "The list of installed programs is only available on Windows.",
   "Plugin.BuiltIn.InstalledPrograms.Empty": "No installed programs were found.",
   "Plugin.BuiltIn.InstalledPrograms.NoMatch": "No installed program matches '{0}'.",
+  "Plugin.BuiltIn.InstalledPrograms.Suggestions": "No installed program matches '{0}'. Similar entries: {1}.",
   "Plugin.BuiltIn.InstalledPrograms.Truncated": "Showing {0} of {1} programs.",
   "Plugin.BuiltIn.Notes.Name": "Notes",
   "Plugin.BuiltIn.Notes.Description": "A small memory store: remember facts and find them again later.",
