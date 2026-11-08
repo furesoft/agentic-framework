@@ -15,7 +15,8 @@ namespace AvaloniaAgentWorkspace.App.Views;
 public partial class MainWindow : PleasantWindow
 {
     // Navigation entries of the loaded plugins, keyed by their navigation key. The entries are
-    // kept so a rebuilt list keeps the page state of the entries that are still there.
+    // kept so a rebuilt list keeps the page state of the entries that are still there. The items
+    // are children of the settings entry: a plugin page is a settings page, not a top-level area.
     private readonly Dictionary<string, NavigationViewItem> _pluginItems =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -129,14 +130,21 @@ public partial class MainWindow : PleasantWindow
             };
 
             _pluginItems.Add(page.NavigationKey, item);
-            MainNavigationView.Items.Add(item);
+            SettingsNavigationItem.Items.Add(item);
         }
 
         // Entries of plugins that are no longer registered disappear from the navigation.
         foreach (var key in _pluginItems.Keys.Where(key => !keys.Contains(key)).ToArray())
         {
-            MainNavigationView.Items.Remove(_pluginItems[key]);
+            SettingsNavigationItem.Items.Remove(_pluginItems[key]);
             _pluginItems.Remove(key);
+        }
+
+        // Plugin pages are only reachable through the settings container, so it stays expanded as
+        // soon as one is there - even when the user folded it earlier.
+        if (_pluginItems.Count > 0)
+        {
+            SettingsNavigationItem.IsExpanded = true;
         }
     }
 }

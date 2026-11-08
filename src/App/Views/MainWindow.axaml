@@ -97,8 +97,10 @@
         <!-- Settings is a pure container: PleasantUI sets the tree item as selected when it is
              expanded, so a page attached to the parent would be replaced right away. The general
              settings page and the telegram page are therefore both nested children and are
-             expanded by default to stay one click away. -->
-        <pui:NavigationViewItem Header="{loc:Localize Nav.Settings}"
+             expanded by default to stay one click away. Plugin pages are appended to this item at
+             runtime, so they live next to the built-in settings pages. -->
+        <pui:NavigationViewItem x:Name="SettingsNavigationItem"
+                                Header="{loc:Localize Nav.Settings}"
                                 Title="{loc:Localize Nav.Settings}"
                                 IsExpanded="True"
                                 Icon="{x:Static puiicons:MaterialIcons.CogOutline}">
