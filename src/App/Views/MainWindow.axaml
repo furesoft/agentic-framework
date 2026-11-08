@@ -84,14 +84,6 @@
             </pui:NavigationViewItem.Content>
         </pui:NavigationViewItem>
 
-        <pui:NavigationViewItem Header="{loc:Localize Nav.Telegram}"
-                                Title="{loc:Localize Nav.Telegram}"
-                                Icon="{x:Static puiicons:MaterialIcons.SendOutline}">
-            <pui:NavigationViewItem.Content>
-                <views:TelegramView DataContext="{Binding TelegramPage}" />
-            </pui:NavigationViewItem.Content>
-        </pui:NavigationViewItem>
-
         <pui:NavigationViewItem x:Name="NotificationsNavigationItem"
                                 Header="{loc:Localize Nav.Notifications}"
                                 Title="{loc:Localize Nav.Notifications}"
@@ -101,12 +93,27 @@
             </pui:NavigationViewItem.Content>
         </pui:NavigationViewItem>
 
+        <!-- Settings is a pure container: PleasantUI sets the tree item as selected when it is
+             expanded, so a page attached to the parent would be replaced right away. The general
+             settings page and the telegram page are therefore both nested children and are
+             expanded by default to stay one click away. -->
         <pui:NavigationViewItem Header="{loc:Localize Nav.Settings}"
                                 Title="{loc:Localize Nav.Settings}"
+                                IsExpanded="True"
                                 Icon="{x:Static puiicons:MaterialIcons.CogOutline}">
-            <pui:NavigationViewItem.Content>
-                <views:SettingsView DataContext="{Binding SettingsPage}" />
-            </pui:NavigationViewItem.Content>
+            <pui:NavigationViewItem Header="{loc:Localize Nav.Settings.General}"
+                                    Title="{loc:Localize Nav.Settings.General}">
+                <pui:NavigationViewItem.Content>
+                    <views:SettingsView DataContext="{Binding SettingsPage}" />
+                </pui:NavigationViewItem.Content>
+            </pui:NavigationViewItem>
+
+            <pui:NavigationViewItem Header="{loc:Localize Nav.Telegram}"
+                                    Title="{loc:Localize Nav.Telegram}">
+                <pui:NavigationViewItem.Content>
+                    <views:TelegramView DataContext="{Binding TelegramPage}" />
+                </pui:NavigationViewItem.Content>
+            </pui:NavigationViewItem>
         </pui:NavigationViewItem>
     </pui:NavigationView>
 </pui:PleasantWindow>

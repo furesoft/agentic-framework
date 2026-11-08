@@ -12,6 +12,7 @@
   "Nav.PluginManager": "Plugins",
   "Nav.Notifications": "Benachrichtigungen",
   "Nav.Settings": "Einstellungen",
+  "Nav.Settings.General": "Allgemein",
   "Chat.Title": "Chat",
   "Chat.InputPlaceholder": "Nachricht eingeben…",
   "Chat.Send": "Senden",

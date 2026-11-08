@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-09 | UI-Nav | Telegram-Seite hängt jetzt als Unterpunkt unter *Einstellungen*; der Eintrag *Einstellungen* ist ein reiner Container mit den Kindern *Allgemein* und *Telegram* | ✅ |
 | 2026-11-09 | BUG-Start | Startblocker behoben: zirkuläre DI-Abhängigkeit `ISemanticKernelService` ↔ `ITriggerRunner` ließ die App ohne Fenster hängen | ✅ |
 | 2026-11-09 | TG.1–TG.7 | Telegram-Bot: Long-Polling-API, Chat-Brücke mit Befehlen und Streaming, Werkzeug-Freigabe im Chat, Sprache ein/aus, Bild-Anhänge mit Vision-Gate, Einstellungsseite und Kanal-Hinweis im Systemprompt | ✅ |
 | 2026-11-08 | TZ.1–TZ.4 | Zeitpläne in natürlicher Sprache: Parser, Baustein-Editor, Cron-Feld und eingebautes Plugin `Scheduling` | ✅ |
@@ -2091,6 +2092,13 @@
 - **Verifikation:** `dotnet build` ✅ · manuell: offen (LM Studio muss laufen)
 - **Entscheidungen:** `Kernel` wird **lazy** gebaut und über `ResetKernel()` verworfen, damit Einstellungsänderungen ohne Neustart greifen · `FunctionChoiceBehavior.Auto(autoInvoke: true)` für Tool-Calling · Endpoint/Modell/Key kommen aus `AppSettings`
 - **Gotchas:** `Lock` (System.Threading.Lock, .NET 9) statt `object` für Kernel-Aufbau · Streaming nutzt `IAsyncEnumerable<string>` mit `[EnumeratorCancellation]`
+
+### [2026-11-09] UI-Nav – Telegram als Unterpunkt der Einstellungen
+- **Status:** ✅
+- **Dateien:** `src/App/Views/MainWindow.axaml`, `src/Core/Localization/Lang/de.json`, `src/Core/Localization/Lang/en.json`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (832/832) · `tools/Test-Localization.ps1` ✅ (EXIT 0) · manuell per Screenshot: *Einstellungen* ist aufgeklappt, *Allgemein* zeigt die Einstellungsseite, *Telegram* ist Unterpunkt
+- **Entscheidungen:** Der Eintrag *Einstellungen* ist jetzt ein **reiner Container** ohne `Content`; die Settings-View hängt am Kind *Allgemein*, die Telegram-View am Kind *Telegram*. Grund: Ein Eltern-Item mit eigenem `Content` kollabiert beim Auswählen den Unterbaum (PleasantUI toggelt `IsExpanded` bei Items mit Kindern), der Unterpunkt wäre also nach jedem Klick auf *Einstellungen* verschwunden. Beide Kinder unterliegen weiter `SettingsPage`/`TelegramPage` in `MainViewModel` – dort war keine Änderung nötig. Neuer i18n-Key `Nav.Settings.General` in beiden Katalogen.
+- **Gotchas:** `NavigationViewItem` erbt von `TreeViewItem`; Kinder werden als normale `Items` im XAML notiert, `IsExpanded="True"` klappt sie beim Start auf. Aufklappen selektiert automatisch das **erste Kind**. Unterpunkte rendern kein `Icon` und brauchen `Header` **und** `Title`. Siehe `.github/skills/avalonia-agent-workspace/SKILL.md` (Gotchas → Navigation).
 
 ### [2026-11-07] 1.5 – Core-Modelle
 - **Status:** ✅
