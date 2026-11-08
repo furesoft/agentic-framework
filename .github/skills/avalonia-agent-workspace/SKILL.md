@@ -165,6 +165,7 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **Tray-Sprung zu einer Seite:** `NativeMenuItem` → `ShowMainWindow(_desktop)` + `MainWindow.ShowXxxPage()` (setzt `MainNavigationView.SelectedItem = <benanntes NavItem>`); NavItem braucht dafür ein `x:Name` im XAML. Der Header muss zusätzlich in `ApplyTrayTexts()` gesetzt werden, sonst bleibt er nach einem Sprachwechsel stehen.
 - **Trigger-Events kommen vom Thread-Pool (`BUG-TriggerThread`):** Läufe starten per `Task.Run`; ruft das Modell dabei `Scheduling` auf, feuert `ITriggerService.Changed` aus dem Worker-Thread. Jeder App-Handler auf Core-Events, der gebundene Sammlungen anfasst, braucht deshalb `Dispatcher.UIThread.CheckAccess()` + `Post(...)` (Muster: `McpServersViewModel.OnServersChanged`, `TriggersViewModel.OnTriggersChanged`). Dasselbe gilt für `ILlmAvailabilityService.AvailabilityChanged`: der Start-Check ist fire-and-forget mit `ConfigureAwait(false)`, das Event kommt also **nicht** auf dem UI-Thread (`ChatViewModel.ApplyAvailabilityState`).
 - **`TaskCanceledException` beim Start ist normal:** `LlmConnectionProbe` bricht nach 6 s per `CancelAfter` ab und fängt die Ausnahme als `Timeout` ab – im Debugger-Output ist sie eine erwartete First-Chance-Meldung.
+- **Kein `ConfigureAwait(false)` vor UI-Updates in ViewModels:** `await _service.DoAsync().ConfigureAwait(false)` setzt den Folgcode auf den Thread-Pool; jedes danach gesetzte `[ObservableProperty]`/`OnPropertyChanged` (auch `IsBusy = false` im `finally` + `NotifyCanExecuteChanged()`) lässt Avalonia-Bindings von fremdem Thread laufen → `InvalidOperationException: The calling thread cannot access this object` (Stack in `Avalonia.Win32.dll`). In `TriggerItemViewModel`/`TriggersViewModel` bewusst entfernt. `ConfigureAwait(false)` nur in Core-Services oder wenn danach **kein** UI-Zustand mehr angefasst wird.
 
 ## Zeitplan-Eingabe: natürlich, Bausteine, Cron (TZ)
 
@@ -214,6 +215,8 @@ PleasantUIs `ContentDialog` hat **keinen** `Title` und **keine** Button-Properti
 4. In Core eine `Null`-Umsetzung + `TryAddSingleton` bereitstellen, damit headless Hosts und Tests auflösen können.
 
 **Umgesetzt von:** `PleasantPluginPermissionDialogService`, `PleasantToolApprovalPrompt`, `PleasantTelegramChatApprovalPrompt` und `TriggerEditorDialogService` (Automations-Editor: `TriggerEditorView` bindet direkt an `TriggersViewModel`, `SaveAsync` feuert `RequestClose` mit `true`).
+
+**Gotcha – Cancel-Button:** `ContentDialog` ist **kein** `Window`. `Button.IsCancel` verdrahtet nur die Escape-Taste auf einen `Click` (Avalonia `Button.OnAttachedToVisualTree` → `ListenForCancel(rootVisual)`); es schließt **nichts**. Jeder Abbrechen-Button braucht einen expliziten `Click`-Handler, der `CloseAsync()` aufruft – und zwar über `Dispatcher.UIThread.CheckAccess()` / `Post(...)`, weil `CloseAsync` Animationen und den `TopLevel`-Overlay abbaut (sonst `InvalidOperationException: The calling thread cannot access this object`, sichtbar in `Avalonia.Win32.dll`).
 
 ## PleasantUI-Controls – Kurzreferenz
 

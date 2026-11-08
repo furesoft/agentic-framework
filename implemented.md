@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | BUG-DialogCancel | „Abbrechen“ im Automations-Dialog schloss nichts und warf eine Thread-`InvalidOperationException`: expliziter `Click`-Handler + Schließen über den Dispatcher, `ConfigureAwait(false)` vor UI-Updates entfernt | ✅ |
 | 2026-11-11 | TR-EditorDialog | Automations-Seite nur noch Liste: „+“-Button öffnet den Editor als PleasantUI-`ContentDialog` (Anlegen und Bearbeiten) | ✅ |
 | 2026-11-11 | BUG-TriggerThread | Start-`InvalidOperationException` (`The calling thread cannot access this object…`): Automationen und der Verfügbarkeits-Check aktualisieren ihre gebundenen Sammlungen jetzt über den Dispatcher | ✅ |
 | 2026-11-11 | TR-Tray-Delivery | Tray-Eintrag *Automationen*, Trigger-Ergebnisse gehen als reiner Modelltext raus, neue Zustelloption „An alle freigegebenen Chats“ (`telegram:*`) | ✅ |
@@ -151,6 +152,21 @@
 - **`BeginEditAsync` ist jetzt `async`:** Es lädt die Felder und `await`et danach den Dialog; `TriggerItemViewModel` bleibt unverändert (nutzt weiter `Func<TriggerItemViewModel, Task>`).
 - **Keine neuen Lokalisierungs-Keys:** wiederverwendet werden `Trigger.NewHeading` (`NewLabel`), `Common.Save`, `Common.Cancel`, `Trigger.Reset`. `NewLabel` wird in `RefreshLocalizedText()` mit-benachrichtigt.
 - **XAML-Falle:** Beim Entfernen des alten Formulars per `replace_string_in_file` bleibt schnell ein Waisen-Schließtag übrig – das Ergebnis war nicht mehr wohlgeformt. Deshalb: den Block immer vollständig (inkl. öffnendem `pui:PleasantBorder`) ersetzen, nicht stückeln.
+
+---
+
+### [2026-11-11] BUG-DialogCancel – „Abbrechen“ im Automations-Dialog
+
+**Status:** ✅ (885 Tests grün, Build 0 Fehler)
+
+**Symptom:** Klick auf „Abbrechen“ im neuen Automations-Dialog warf `System.InvalidOperationException` aus `Avalonia.Win32.dll` („The calling thread cannot access this object because a different thread owns it.“).
+
+**Ursache & Fix:**
+- **`IsCancel` schließt einen `ContentDialog` nicht:** `ContentDialog` ist ein `PleasantPopupElement`, kein `Window`. Avalonias `Button` hängt bei `IsCancel` nur einen KeyDown-Listener an das RootVisual (Escape ⇒ `OnClick`) – ein Klick blieb folgenlos. Der Button hat jetzt einen expliziten `Click`-Handler.
+- **Schließen nur auf dem UI-Thread:** `ContentDialog.CloseAsync()` fährt Hide-/Close-Animationen und ruft `DeleteCoreForTopLevel()`; deshalb geht der neue `CloseDialog`-Helfer über `Dispatcher.UIThread.CheckAccess()` / `Post(...)` (gleiches Muster wie `PleasantTelegramChatApprovalPrompt`). Er wird von Cancel **und** vom `RequestClose`-Handler benutzt.
+- **Zusätzlich entschärft:** In `TriggerItemViewModel` (`Remove`/`Run`/`Toggle`) und `TriggersViewModel.RunAsync` stand `ConfigureAwait(false)` vor UI-Updates (`IsBusy = false` im `finally` inkl. `NotifyCanExecuteChanged()`, `SetStatus(...)`). Die Fortsetzung lief damit auf dem Thread-Pool und schrieb gebundene Properties von fremdem Thread – hier auf `await` ohne `ConfigureAwait(false)` umgestellt.
+
+**Dateien:** `src/App/Services/TriggerEditorDialogService.cs`, `src/App/ViewModels/TriggerItemViewModel.cs`, `src/App/ViewModels/TriggersViewModel.cs`
 
 ---
 

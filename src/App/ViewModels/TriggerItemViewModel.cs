@@ -216,7 +216,7 @@ public sealed partial class TriggerItemViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            await _remove(this).ConfigureAwait(false);
+            await _remove(this);
         }
         finally
         {
@@ -230,7 +230,7 @@ public sealed partial class TriggerItemViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            await _run(this).ConfigureAwait(false);
+            await _run(this);
         }
         finally
         {
@@ -244,7 +244,7 @@ public sealed partial class TriggerItemViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            await _toggle(this).ConfigureAwait(false);
+            await _toggle(this);
         }
         finally
         {

@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Data;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using AvaloniaAgentWorkspace.App.ViewModels;
 using AvaloniaAgentWorkspace.App.Views;
 using AvaloniaAgentWorkspace.Core.Interfaces;
@@ -58,13 +59,14 @@ public sealed class TriggerEditorDialogService : ITriggerEditorDialogService
         var dialog = new ContentDialog
         {
             Content = new TriggerEditorView { DataContext = editor },
-            BottomPanelContent = CreateButtons(editor),
         };
+
+        dialog.BottomPanelContent = CreateButtons(editor, dialog);
 
         EventHandler<bool> handler = (_, result) =>
         {
             saved = result;
-            _ = dialog.CloseAsync();
+            CloseDialog(dialog);
         };
 
         editor.RequestClose += handler;
@@ -85,7 +87,25 @@ public sealed class TriggerEditorDialogService : ITriggerEditorDialogService
         return saved;
     }
 
-    private Control CreateButtons(TriggersViewModel editor)
+    /// <summary>
+    /// Closes the dialog on the UI thread.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ContentDialog.CloseAsync()"/> runs hiding animations and tears down the
+    /// <see cref="TopLevel"/> overlay, so it must never be invoked from a background thread.
+    /// </remarks>
+    private static void CloseDialog(ContentDialog dialog)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            _ = dialog.CloseAsync();
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() => _ = dialog.CloseAsync());
+    }
+
+    private Control CreateButtons(TriggersViewModel editor, ContentDialog dialog)
     {
         var save = new Button
         {
@@ -108,6 +128,10 @@ public sealed class TriggerEditorDialogService : ITriggerEditorDialogService
             Content = _localization["Common.Cancel"],
             IsCancel = true,
         };
+
+        // A PleasantUI ContentDialog is not a Window: Button.IsCancel only maps the Escape key to a
+        // Click, it does not close anything. Without this handler the dialog would stay open.
+        cancel.Click += (_, _) => CloseDialog(dialog);
 
         var panel = new StackPanel
         {

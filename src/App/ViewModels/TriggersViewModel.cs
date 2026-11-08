@@ -780,9 +780,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
 
     private async Task RunAsync(TriggerItemViewModel item)
     {
-        var record = await _triggers
-            .RunNowAsync(item.Trigger.Id)
-            .ConfigureAwait(false);
+        var record = await _triggers.RunNowAsync(item.Trigger.Id);
 
         if (record is null)
         {
