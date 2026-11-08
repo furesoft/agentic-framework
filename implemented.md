@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | TR-EditorDialog | Automations-Seite nur noch Liste: „+“-Button öffnet den Editor als PleasantUI-`ContentDialog` (Anlegen und Bearbeiten) | ✅ |
 | 2026-11-11 | BUG-TriggerThread | Start-`InvalidOperationException` (`The calling thread cannot access this object…`): Automationen und der Verfügbarkeits-Check aktualisieren ihre gebundenen Sammlungen jetzt über den Dispatcher | ✅ |
 | 2026-11-11 | TR-Tray-Delivery | Tray-Eintrag *Automationen*, Trigger-Ergebnisse gehen als reiner Modelltext raus, neue Zustelloption „An alle freigegebenen Chats“ (`telegram:*`) | ✅ |
 | 2026-11-11 | TR-Shutdown | Neue Auslöseart *Beim Beenden*: aktivierte Shutdown-Trigger laufen einmal beim Herunterfahren, mit begrenztem Zeitbudget | ✅ |
@@ -130,6 +131,28 @@
 ---
 
 ## Details
+
+### [2026-11-11] TR-EditorDialog – Automations-Editor als ContentDialog
+
+**Status:** ✅ (885 Tests grün, Build 0 Fehler)
+
+**Ziel:** Die Seite `TriggersView` war mit dem eingebetteten Formular (~240 Zeilen XAML) unübersichtlich. Anlegen und Bearbeiten wandern jetzt in einen Dialog; die Seite zeigt nur noch Titel, Zähler, Aktualisieren, „+“ und die Liste.
+
+**Dateien:**
+- `src/App/Views/TriggersView.axaml` (Formular entfernt, Kopfzeile mit „+“-Button ergänzt)
+- `src/App/Views/TriggerEditorView.axaml` + `.axaml.cs` (neu, `x:DataType="vm:TriggersViewModel"`, nur Eingabefelder)
+- `src/App/Services/ITriggerEditorDialogService.cs`, `TriggerEditorDialogService.cs` (neu)
+- `src/App/ViewModels/TriggersViewModel.cs` (`NewCommand`, `NewLabel`, `RequestClose`, `BeginEditAsync` zeigt den Dialog)
+- `src/App/App.axaml.cs` (DI-Registrierung)
+
+**Entscheidungen & Gotchas:**
+- **PleasantUI-`ContentDialog`-Muster:** `ContentDialog` hat keinen `Title` und keine Button-Properties; die Überschrift steckt im `Content` (`TriggerEditorView`), die Buttons im `BottomPanelContent`. `ShowAsync()` liefert nur `Task`, deshalb transportiert ein `RequestClose`-Event auf dem VM das Ergebnis: Handler ruft `_ = dialog.CloseAsync();`, `SaveAsync` feuert `RequestClose?.Invoke(this, true)`, `Reset` bleibt im Dialog.
+- **Ein ViewModel für Seite und Dialog:** `TriggerEditorView` bindet direkt an `TriggersViewModel` – kein zweites VM, kein Kopieren der Felder. Dialog und Seite können nie auseinanderlaufen.
+- **`BeginEditAsync` ist jetzt `async`:** Es lädt die Felder und `await`et danach den Dialog; `TriggerItemViewModel` bleibt unverändert (nutzt weiter `Func<TriggerItemViewModel, Task>`).
+- **Keine neuen Lokalisierungs-Keys:** wiederverwendet werden `Trigger.NewHeading` (`NewLabel`), `Common.Save`, `Common.Cancel`, `Trigger.Reset`. `NewLabel` wird in `RefreshLocalizedText()` mit-benachrichtigt.
+- **XAML-Falle:** Beim Entfernen des alten Formulars per `replace_string_in_file` bleibt schnell ein Waisen-Schließtag übrig – das Ergebnis war nicht mehr wohlgeformt. Deshalb: den Block immer vollständig (inkl. öffnendem `pui:PleasantBorder`) ersetzen, nicht stückeln.
+
+---
 
 ### [2026-11-11] BUG-TriggerThread – Start-Exception durch Hintergrund-Updates der Automationen
 

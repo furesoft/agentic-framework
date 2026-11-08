@@ -149,6 +149,9 @@ public partial class App : Application
         services.AddSingleton<IModalToolApprovalPrompt, PleasantToolApprovalPrompt>();
         services.AddSingleton<ITelegramChatApprovalPrompt, PleasantTelegramChatApprovalPrompt>();
 
+        // The automation editor is a ContentDialog as well; the page itself only lists the rules.
+        services.AddSingleton<ITriggerEditorDialogService, TriggerEditorDialogService>();
+
         // The core keeps secrets behind an abstraction so it stays platform neutral; this is the
         // only place that knows about the Windows data protection API.
         services.AddSingleton<ISecretProtector, DpapiSecretProtector>();

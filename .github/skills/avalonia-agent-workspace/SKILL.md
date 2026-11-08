@@ -213,6 +213,8 @@ PleasantUIs `ContentDialog` hat **keinen** `Title` und **keine** Button-Properti
 3. `await dialog.ShowAsync(window)`; danach die gemerkte Auswahl zurückgeben. Ohne Hauptfenster (`desktop.MainWindow` fehlt) `null` liefern – der Aufrufer behält die bestehende Freigabe.
 4. In Core eine `Null`-Umsetzung + `TryAddSingleton` bereitstellen, damit headless Hosts und Tests auflösen können.
 
+**Umgesetzt von:** `PleasantPluginPermissionDialogService`, `PleasantToolApprovalPrompt`, `PleasantTelegramChatApprovalPrompt` und `TriggerEditorDialogService` (Automations-Editor: `TriggerEditorView` bindet direkt an `TriggersViewModel`, `SaveAsync` feuert `RequestClose` mit `true`).
+
 ## PleasantUI-Controls – Kurzreferenz
 
 > Quelle: `PleasantUI.xml` (XML-Doku) + Reflection über `PleasantUI.dll` **5.2.2**. Property-Namen sind verifiziert – bei einem Bump gegenprüfen.

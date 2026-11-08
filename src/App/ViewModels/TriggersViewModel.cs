@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Threading;
+using AvaloniaAgentWorkspace.App.Services;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -21,6 +22,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
     private readonly IAgentConfigStore _agents;
     private readonly ILocalizationService _localization;
     private readonly IAppSettingsService _settings;
+    private readonly ITriggerEditorDialogService _editorDialog;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private readonly EventHandler _triggersChangedHandler;
     private readonly EventHandler _agentsChangedHandler;
@@ -50,24 +52,28 @@ public sealed partial class TriggersViewModel : ViewModelBase
     /// <param name="localization">Localization service.</param>
     /// <param name="scheduleParser">Turns natural language into a cron expression.</param>
     /// <param name="settings">Settings that carry the approved Telegram chats.</param>
+    /// <param name="editorDialog">Hosts the editor form in a modal dialog.</param>
     public TriggersViewModel(
         ITriggerService triggers,
         IAgentConfigStore agents,
         ILocalizationService localization,
         IScheduleExpressionParser scheduleParser,
-        IAppSettingsService settings)
+        IAppSettingsService settings,
+        ITriggerEditorDialogService editorDialog)
     {
         ArgumentNullException.ThrowIfNull(triggers);
         ArgumentNullException.ThrowIfNull(agents);
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(scheduleParser);
         ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(editorDialog);
 
         _triggers = triggers;
         _agents = agents;
         _localization = localization;
         _scheduleParser = scheduleParser;
         _settings = settings;
+        _editorDialog = editorDialog;
         _cultureHandler = OnCultureChanged;
         _triggersChangedHandler = OnTriggersChanged;
         _agentsChangedHandler = OnAgentsChanged;
@@ -118,6 +124,9 @@ public sealed partial class TriggersViewModel : ViewModelBase
         ? _localization["Trigger.NewHeading"]
         : _localization["Trigger.EditHeading"];
 
+    /// <summary>Gets the localized label of the button that opens an empty editor.</summary>
+    public string NewLabel => _localization["Trigger.NewHeading"];
+
     /// <summary>Gets the localized heading of the list.</summary>
     public string ListHeading => _localization["Trigger.List"];
 
@@ -140,6 +149,11 @@ public sealed partial class TriggersViewModel : ViewModelBase
 
     /// <summary>Gets the localized preview heading.</summary>
     public string PreviewHeading => _localization["Trigger.Preview"];
+
+    /// <summary>
+    /// Raised when the dialog should close; the payload tells whether the automation was saved.
+    /// </summary>
+    public event EventHandler<bool>? RequestClose;
 
     /// <summary>Gets a value indicating whether the editor is adding a new rule.</summary>
     public bool IsNew => _editingId is null;
@@ -431,6 +445,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
                 OnPropertyChanged(nameof(CanAct));
                 SaveCommand.NotifyCanExecuteChanged();
                 ResetCommand.NotifyCanExecuteChanged();
+                NewCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -438,9 +453,9 @@ public sealed partial class TriggersViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether the buttons may be pressed.</summary>
     public bool CanAct => !IsBusy;
 
-    /// <summary>Loads the rule back into the editor.</summary>
+    /// <summary>Loads the rule back into the editor and shows the dialog.</summary>
     /// <param name="item">The card that was clicked.</param>
-    public Task BeginEditAsync(TriggerItemViewModel item)
+    public async Task BeginEditAsync(TriggerItemViewModel item)
     {
         ArgumentNullException.ThrowIfNull(item);
 
@@ -473,8 +488,19 @@ public sealed partial class TriggersViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsNew));
         OnPropertyChanged(nameof(EditorHeading));
         OnPropertyChanged(nameof(SaveLabel));
+        SetStatus(null, isError: false);
 
-        return Task.CompletedTask;
+        await _editorDialog.ShowAsync(this).ConfigureAwait(true);
+    }
+
+    /// <summary>Opens the editor with an empty automation.</summary>
+    [RelayCommand(CanExecute = nameof(CanAct))]
+    private async Task NewAsync()
+    {
+        ResetEditor();
+        SetStatus(null, isError: false);
+
+        await _editorDialog.ShowAsync(this).ConfigureAwait(true);
     }
 
     /// <summary>Clears the editor back to a new rule.</summary>
@@ -526,6 +552,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
             SetStatus(_localization["Trigger.Saved"], isError: false);
             ResetEditor();
             Reload();
+            RequestClose?.Invoke(this, true);
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
@@ -832,6 +859,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
         OnPropertyChanged(nameof(EmptyState));
         OnPropertyChanged(nameof(CountText));
         OnPropertyChanged(nameof(SaveLabel));
+        OnPropertyChanged(nameof(NewLabel));
         OnPropertyChanged(nameof(ResetLabel));
         OnPropertyChanged(nameof(RefreshLabel));
         OnPropertyChanged(nameof(PreviewHeading));
