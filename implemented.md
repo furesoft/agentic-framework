@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | PLUGIN-GREP | Eingebautes Plugin `Grep`: `grep_search`/`grep_list_files`/`grep_count` durchsuchen den Arbeitsbereich rein lesend nach Text oder Regex (Literal-, Ganzwort-, Groß-/Kleinschreibungs-Option, Glob, Kontextzeilen, Build-Ordner und Binärdateien übersprungen) | ✅ |
 | 2026-11-11 | PLUGIN-INSTALLED-PROGRAMS | Eingebautes Plugin `InstalledPrograms`: `list_installed_programs` liest die Windows-Deinstallations-Keys, rein lesend, ohne Rückfrage nutzbar | ✅ |
 | 2026-11-11 | PLUGIN-INSTALLED-PROGRAMS-SEARCH | `list_installed_programs` kann mehrere Suchwörter (beliebige Reihenfolge) und schlägt bei Teiltreffern ähnliche Programmnamen vor | ✅ |
 | 2026-11-08 | SETTINGS-TOOL-GROUPS | Die Werkzeugliste ist nach Plugins gruppiert und startet eingeklappt | ✅ |
@@ -164,6 +165,27 @@
 ---
 
 ## Details
+
+### [2026-11-11] PLUGIN-GREP – Werkzeug „Textsuche“ (grep)
+
+**Status:** ✅ (Build 0 Fehler, 1075 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** „implementiere ein grep tool“ – der Agent soll Inhalte finden (`wo wird X benutzt?`), statt Dateinamen zu raten oder ganze Dateien zu lesen. `FileIO.search_files` konnte das nur grob (1 Deckel, keine Kontextzeilen, kein Datei- oder Zählmodus, keine Ignorier-Ordner).
+
+**Geänderte Dateien:** `src/Core/Plugins/BuiltIn/GrepPlugin.cs` (neu), `src/Core/Plugins/BuiltIn/BuiltInPlugins.cs`, `src/Core/Localization/Lang/{de,en}.json`, `tests/…/GrepPluginTests.cs` (neu), `tests/…/BuiltInPluginTests.cs`, `.github/skills/avalonia-agent-workspace/SKILL.md`.
+
+**Entscheidungen:**
+- **Eigenes Plugin statt `search_files` umbauen:** `search_files` ist Bestand (Doku, `ToolSafetyTests`, Agent-Karten) und bleibt als schnelle Einzel-Suche erhalten; `Grep` ist der ausführliche Weg. Beide teilen dieselbe Wurzel (`{data dir}/workspace`) und dieselbe `ResolvePath`/`IsInsideRoot`-Absicherung, damit kein Pfad entkommt.
+- **Drei Blickwinkel statt einem Mega-Werkzeug:** `grep_search` liefert `pfad:zeile: text` (mit optionalen Kontextzeilen), `grep_list_files` nur die betroffenen Dateien, `grep_count` Treffer pro Datei absteigend plus Summenzeile. Die Werkzeugbeschreibung sagt dem Modell, wann welches passt – kleinere Antworten, weniger Tokens.
+- **Suchsemantik:** Standard ist ein regulärer Ausdruck mit `IgnoreCase` + `CultureInvariant` und 2 s Timeout; `literal: true` schaltet auf `Regex.Escape`, `wholeWord: true` klammert `\b(?:…)\b`. Ein ungültiger Ausdruck wird **abgefangen** und als lokalisierter Hinweis zurückgegeben (`Plugin.BuiltIn.Grep.InvalidPattern`) – eine Exception würde den ganzen Tool-Call abbrechen.
+- **Rauschen weglassen:** `bin`, `obj`, `node_modules`, `.git`, `dist`, `target`, `.venv`, `__pycache__` usw. werden nicht betreten; Binärdateien werden über ein Null-Byte in den ersten 4 KB erkannt, Dateien über 2 MB übersprungen. Ergebnis: Treffer, die man wirklich lesen will.
+- **Namen wieder ohne Schreib-Verb:** `grep_search` (Token `search`), `grep_list_files` (`list`), `grep_count` (`count`). `grep` allein stünde in keiner Erlaubnisliste von `ToolSafety` und würde nachfragen.
+
+**Gotchas:**
+- Der Deckel liegt bei 60 Treffern (Standard 30); bei Kürzung beginnt die Antwort mit einem lokalisierten Hinweis, damit das Modell die Suche eingrenzen kann statt sie für vollständig zu halten.
+- `grep_count` zählt **alle** Treffer, auch wenn die Dateiliste gekürzt wird – sonst wären die Zahlen falsch.
+- Die Wurzel-Ermittlung läuft über `Path.GetFullPath`; `path: "../.."` endet in `Plugin.BuiltIn.Grep.ScopeDenied` statt in einer `UnauthorizedAccessException`.
+- `FileSystemName.MatchesSimpleExpression` liegt in `System.IO.Enumeration` – ohne das `using` bricht der Build mit CS0103.
 
 ### [2026-11-11] PLUGIN-INSTALLED-PROGRAMS-SEARCH – Mehrwortsuche und Vorschläge
 

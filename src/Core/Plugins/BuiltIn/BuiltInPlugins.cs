@@ -14,6 +14,7 @@ public static class BuiltInPlugins
 {
     public const string TimePluginName = "Time";
     public const string FilePluginName = "FileIO";
+    public const string GrepPluginName = GrepPlugin.PluginName;
     public const string HttpPluginName = "Http";
     public const string SystemInfoPluginName = "SystemInfo";
     public const string WebScraperPluginName = "WebScraper";
@@ -36,6 +37,7 @@ public static class BuiltInPlugins
     [
         TimePluginName,
         FilePluginName,
+        GrepPluginName,
         HttpPluginName,
         SystemInfoPluginName,
         WebScraperPluginName,
@@ -84,6 +86,7 @@ public static class BuiltInPlugins
         {
             (TimePluginName, new TimePlugin()),
             (FilePluginName, new FileIOPlugin(workspace, localization)),
+            (GrepPluginName, new GrepPlugin(workspace, localization)),
             (HttpPluginName, new HttpPlugin(httpClient)),
             (SystemInfoPluginName, new SystemInfoPlugin()),
             (WebScraperPluginName, new WebScraperPlugin(httpClient)),

@@ -141,7 +141,8 @@ Alle Built-ins liegen in `src/Core/Plugins/BuiltIn/`, sind UI-frei und werden in
 | Plugin | Wofür statt … | Rechte | Deckel |
 |--------|---------------|--------|--------|
 | `Time` | Datum/Zeit raten | – | – |
-| `FileIO` | ganze Dateien lesen | `FileSystem` | `search_files` 20 Treffer/400 Zeichen, `read_file_range` max. 2 000 Zeilen |
+| `FileIO` | ganze Dateien lesen | `FileSystem` | `search_files` 20 Treffer/400 Zeichen (Altbestand, für schnelle Einzeldatei-Suche), `read_file_range` max. 2 000 Zeilen |
+| `Grep` | Dateien raten oder `FileIO.read_text` im Akkord | `FileSystem` | 30 Treffer (max. 60), 240 Zeichen/Zeile, 2 MB/Datei, 5 000 Dateien, `bin`/`obj`/`node_modules`/`.git` übersprungen |
 | `Http` | Websuche | `Network` | – |
 | `SystemInfo` | „welches OS“ | `System` | – |
 | `WebScraper` | Seiten manuell einfügen | `Network` | – |
@@ -153,6 +154,7 @@ Alle Built-ins liegen in `src/Core/Plugins/BuiltIn/`, sind UI-frei und werden in
 | `WindowContext` | Screenshot ohne Grund | `Screen` | Bildkante 1 600 px |
 
 **Regeln, die für jedes dieser Plugins gelten:**
+- Inhalts-Suche läuft **immer** über `Grep` (`grep_search` = Zeilen mit `pfad:zeile: text`, `grep_list_files` = nur Dateien, `grep_count` = Treffer pro Datei, absteigend). `FileIO.search_files` bleibt nur als Altbestand und wird nicht mehr erweitert. Beide teilen dieselbe Wurzel (`{data dir}/workspace`) und dieselbe `ResolvePath`/`IsInsideRoot`-Absicherung; Ausbruchsversuche liefern lokalisierten Text, keine Exception.
 - Jede Obergrenze wird **im Plugin** durchgesetzt (Treffer, Zeichen, Zeilen, Bildkante) und mit lokalisiertem Hinweis gemeldet – nie stillschweigend abgeschnitten.
 - Installierte Programme kommen aus der Registry (`SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`, HKLM 64/32 + HKCU), **nie** aus WMI `Win32_Product`: diese Abfrage startet eine MSI-Konsistenzprüfung (langsam, verändert Rechnerzustand).
 - Fehlende Voraussetzungen (kein Recht, kein Windows, kein Bildkanal, Tool fehlt) liefern einen **lokalisierten Text**, niemals eine Exception. Ein fehlendes Vision-Modell ist **kein** Hindernis mehr – das Bild geht dann per `ToolImageScope.Publish` direkt an den Benutzer. Auch `Autopilot` sperrt Screenshots **nicht** mehr: dort wird aufgenommen, das Bild geht nur an den Benutzer, das Modell bekommt `Window.SentToUserAutopilot` (niemand hat zugestimmt, also verlässt nichts das Gerät).
@@ -201,7 +203,7 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **Durchsetzung zentral:** `ToolApprovalFunctionFilter : IFunctionInvocationFilter` – gilt damit für **alle** Plugins (eingebaut, dynamisch, MCP, UTCP), ohne dass Plugin-Autoren davon wissen müssen.
 - **Sitzungs-Kontext per `AsyncLocal`:** `ToolApprovalScope.Begin(ToolApprovalContext?)` setzt die Sitzung für den laufenden Aufruf; `null` = „kein Chat ⇒ alles erlaubt" (Hintergrund-Agenten, Trigger, Tests bleiben lauffähig).
 - **Ablehnung ohne `Terminate`:** SK 1.82 kennt im Filter kein `Terminate`. Stattdessen `context.Result = new FunctionResult(context.Function, "The user denied this tool call.")` setzen und `next()` **nicht** aufrufen → das Modell bekommt ein Fehlerergebnis und formuliert weiter.
-- **Nur-Lese-Werkzeuge fragen nie:** `ToolSafety.IsReadOnly(functionName)` klassifiziert **am Namen** (Plugin-Präfix ab, Camel-Humps/`_`/`-` als Token, Erlaubnisliste gegen übersteuernde Verbotsliste). Weder `[KernelFunction]` noch MCP liefern ein Schreib-Flag; unbekannte Namen gelten als schreibend und fragen weiter. Wird im Filter **vor** der Stufe ausgewertet und im Katalog als nicht schaltbares Häkchen angezeigt.
+- **Nur-Lese-Werkzeuge fragen nie:** `ToolSafety.IsReadOnly(functionName)` klassifiziert **am Namen** (Plugin-Präfix ab, Camel-Humps/`_`/`-` als Token, Erlaubnisliste gegen übersteuernde Verbotsliste). Weder `[KernelFunction]` noch MCP liefern ein Schreib-Flag; unbekannte Namen gelten als schreibend und fragen weiter. Wird im Filter **vor** der Stufe ausgewertet und im Katalog als nicht schaltbares Häkchen angezeigt. Folge für neue Funktionen: der Name braucht ein Read-Token (`search`, `count`, `list`, `read`, …) – ein reines `grep` oder `installed` genügt **nicht**.
 - **Freigaben:** `ToolApprovalService` hält Sitzungs-Erlaubnisse in einem `ConcurrentDictionary`; dauerhafte Freigaben (`GrantGlobally`) gehen in die Einstellungsdatei und überstimmen jede Stufe. Verwaltung und Katalog liegen auf einer eigenen Seite `ToolApprovalsView`/`ToolApprovalsViewModel` (Unterpunkt `Nav.Settings.Tools`), nicht mehr in den allgemeinen Einstellungen.
 - **Katalog gruppiert:** `ToolApprovalGroupViewModel` = ein Plugin, per `Expander` standardmäßig **eingeklappt**; `RefreshRegisteredTools` stellt offene Gruppen nach dem Neuaufbau wieder her. Weil die Zeilen-Vorlage zwei Ebenen tief liegt, holt `ToolApprovalItemViewModel.ReadOnlyLabel` den Badge-Text selbst – `$parent[…]` würde dort auf das Gruppen-ViewModel zeigen.
 - **Dialog:** `IToolApprovalPrompt` (Core-Interface) mit `NullToolApprovalPrompt` als `TryAddSingleton`-Fallback (lehnt ab); die App ersetzt das durch `PleasantToolApprovalPrompt` + `ToolApprovalDialogView` (Muster siehe *ContentDialog-Muster mit Ergebnis*).
