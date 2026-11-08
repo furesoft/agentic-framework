@@ -233,7 +233,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
     public int KindIndex
     {
         get => (int)Kind;
-        set => Kind = (TriggerKind)Math.Clamp(value, 0, 4);
+        set => Kind = (TriggerKind)Math.Clamp(value, 0, 5);
     }
 
     /// <summary>Gets or sets how the user is involved before a run.</summary>

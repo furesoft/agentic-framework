@@ -145,6 +145,9 @@ public sealed class TriggerServiceTests
 
         public Task StopAsync() => Task.CompletedTask;
 
+        public Task RunShutdownTriggersAsync(CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
         public void Reload() => ReloadCount++;
 
         public Task<TriggerRunRecord?> RunNowAsync(

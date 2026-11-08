@@ -23,6 +23,9 @@ public enum TriggerKind
 
     /// <summary>When a local HTTP request hits the configured port and path.</summary>
     Webhook,
+
+    /// <summary>Once when the application shuts down.</summary>
+    Shutdown,
 }
 
 /// <summary>

@@ -20,6 +20,14 @@ public interface ITriggerScheduler
     /// <summary>Stops the scheduler loop and releases file watchers and listeners.</summary>
     Task StopAsync();
 
+    /// <summary>
+    /// Runs every enabled <see cref="TriggerKind.Shutdown"/> trigger. Called once while the
+    /// application shuts down, before <see cref="StopAsync"/>; the total time is bounded so a slow
+    /// agent cannot keep the process alive.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the remaining runs.</param>
+    Task RunShutdownTriggersAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Re-reads the triggers from the settings; takes effect immediately.</summary>
     void Reload();
 

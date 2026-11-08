@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | TR-Shutdown | Neue Auslöseart *Beim Beenden*: aktivierte Shutdown-Trigger laufen einmal beim Herunterfahren, mit begrenztem Zeitbudget | ✅ |
 | 2026-11-11 | TG-Typing-Proactive | Schreibt das Modell von sich aus in einen Telegram-Chat (Plugin oder Trigger-Ergebnis), steht vorher der Status „tippt …" | ✅ |
 | 2026-11-11 | BUG-ChatScroll | Eine geöffnete Sitzung startet jetzt immer bei der neuesten Nachricht – Wachstum des Inhalts hebt das „am Ende folgen"-Flag nicht mehr auf | ✅ |
 | 2026-11-10 | TR-Delivery | Trigger-Ergebnisse lassen sich zusätzlich an einen freigegebenen Telegram-Chat zustellen – ohne dass Core die Telegram-Welt kennt | ✅ |
@@ -211,6 +212,35 @@
 - Die Prüfreihenfolge ist Text → Empfänger → Token → Allow-List; ein leerer Text muss vor dem Empfänger geprüft werden, sonst ändert sich die Antwort für bestehende Aufrufer.
 - `EchoLocalizationService.Get` hängt Argumente mit `:` an den Key – Tests prüfen daher `"Telegram.Plugin.UnknownRecipient:Fremder,Chris"` (die Auswahlliste wird mit `", "` verbunden).
 - `chatId` als `long?` erzeugte CS8629 bei `chatId.Value`; eine lokale `long chatId` (Zuweisung in beiden Zweigen) hält die Nullable-Analyse sauber.
+
+### [2026-11-11] TR-Shutdown – Auslöser „Beim Beenden"
+
+**Status:** ✅ (877 Tests grün, Build 0 Fehler, Lokalisierung 524 Schlüssel geprüft)
+
+**Problem:** Das Trigger-System kannte nur `Startup`, `Schedule`, `Interval`, `FileWatcher` und `Webhook`. Für Aufräum- oder Abschlussarbeiten („fasse die Sitzung zusammen", „schreib das Protokoll weg") fehlte das Gegenstück zum Start-Trigger.
+
+**Lösung:** Neue Auslöseart `TriggerKind.Shutdown`. Sie wird **nicht** vom periodischen Loop ausgewertet, sondern genau einmal beim Herunterfahren:
+- `ITriggerScheduler.RunShutdownTriggersAsync(ct)` führt alle aktivierten Shutdown-Trigger nacheinander mit `TriggerRunCause.Shutdown` aus.
+- `App.OnShutdown` ruft sie **vor** `StopAsync()` auf, solange Einstellungen, Kernel und Zustellkanal noch leben.
+
+**Dateien:**
+- `src/Core/Models/TriggerKind.cs`, `src/Core/Models/TriggerRunRecord.cs`
+- `src/Core/Interfaces/ITriggerScheduler.cs`, `src/Core/Services/TriggerScheduler.cs`
+- `src/App/App.axaml.cs`, `src/App/ViewModels/TriggerItemViewModel.cs`, `src/App/ViewModels/TriggersViewModel.cs`, `src/App/Views/TriggersView.axaml`
+- `src/Core/Localization/Lang/{de,en}.json`
+- `tests/AvaloniaAgentWorkspace.Tests/TriggerSchedulerTests.cs`, `tests/AvaloniaAgentWorkspace.Tests/TriggerServiceTests.cs`
+
+**Entscheidungen:**
+- **`Shutdown` als letztes Enum-Element:** Die Zahlenwerte der bestehenden Arten bleiben stabil, damit alte Einstellungsdateien weiter passen. Der tolerante JSON-Konverter fällt bei unbekannten Werten weiterhin auf `Startup` zurück.
+- **Zeitbudget statt unbegrenztem Warten:** Das Herunterfahren blockiert den Prozess, deshalb haben alle Läufe zusammen nur `DefaultShutdownTimeout = 20 s` (`CancellationTokenSource.CancelAfter`, im Konstruktor überschreibbar). Ein abgebrochener Lauf landet als `Failed` mit „The application shut down before the run finished." im Lauf-Protokoll, statt still zu verschwinden – und die restlichen Trigger werden nicht mehr gestartet.
+- **Kein UI-Zusatzfeld:** Shutdown braucht weder Cron noch Pfad noch Port; nur die Sichtbarkeitsflags des Editors (`IsSchedule`/`IsInterval`/…) bleiben dadurch `false`, der Validator nutzt für diese Art den `default`-Zweig.
+- **Reihenfolge in `OnShutdown`:** zuerst Telegram-Bridge (bestehende Reihenfolge unverändert), dann Shutdown-Trigger, dann `scheduler.StopAsync()`. Die Zustellung läuft über einen eigenen Telegram-Client (`TelegramTriggerDelivery`), nicht über die gestoppte Bridge.
+
+**Gotchas:**
+- `EvaluateOnce` hat jetzt einen expliziten `case TriggerKind.Shutdown: break;` – ohne diesen Zweig würde ein `default`-Fall künftig versehentlich mitfeuern.
+- `TriggerRunOutcome` kennt kein `Cancelled`; der Timeout wird als `Failed` protokolliert.
+- `KindIndex` klemmt auf `0..5` – der Index hängt direkt an der Enum-Reihenfolge, ein Einschub in der Mitte würde das Dropdown verschieben.
+- `RunShutdownTriggersAsync` läuft synchron über `.GetAwaiter().GetResult()` im UI-Thread-Shutdown; deshalb darf die Methode intern auf keinen UI-Kontext zugreifen (alle `await`s mit `ConfigureAwait(false)`).
 
 ### [2026-11-11] TG-Typing-Proactive – „tippt …" vor proaktiven Telegram-Nachrichten
 

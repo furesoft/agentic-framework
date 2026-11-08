@@ -34,11 +34,14 @@ public sealed class TriggerScheduler : ITriggerScheduler, IDisposable
 
     private static readonly TimeSpan FileDebounce = TimeSpan.FromSeconds(2);
 
+    private static readonly TimeSpan DefaultShutdownTimeout = TimeSpan.FromSeconds(20);
+
     private readonly IAppSettingsService _settings;
     private readonly ITriggerRunner _runner;
     private readonly ITriggerRunLog _log;
     private readonly ILogger<TriggerScheduler>? _logger;
     private readonly TimeSpan _tick;
+    private readonly TimeSpan _shutdownTimeout;
 
     private readonly Dictionary<string, DateTimeOffset> _nextDue =
         new(StringComparer.OrdinalIgnoreCase);
@@ -69,7 +72,8 @@ public sealed class TriggerScheduler : ITriggerScheduler, IDisposable
         ITriggerRunner runner,
         ITriggerRunLog log,
         ILogger<TriggerScheduler>? logger = null,
-        TimeSpan? tick = null)
+        TimeSpan? tick = null,
+        TimeSpan? shutdownTimeout = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(runner);
@@ -87,6 +91,15 @@ public sealed class TriggerScheduler : ITriggerScheduler, IDisposable
         else
         {
             _tick = DefaultTick;
+        }
+
+        if (shutdownTimeout is { } shutdown && shutdown > TimeSpan.Zero)
+        {
+            _shutdownTimeout = shutdown;
+        }
+        else
+        {
+            _shutdownTimeout = DefaultShutdownTimeout;
         }
     }
 
@@ -168,6 +181,61 @@ public sealed class TriggerScheduler : ITriggerScheduler, IDisposable
             .ConfigureAwait(false);
     }
 
+    /// <inheritdoc />
+    public async Task RunShutdownTriggersAsync(CancellationToken cancellationToken = default)
+    {
+        AgentTrigger[] pending;
+
+        lock (_sync)
+        {
+            pending = _settings.Current.Triggers
+                .Where(static candidate => candidate.IsEnabled && candidate.Kind == TriggerKind.Shutdown)
+                .ToArray();
+        }
+
+        if (pending.Length == 0)
+        {
+            return;
+        }
+
+        // The process is about to end, so the runs get a bounded budget instead of the time a
+        // normal run may take. Anything unfinished is logged as cancelled rather than silently lost.
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(_shutdownTimeout);
+
+        foreach (var trigger in pending)
+        {
+            try
+            {
+                await _runner.RunAsync(trigger, TriggerRunCause.Shutdown, timeoutCts.Token)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                _logger?.LogWarning(
+                    "Shutdown trigger '{TriggerId}' was cancelled after {Timeout}.",
+                    trigger.Id,
+                    _shutdownTimeout);
+
+                _log.Add(new TriggerRunRecord
+                {
+                    TriggerId = trigger.Id,
+                    TriggerName = trigger.Name,
+                    Cause = TriggerRunCause.Shutdown,
+                    Outcome = TriggerRunOutcome.Failed,
+                    Message = "The application shut down before the run finished.",
+                    FinishedAt = DateTimeOffset.UtcNow,
+                });
+
+                break;
+            }
+            catch (Exception exception)
+            {
+                _logger?.LogError(exception, "Shutdown trigger '{TriggerId}' could not be executed.", trigger.Id);
+            }
+        }
+    }
+
     /// <summary>Evaluates the triggers once. Exposed for tests.</summary>
     /// <param name="now">The moment to evaluate against.</param>
     public void EvaluateOnce(DateTimeOffset now)
@@ -192,6 +260,10 @@ public sealed class TriggerScheduler : ITriggerScheduler, IDisposable
 
                 case TriggerKind.Interval:
                     EvaluateInterval(trigger, now);
+                    break;
+
+                // Shutdown fires from RunShutdownTriggersAsync; the periodic loop must not touch it.
+                case TriggerKind.Shutdown:
                     break;
 
                 default:

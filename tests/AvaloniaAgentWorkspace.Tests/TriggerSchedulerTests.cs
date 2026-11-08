@@ -159,9 +159,104 @@ public sealed class TriggerSchedulerTests
     }
 
     [Fact]
-    public async Task RunNowAsync_RunsTriggerDirectly()
+    public async Task EvaluateOnce_DoesNotFireShutdownTrigger()
     {
         var settings = new FakeSettingsService(new AppSettings());
+        var runner = new CountingRunner();
+        using var scheduler = new TriggerScheduler(settings, runner, new TriggerRunLog());
+
+        settings.Current.Triggers.Add(new AgentTrigger
+        {
+            Id = "bye",
+            Name = "Ende",
+            Prompt = "Hallo",
+            Kind = TriggerKind.Shutdown,
+        });
+
+        scheduler.EvaluateOnce(DateTimeOffset.Now);
+        scheduler.EvaluateOnce(DateTimeOffset.Now.AddMinutes(5));
+        await Task.Delay(50);
+
+        Assert.Equal(0, runner.RunCount);
+    }
+
+    [Fact]
+    public async Task RunShutdownTriggersAsync_RunsEnabledShutdownTriggersOnly()
+    {
+        var settings = new FakeSettingsService(new AppSettings());
+        var runner = new CountingRunner();
+        using var scheduler = new TriggerScheduler(settings, runner, new TriggerRunLog());
+
+        settings.Current.Triggers.Add(new AgentTrigger
+        {
+            Id = "bye",
+            Name = "Ende",
+            Prompt = "Hallo",
+            Kind = TriggerKind.Shutdown,
+        });
+
+        settings.Current.Triggers.Add(new AgentTrigger
+        {
+            Id = "bye-off",
+            Name = "Ende aus",
+            Prompt = "Hallo",
+            Kind = TriggerKind.Shutdown,
+            IsEnabled = false,
+        });
+
+        settings.Current.Triggers.Add(new AgentTrigger
+        {
+            Id = "start",
+            Name = "Start",
+            Prompt = "Hallo",
+            Kind = TriggerKind.Startup,
+        });
+
+        await scheduler.RunShutdownTriggersAsync();
+
+        Assert.Equal(1, runner.RunCount);
+        Assert.Equal(TriggerRunCause.Shutdown, runner.LastCause);
+    }
+
+    [Fact]
+    public async Task RunShutdownTriggersAsync_StopsAfterTheTimeout()
+    {
+        var settings = new FakeSettingsService(new AppSettings());
+        var runner = new CountingRunner { Hangs = true };
+        var log = new TriggerRunLog();
+        using var scheduler = new TriggerScheduler(
+            settings,
+            runner,
+            log,
+            shutdownTimeout: TimeSpan.FromMilliseconds(100));
+
+        settings.Current.Triggers.Add(new AgentTrigger
+        {
+            Id = "bye",
+            Name = "Ende",
+            Prompt = "Hallo",
+            Kind = TriggerKind.Shutdown,
+        });
+
+        settings.Current.Triggers.Add(new AgentTrigger
+        {
+            Id = "bye-2",
+            Name = "Ende zwei",
+            Prompt = "Hallo",
+            Kind = TriggerKind.Shutdown,
+        });
+
+        await scheduler.RunShutdownTriggersAsync();
+
+        // The first run is cut off, the second one is never started.
+        Assert.Equal(1, runner.RunCount);
+        Assert.Single(log.Entries);
+        Assert.Equal(TriggerRunOutcome.Failed, log.Entries[0].Outcome);
+    }
+
+    [Fact]
+    public async Task RunNowAsync_RunsTriggerDirectly()
+    {        var settings = new FakeSettingsService(new AppSettings());
         var runner = new CountingRunner();
         using var scheduler = new TriggerScheduler(settings, runner, new TriggerRunLog());
 
@@ -206,7 +301,12 @@ public sealed class TriggerSchedulerTests
 
         public bool Busy { get; init; }
 
+        /// <summary>Gets a value indicating whether a run never finishes on its own.</summary>
+        public bool Hangs { get; init; }
+
         public int RunCount { get; private set; }
+
+        public TriggerRunCause? LastCause { get; private set; }
 
         public bool IsRunning(string triggerId) => Busy;
 
@@ -220,12 +320,18 @@ public sealed class TriggerSchedulerTests
             await Task.WhenAny(_firstRun.Task, Task.Delay(TimeSpan.FromSeconds(5)));
         }
 
-        public Task<TriggerRunRecord> RunAsync(
+        public async Task<TriggerRunRecord> RunAsync(
             AgentTrigger trigger,
             TriggerRunCause cause,
             CancellationToken cancellationToken = default)
         {
             RunCount++;
+            LastCause = cause;
+
+            if (Hangs)
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
 
             var record = new TriggerRunRecord
             {
@@ -240,7 +346,7 @@ public sealed class TriggerSchedulerTests
             RunCompleted?.Invoke(this, record);
             _firstRun.TrySetResult();
 
-            return Task.FromResult(record);
+            return record;
         }
     }
 }

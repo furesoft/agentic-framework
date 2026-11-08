@@ -39,6 +39,9 @@ public enum TriggerRunCause
 
     /// <summary>Started by the user from the management page.</summary>
     Manual,
+
+    /// <summary>Fired while the application shuts down.</summary>
+    Shutdown,
 }
 
 /// <summary>

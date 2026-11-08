@@ -87,6 +87,7 @@ public sealed partial class TriggerItemViewModel : ObservableObject
             "Trigger.Schedule.Webhook",
             _trigger.WebhookPort,
             _trigger.WebhookPath ?? "/trigger"),
+        TriggerKind.Shutdown => _localization["Trigger.Schedule.Shutdown"],
         _ => _localization["Trigger.Schedule.None"],
     };
 

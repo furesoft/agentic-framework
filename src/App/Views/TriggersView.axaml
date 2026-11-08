@@ -53,6 +53,7 @@
                             <ComboBoxItem Content="{loc:Localize Trigger.Kind.Interval}" />
                             <ComboBoxItem Content="{loc:Localize Trigger.Kind.FileWatcher}" />
                             <ComboBoxItem Content="{loc:Localize Trigger.Kind.Webhook}" />
+                            <ComboBoxItem Content="{loc:Localize Trigger.Kind.Shutdown}" />
                         </ComboBox>
                     </StackPanel>
 

@@ -670,6 +670,17 @@ public partial class App : Application
         {
             try
             {
+                // Triggers bound to the shutdown get their run first, while settings, the kernel and
+                // the delivery channel are still alive.
+                scheduler.RunShutdownTriggersAsync().GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                _services.GetService<ILogger<App>>()?.LogWarning(ex, "Running the shutdown triggers failed.");
+            }
+
+            try
+            {
                 scheduler.StopAsync().GetAwaiter().GetResult();
             }
             catch (Exception ex)
