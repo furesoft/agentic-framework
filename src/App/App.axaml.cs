@@ -116,6 +116,9 @@ public partial class App : Application
         // The permission dialog is a PleasantUI ContentDialog, which only exists in the app layer.
         services.AddSingleton<IPluginPermissionDialogService, PleasantPluginPermissionDialogService>();
 
+        // Same for the tool approval question of the chat; replaces the core's deny-only fallback.
+        services.AddSingleton<IToolApprovalPrompt, PleasantToolApprovalPrompt>();
+
         // The only place that knows where Windows keeps its login entries; replaces the core no-op
         // service so the settings page can offer the switch.
         services.AddSingleton<IAutostartService, WindowsAutostartService>();

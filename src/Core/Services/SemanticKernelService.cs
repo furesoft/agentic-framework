@@ -32,6 +32,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     private readonly IAppSettingsService _settings;
     private readonly IModelProviderCatalog _providers;
     private readonly ILogger<SemanticKernelService>? _logger;
+    private readonly IFunctionInvocationFilter? _toolApprovalFilter;
     private readonly List<KernelPlugin> _plugins = [];
     private readonly Lock _sync = new();
 
@@ -53,14 +54,24 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     {
     }
 
+    /// <summary>Initializes a new instance of the <see cref="SemanticKernelService"/> class.</summary>
+    /// <param name="settings">Supplies the provider profiles and the generation defaults.</param>
+    /// <param name="providers">Supplies the active provider profile.</param>
+    /// <param name="logger">Optional logger.</param>
+    /// <param name="functionInvocationFilter">
+    /// Optional filter that runs around every function call. The chat host passes the tool approval
+    /// filter here; without it tools always run immediately.
+    /// </param>
     public SemanticKernelService(
         IAppSettingsService settings,
         IModelProviderCatalog providers,
-        ILogger<SemanticKernelService>? logger = null)
+        ILogger<SemanticKernelService>? logger = null,
+        IFunctionInvocationFilter? functionInvocationFilter = null)
     {
         _settings = settings;
         _providers = providers;
         _logger = logger;
+        _toolApprovalFilter = functionInvocationFilter;
 
         // A profile switch must not be hidden behind a stale kernel, and the service cannot know
         // whether the fingerprint changed without being told.
@@ -131,12 +142,17 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     public async Task<string> SendAsync(
         IEnumerable<ChatMessageModel> history,
         AgentConfig? agent = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ToolApprovalContext? approvalContext = null)
     {
         var kernel = GetKernel();
         var chat = BuildChatHistory(history, agent);
         var executionSettings = CreateExecutionSettings(kernel, agent);
         var chatService = kernel.GetRequiredService<IChatCompletionService>();
+
+        // The filter hangs off the kernel, so the approval mode travels with the call instead of
+        // with the kernel: two parallel requests must not share one answer.
+        using var approvalScope = ToolApprovalScope.Begin(approvalContext);
 
         var response = await chatService
             .GetChatMessageContentAsync(chat, executionSettings, kernel, cancellationToken)
@@ -148,7 +164,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     public async IAsyncEnumerable<ChatStreamFragment> StreamAsync(
         IEnumerable<ChatMessageModel> history,
         AgentConfig? agent = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default,
+        ToolApprovalContext? approvalContext = null)
     {
         var kernel = GetKernel();
         var chat = BuildChatHistory(history, agent);
@@ -167,6 +184,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         {
             try
             {
+                using var approvalScope = ToolApprovalScope.Begin(approvalContext);
+
                 using var scope = ReasoningSinkScope.Begin(
                     fragment => channel.Writer.TryWrite(new ChatStreamFragment(Reasoning: fragment)));
 
@@ -289,6 +308,12 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                 endpoint: endpoint,
                 apiKey: profile.EffectiveApiKey,
                 httpClient: _kernelHttpClient);
+
+            // Registered on the builder, so the filter is in place before the kernel is built.
+            if (_toolApprovalFilter is not null)
+            {
+                builder.Services.AddSingleton(_toolApprovalFilter);
+            }
 
             var kernel = builder.Build();
 

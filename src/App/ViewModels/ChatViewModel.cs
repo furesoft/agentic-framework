@@ -47,6 +47,9 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// <summary>Guards the reasoning selection while the chooser is rebuilt from code.</summary>
     private bool _isSyncingReasoningIndex;
 
+    /// <summary>Guards the tool approval selection while the chooser is rebuilt from code.</summary>
+    private bool _isSyncingToolApprovalIndex;
+
     private IReadOnlyList<ModelCatalogEntry> _availableModels = [];
 
     /// <summary>Initializes a new instance of the <see cref="ChatViewModel"/> class.</summary>
@@ -162,6 +165,18 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// <summary>Gets the localized explanation shown as tooltip of the reasoning selector.</summary>
     public string ReasoningHint => _localization["Reasoning.Hint"];
 
+    /// <summary>Gets the captions of the tool approval selector below the input.</summary>
+    public ObservableCollection<string> ToolApprovalLevels { get; } = [];
+
+    /// <summary>Gets a value indicating whether the tool approval level can be changed right now.</summary>
+    public bool CanChangeToolApproval => !IsBusy;
+
+    /// <summary>Gets the localized label in front of the tool approval selector.</summary>
+    public string ToolApprovalLabel => _localization[ToolApprovalOptions.LabelKey];
+
+    /// <summary>Gets the localized explanation shown as tooltip of the tool approval selector.</summary>
+    public string ToolApprovalHint => _localization["ToolApproval.Hint"];
+
     /// <summary>Gets the localized label in front of the model chooser.</summary>
     public string ModelLabel => _localization["Chat.Model.Label"];
 
@@ -273,6 +288,13 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// </summary>
     [ObservableProperty]
     private int _selectedReasoningIndex;
+
+    /// <summary>
+    /// Selected entry of the tool approval selector; the index equals <see cref="ToolApprovalMode"/>,
+    /// so <c>0</c> is autopilot and <c>1</c> asks before every call.
+    /// </summary>
+    [ObservableProperty]
+    private int _selectedToolApprovalIndex;
 
     /// <summary>
     /// Localized explanation shown when the chosen level does not reach the active provider. Empty
@@ -413,7 +435,11 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         try
         {
-            await foreach (var fragment in _kernel.StreamAsync(history, ResolveRequestAgent(), cancellation.Token))
+            await foreach (var fragment in _kernel.StreamAsync(
+                history,
+                ResolveRequestAgent(),
+                cancellation.Token,
+                CreateToolApprovalContext()))
             {
                 if (acceptsReasoning && !string.IsNullOrEmpty(fragment.Reasoning))
                 {
@@ -557,6 +583,8 @@ public sealed partial class ChatViewModel : ViewModelBase
         OnPropertyChanged(nameof(ModelPlaceholder));
         OnPropertyChanged(nameof(ReasoningLabel));
         OnPropertyChanged(nameof(ReasoningHint));
+        OnPropertyChanged(nameof(ToolApprovalLabel));
+        OnPropertyChanged(nameof(ToolApprovalHint));
         OnPropertyChanged(nameof(SessionListTitle));
         OnPropertyChanged(nameof(NewSessionLabel));
         OnPropertyChanged(nameof(ToggleSessionListTooltip));
@@ -573,6 +601,7 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         RebuildModelOptions();
         RebuildReasoningOptions();
+        RebuildToolApprovalOptions();
     }
 
     private void OnAgentsChanged(object? sender, EventArgs args) => ReloadAgents();
@@ -767,6 +796,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         // The conversation carries its own model choice, so the chooser follows the session.
         SyncModelSelection();
         SyncReasoningSelection();
+        SyncToolApprovalSelection();
         PersistSessions();
     }
 
@@ -855,6 +885,7 @@ public sealed partial class ChatViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(CanChangeModel));
         OnPropertyChanged(nameof(CanChangeReasoning));
+        OnPropertyChanged(nameof(CanChangeToolApproval));
     }
 
     /// <summary>
@@ -923,6 +954,84 @@ public sealed partial class ChatViewModel : ViewModelBase
         }
 
         UpdateReasoningWarning();
+    }
+
+    /// <summary>
+    /// Stores the picked approval level with the active conversation, so the next message of this
+    /// conversation runs with it even after a restart.
+    /// </summary>
+    partial void OnSelectedToolApprovalIndexChanged(int value)
+    {
+        if (_isSyncingToolApprovalIndex)
+        {
+            return;
+        }
+
+        var session = ActiveSession;
+
+        if (session is null)
+        {
+            return;
+        }
+
+        var mode = ToolApprovalOptions.ModeAt(value);
+
+        if (session.ToolApprovalMode != mode)
+        {
+            session.ToolApprovalMode = mode;
+            session.Touch();
+            PersistSessions();
+        }
+    }
+
+    /// <summary>Rebuilds the captions of the approval selector and re-points it at the conversation.</summary>
+    private void RebuildToolApprovalOptions()
+    {
+        _isSyncingToolApprovalIndex = true;
+
+        try
+        {
+            ToolApprovalLevels.Clear();
+
+            foreach (var mode in ToolApprovalOptions.All)
+            {
+                ToolApprovalLevels.Add(_localization[ToolApprovalOptions.CaptionKey(mode)]);
+            }
+        }
+        finally
+        {
+            _isSyncingToolApprovalIndex = false;
+        }
+
+        SyncToolApprovalSelection();
+    }
+
+    /// <summary>Points the approval selector at the level of the active conversation.</summary>
+    private void SyncToolApprovalSelection()
+    {
+        _isSyncingToolApprovalIndex = true;
+
+        try
+        {
+            SelectedToolApprovalIndex = ToolApprovalOptions.IndexOf(
+                ActiveSession?.ToolApprovalMode ?? ToolApprovalMode.Autopilot);
+        }
+        finally
+        {
+            _isSyncingToolApprovalIndex = false;
+        }
+    }
+
+    /// <summary>
+    /// Builds the context that tells the kernel which session and level the next call runs with.
+    /// Returns <see langword="null"/> without a session, which lets every tool call through.
+    /// </summary>
+    /// <returns>The context of the running request, or <see langword="null"/>.</returns>
+    private ToolApprovalContext? CreateToolApprovalContext()
+    {
+        var session = ActiveSession;
+
+        return session is null ? null : new ToolApprovalContext(session.Id, session.ToolApprovalMode);
     }
 
     /// <summary>Rebuilds the captions of the reasoning selector and re-points it at the conversation.</summary>

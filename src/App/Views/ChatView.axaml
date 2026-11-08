@@ -472,6 +472,20 @@
                           ToolTip.Tip="{Binding ReasoningHint}" />
             </Grid>
 
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding HasAgents}">
+                <TextBlock Text="{Binding ToolApprovalLabel}"
+                           Opacity="0.7"
+                           VerticalAlignment="Center" />
+
+                <ComboBox Grid.Column="1"
+                          ItemsSource="{Binding ToolApprovalLevels}"
+                          SelectedIndex="{Binding SelectedToolApprovalIndex, Mode=TwoWay}"
+                          IsEnabled="{Binding CanChangeToolApproval}"
+                          HorizontalAlignment="Left"
+                          MinWidth="280"
+                          ToolTip.Tip="{Binding ToolApprovalHint}" />
+            </Grid>
+
             <TextBlock Text="{Binding ReasoningWarning}"
                        IsVisible="{Binding HasReasoningWarning}"
                        FontSize="12"

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-08 | 5.12 | Berechtigungsstufe für Tool-Aufrufe: Auswahl *Automatisch* / *Jedes Mal fragen* / *Einmal fragen* unter dem Chatfenster, Stufe gehört zur Sitzung und wird gespeichert; im manuellen Modus fragt ein lokalisierter Dialog mit Funktionsname und Parametern, eine Ablehnung geht als Fehlerergebnis an das Modell statt die Antwort abzubrechen | ✅ |
 | 2026-11-08 | MP.11 | Reasoning-Stufe: `Default`/`Off`/`Low`/`Medium`/`High` pro Agent und pro Sitzung, Auswahl im Chat über der Eingabe und im Agent-Editor, lokalisierte Warnung wenn weder Modell noch Provider die Stufe kennen | ✅ |
 | 2026-11-08 | 3.10 | Eigene Plugin-Berechtigungen: Pakete deklarieren über `IPluginCustomPermissions` eigene Fähigkeiten, der Nutzer gibt sie in einem `ContentDialog` frei oder entzieht sie; Rechte fremder Pakete werden verworfen | ✅ |
 | 2026-11-08 | Model-Metadata | Modellauswahlen zeigen Kontextfenster ("128K") und Referenzpreis pro 1 Mio. Tokens ("$3.00 / $15.00"); die Angaben kommen aus einem lokal zwischengespeicherten models.dev-Snapshot, nicht mehr aus dem Modellnamen | ✅ |
@@ -103,6 +104,27 @@
 ---
 
 ## Details
+
+### [2026-11-08] 5.12 – Berechtigungsstufe für Tool-Aufrufe
+
+**Status:** ✅ (Build grün, 661 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien:** `src/Core/Models/ToolApprovalMode.cs` (neu), `src/Core/Models/ToolApprovalModeJsonConverter.cs` (neu), `src/Core/Models/ToolApprovalPolicy.cs` (neu), `src/Core/Models/ToolApprovalContext.cs` (neu), `src/Core/Models/ToolApprovalRequest.cs` (neu), `src/Core/Models/ToolApprovalChoice.cs` (neu), `src/Core/Models/ToolApprovalDecision.cs` (neu), `src/Core/Models/ToolApprovalOptions.cs` (neu), `src/Core/Interfaces/IToolApprovalService.cs` (neu), `src/Core/Interfaces/IToolApprovalPrompt.cs` (neu), `src/Core/Interfaces/ISemanticKernelService.cs`, `src/Core/Services/ToolApprovalService.cs` (neu), `src/Core/Services/ToolApprovalScope.cs` (neu), `src/Core/Services/ToolApprovalFunctionFilter.cs` (neu), `src/Core/Services/NullToolApprovalPrompt.cs` (neu), `src/Core/Services/SemanticKernelService.cs`, `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/Core/Models/ChatSession.cs`, `src/Core/Localization/Lang/de.json` + `en.json`, `src/App/ViewModels/ToolApprovalDialogViewModel.cs` (neu), `src/App/Views/ToolApprovalDialogView.axaml` + `.axaml.cs` (neu), `src/App/Services/PleasantToolApprovalPrompt.cs` (neu), `src/App/App.axaml.cs`, `src/App/ViewModels/ChatViewModel.cs`, `src/App/Views/ChatView.axaml`, `tests/.../ToolApprovalTests.cs` (neu), `tests/.../PromptVariableResolverTests.cs`, `tests/.../McpServerServiceTests.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (661/661) · `tools/Test-Localization.ps1` ✅ (290 referenzierte Keys, 2 Kataloge)
+- **Entscheidungen:**
+  - **Drei Stufen wie bei GitHub Copilot:** `Autopilot` (nie fragen), `Manual` (jeder Aufruf fragt), `AllowForSession` (einmal fragen, danach stillschweigend erlaubt). Die Stufe liegt an `ChatSession.ToolApprovalMode` und wird mit der Sitzung persistiert.
+  - **Durchsetzung als Semantic-Kernel-Filter, nicht im Service:** `ToolApprovalFunctionFilter : IFunctionInvocationFilter` sitzt zentral vor jedem Funktionsaufruf. Damit gilt die Freigabe für *alle* Plugins (eingebaut, dynamisch, MCP, UTCP), ohne dass jeder Plugin-Autor davon wissen muss.
+  - **Kontext per `AsyncLocal`:** Der Filter kennt keine Sitzung; `ToolApprovalScope.Begin(context)` setzt sie pro Aufruf. `null` bedeutet „Host ohne Chat-Sitzung ⇒ alles erlaubt" – so bleiben Hintergrund-Agenten, Tests und Trigger lauffähig.
+  - **Ablehnung erzeugt ein Ergebnis, keinen Abbruch:** Semantic Kernel 1.82 hat im Filter keinen `Terminate`. Eine Ablehnung setzt `context.Result = new FunctionResult(context.Function, "The user denied this tool call.")` und ruft `next()` **nicht** auf – das Modell bekommt also eine normale Fehlerantwort und formuliert weiter.
+  - **Freigaben nur im Speicher:** `ToolApprovalService` hält die Erlaubnisse pro Sitzungs-Id in einem `ConcurrentDictionary`. Sie überleben keinen Neustart – bewusst, denn eine dauerhafte „immer erlauben"-Liste wäre eine Sicherheitslücke ohne Widerruf.
+  - **Dialog in App, Frage in Core:** `IToolApprovalPrompt` ist die Naht. Core registriert `NullToolApprovalPrompt` (lehnt immer ab), die App ersetzt sie durch `PleasantToolApprovalPrompt` und rendert `ToolApprovalDialogView` in einem PleasantUI-`ContentDialog`.
+  - **Auswahl über `SelectedIndex`** (`ToolApprovalOptions.All` ist deckungsgleich mit den Enum-Werten) – dieselbe Regel wie bei der Reasoning-Stufe, damit ein Sprachwechsel die Auswahl nicht verliert.
+- **Gotchas:**
+  - Eine Instanz-Eigenschaft namens `ToolApprovalOptions` im ViewModel **verdeckt** die statische Klasse gleichen Namens und erzeugt CS1061/CS0446/CS1503. Die Eigenschaft heißt deshalb `ToolApprovalLevels`.
+  - `FunctionInvocationContext` hat **keinen öffentlichen Konstruktor** – Filter-Tests müssen über einen echten `Kernel` laufen (`Kernel.CreateBuilder()`, Filter per DI als `IFunctionInvocationFilter` registrieren, `kernel.InvokeAsync(...)`).
+  - `ToolApprovalScope.Begin` muss `ToolApprovalContext?` akzeptieren, sonst entstehen CS8604-Warnungen an den Aufrufstellen in `SemanticKernelService`.
+  - Beide Kernel-Test-Fakes (`PromptVariableResolverTests`, `McpServerServiceTests`) mussten die neue `ToolApprovalContext?`-Signatur von `SendAsync`/`StreamAsync` mitbekommen.
+  - Der Filter braucht `Microsoft.Extensions.DependencyInjection.AddSingleton` – fehlt das `using` in der Testdatei, meldet sich `IServiceCollection` ohne `AddSingleton`.
 
 ### [2026-11-08] MP.11 – Reasoning-Stufe pro Agent und pro Sitzung
 

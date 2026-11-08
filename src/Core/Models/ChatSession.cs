@@ -35,6 +35,13 @@ public sealed class ChatSession
     public ReasoningEffortLevel? ReasoningEffortOverride { get; set; }
 
     /// <summary>
+    /// Gets or sets how tool calls of this conversation are approved: never ask, always ask, or
+    /// ask once per function. Persisted with the session, so a conversation left in manual mode
+    /// stays in manual mode after a restart.
+    /// </summary>
+    public ToolApprovalMode ToolApprovalMode { get; set; } = ToolApprovalMode.Autopilot;
+
+    /// <summary>
     /// Gets or sets a value indicating whether the title was set by the user. While this is
     /// <see langword="false"/> the title follows the first user message.
     /// </summary>

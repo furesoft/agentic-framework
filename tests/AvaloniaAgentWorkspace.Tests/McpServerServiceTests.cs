@@ -324,13 +324,15 @@ public sealed class McpServerServiceTests
         public Task<string> SendAsync(
             IEnumerable<ChatMessageModel> history,
             AgentConfig? agent = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            ToolApprovalContext? approvalContext = null)
             => throw new NotSupportedException();
 
         public IAsyncEnumerable<ChatStreamFragment> StreamAsync(
             IEnumerable<ChatMessageModel> history,
             AgentConfig? agent = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            ToolApprovalContext? approvalContext = null)
             => throw new NotSupportedException();
 
         public Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default)

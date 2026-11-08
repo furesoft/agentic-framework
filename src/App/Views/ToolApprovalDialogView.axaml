@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="460"
+             x:Class="AvaloniaAgentWorkspace.App.Views.ToolApprovalDialogView"
+             x:DataType="vm:ToolApprovalDialogViewModel"
+             Width="460">
+
+    <StackPanel Spacing="12">
+        <StackPanel Spacing="2">
+            <TextBlock Text="{Binding Title}"
+                       FontSize="18"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Description}"
+                       FontSize="12"
+                       Opacity="0.7"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="2">
+            <TextBlock Text="{Binding FunctionLabel}"
+                       FontSize="12"
+                       Opacity="0.6" />
+            <SelectableTextBlock Text="{Binding FunctionName}"
+                                 FontFamily="Consolas, Menlo, monospace"
+                                 FontWeight="SemiBold"
+                                 TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="2">
+            <TextBlock Text="{Binding ArgumentsLabel}"
+                       FontSize="12"
+                       Opacity="0.6" />
+            <Border Background="#14000000"
+                    CornerRadius="4"
+                    Padding="8"
+                    MaxHeight="220">
+                <ScrollViewer>
+                    <SelectableTextBlock Text="{Binding Arguments}"
+                                         IsVisible="{Binding HasArguments}"
+                                         FontFamily="Consolas, Menlo, monospace"
+                                         FontSize="12"
+                                         TextWrapping="Wrap" />
+                </ScrollViewer>
+            </Border>
+            <TextBlock Text="{Binding NoArgumentsText}"
+                       IsVisible="{Binding !HasArguments}"
+                       FontSize="12"
+                       Opacity="0.6" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

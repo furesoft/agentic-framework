@@ -68,13 +68,31 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<IAppSettingsService>(),
                 sp.GetService<ILogger<ModelProviderCatalog>>()));
 
+        // Remembers the approvals of a session and decides together with the mode of the running
+        // request whether a tool call has to stop and ask. In memory only: a restart starts with
+        // the modes persisted on the sessions and no session-wide grants.
+        services.AddSingleton<IToolApprovalService, ToolApprovalService>();
+
+        // Replaced by the app host with the dialog; the no-op answers "deny" so an unexpected
+        // question never runs a tool the user did not see.
+        services.TryAddSingleton<IToolApprovalPrompt, NullToolApprovalPrompt>();
+
+        // Registered once and attached to every kernel the service builds, so a provider switch
+        // does not lose the interceptor.
+        services.AddSingleton<ToolApprovalFunctionFilter>(sp =>
+            new ToolApprovalFunctionFilter(
+                sp.GetRequiredService<IToolApprovalService>(),
+                sp.GetRequiredService<IToolApprovalPrompt>(),
+                sp.GetService<ILogger<ToolApprovalFunctionFilter>>()));
+
         services.AddSingleton<ISemanticKernelService>(sp =>
         {
             var settingsService = sp.GetRequiredService<IAppSettingsService>();
             var kernelService = new SemanticKernelService(
                 settingsService,
                 sp.GetRequiredService<IModelProviderCatalog>(),
-                sp.GetService<ILogger<SemanticKernelService>>());
+                sp.GetService<ILogger<SemanticKernelService>>(),
+                sp.GetRequiredService<ToolApprovalFunctionFilter>());
 
             foreach (var (name, plugin) in BuiltInPlugins.Create(settingsService))
             {
