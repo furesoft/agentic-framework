@@ -272,8 +272,26 @@ public partial class ChatView : UserControl
     /// </summary>
     private async void OnInputKeyDown(object? sender, KeyEventArgs e)
     {
-        if (_viewModel is null
-            || e.Key != Key.V
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        // The input box is multiline: Enter sends, Shift+Enter inserts a line break (which the
+        // TextBox does on its own because AcceptsReturn is enabled).
+        if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        {
+            e.Handled = true;
+
+            if (_viewModel.SendCommand.CanExecute(null))
+            {
+                _viewModel.SendCommand.Execute(null);
+            }
+
+            return;
+        }
+
+        if (e.Key != Key.V
             || !e.KeyModifiers.HasFlag(KeyModifiers.Control)
             || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
         {

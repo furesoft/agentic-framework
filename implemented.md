@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-08 | UX-INPUT-MULTILINE | Das Eingabefeld im Chat ist mehrzeilig: es wächst mit dem Text (bis 160 px, danach scrollt es), Enter sendet, Shift+Enter fügt einen Zeilenumbruch ein | ✅ |
 | 2026-11-11 | 5.17 | Statusmeldungen beim Warten: nach ~600 ms erscheinen wechselnde, augenzwinkernde Zeilen in der Antwort-Blase, die mit dem ersten Text-Token verschwinden; bei laufendem Werkzeug neutrale Formulierung, bei aktivem Reasoning bleibt „Denkt nach …" führend | ✅ |
 | 2026-11-11 | TS.1 / TS.2 | Sprachausgabe: Antworten vorlesen – Lautsprecher-Knopf je Nachricht, Stimme/Geschwindigkeit/Lautstärke in den Einstellungen, optionales Auto-Vorlesen | ✅ |
 | 2026-11-11 | 5.15 | Nachrichten-Warteschlange: eine während der Antwort abgeschickte Nachricht wartet sichtbar unter dem Eingabefeld (Chips mit Position, Verschieben, Entfernen), wird danach automatisch gesendet und überlebt Sitzungswechsel und *Stop* | ✅ |
@@ -178,6 +179,13 @@
 ---
 
 ## Details
+
+### [2026-11-08] UX-INPUT-MULTILINE – Mehrzeiliges Eingabefeld im Chat
+- **Status:** ✅
+- **Dateien:** `src/App/Views/ChatView.axaml` (`AcceptsReturn="True"`, `TextWrapping="Wrap"`, `MinHeight="38"`, `MaxHeight="160"`, `VerticalContentAlignment="Top"`, `KeyBindings`-Block entfernt), `src/App/Views/ChatView.axaml.cs` (`OnInputKeyDown` wertet Enter vor der Paste-Logik aus)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1223/1223)
+- **Entscheidungen:** Bei einem mehrzeiligen Feld ist eine `KeyBinding Gesture="Enter"` nicht mehr tragfähig, weil sie Shift+Enter nicht unterscheidet und das `IsDefault`-Button-Verhalten doppelt senden kann. Deshalb sendet der `KeyDown`-Handler bei Enter **ohne** Shift (und setzt `Handled`), während Shift+Enter ein Zeilenumbruch ist, den das `TextBox` selbst einfügt. `IsDefault="True"` am Senden-Knopf wurde entfernt, damit Enter nicht zweimal auslöst. Der Handler behandelt Paste (Strg+V mit Bild/Datei) unverändert danach.
+- **Gotchas:** `MaxHeight` ist nötig, sonst schiebt ein langer Text die Nachrichtenliste weg – danach scrollt das TextBox intern. Bei `AcceptsReturn="True"` **muss** `e.Handled = true` gesetzt werden, sonst fügt das Feld zusätzlich einen Zeilenumbruch ein.
 
 ### [2026-11-11] 5.17 – Statusmeldungen während der Wartezeit
 - **Status:** ✅

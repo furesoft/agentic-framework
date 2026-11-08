@@ -306,6 +306,11 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **Gotcha (Icons):** `MaterialIcons.ArrowUpward`/`ArrowDownward` existieren im PleasantUI-Satz **nicht** (`AVLN2000: Unable to resolve … as static field`). Für Verschieben `ChevronUp`/`ChevronDown` nehmen.
 - **Gotcha (Kultur):** Chip-Positionen sind vorformatierte Strings; ein Sprachwechsel braucht `RebuildQueue(ActiveSession)` in `OnCultureChanged` (kein `RefreshLocalizedText`).
 
+## Eingabefeld im Chat (mehrzeilig)
+
+- `ChatView.axaml`: `AcceptsReturn="True"`, `TextWrapping="Wrap"`, `MinHeight="38"`, `MaxHeight="160"`, `VerticalContentAlignment="Top"` – das Feld wächst mit dem Text und scrollt danach intern (ohne `MaxHeight` schiebt es die Nachrichtenliste weg).
+- **Keine `KeyBinding Gesture="Enter"` mehr** und `IsDefault` am Senden-Knopf entfernt: beides unterscheidet Shift+Enter nicht und kann doppelt senden. Stattdessen wertet `OnInputKeyDown` (ChatView.axaml.cs) Enter **ohne** Shift aus (setzt `e.Handled = true`, sonst fügt das Feld zusätzlich einen Zeilenumbruch ein, weil `AcceptsReturn` aktiv ist) und lässt Shift+Enter dem TextBox. Die Paste-Logik (Strg+V Bild/Datei) läuft danach unverändert.
+
 ## Statusmeldungen beim Warten (5.17)
 
 - **Wo die Logik liegt:** `Core/Services/ChatStatusPhrases.cs` – `ChatStatusKind` (`Waiting`, `Tool`), die Schlüssellisten (`KeysFor`) und `ChatStatusRotator.Next(kind)`. Der Rotator hält **keinen Timer**: pro Kategorie eine `Queue`, die per Fisher-Yates gemischt nachgefüllt wird; endete der vorige Zyklus mit derselben Phrase, tauschen die ersten beiden Plätze, damit die Zeile nicht „hängt". `new Random(seed)` macht die Rotation testbar.
