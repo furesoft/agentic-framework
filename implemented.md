@@ -13,6 +13,7 @@
 |-------|----|-------|--------|
 | 2026-11-11 | TR-Lifecycle-Silent | Start- und Beenden-Trigger melden ihr Ergebnis nicht mehr (weder Benachrichtigung noch Kanal-Zustellung), Bestätigungsoptionen im Editor entfallen für diese Arten | ✅ |
 | 2026-11-11 | UI-Nav-PluginPages | Plugin-Seiten hängen jetzt als Unterpunkte unter *Einstellungen* statt auf oberster Ebene | ✅ |
+| 2026-11-11 | UI-Nav-PluginManager | Der Eintrag *Plugins* (Plugin-Manager) ist ebenfalls ein Unterpunkt von *Einstellungen* | ✅ |
 | 2026-11-11 | PB.5 | Doku & manuelle Verifikation der Beispiel-Plugins (SKILL-Abschnitt „eigenes Plugin schreiben“) | ✅ |
 | 2026-11-11 | PB.4 | Beispiel-Plugin „Notizen“: UI-Seite + `list_notes`/`add_note`/`delete_note`, `FileSystem`-Freigabe erzwungen | ✅ |
 | 2026-11-11 | PB.3 | Beispiel-Plugin „Rechner“: `calculate` plus eigene Navigationsseite mit Ausdrucksauswertung | ✅ |
@@ -147,6 +148,18 @@
 ---
 
 ## Details
+
+### [2026-11-11] UI-Nav-PluginManager – *Plugins* unter *Einstellungen*
+
+**Status:** ✅ (Build 0 Fehler, 915 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** Der Plugin-Manager ist Verwaltung, keine eigene Arbeitsfläche – der Eintrag wandert als Kind in den Einstellungs-Container (Reihenfolge: *Allgemein*, *Telegram*, *Plugins*, danach zur Laufzeit die Plugin-Seiten).
+
+**Geänderte Dateien:** `src/App/Views/MainWindow.axaml`.
+
+**Entscheidungen:**
+- **Nur XAML, kein Code:** kein Tray-Sprung und kein `ShowXxxPage()` zeigte auf diesen Eintrag, ein `x:Name` war nicht nötig. Die dynamisch angehängten Plugin-Seiten landen weiterhin hinter den festen Kindern.
+- **Icon entfällt:** PleasantUI rendert Icons von Unterpunkten nicht – der Eintrag hat wie *Allgemein*/*Telegram* nur `Header` und `Title`.
 
 ### [2026-11-11] UI-Nav-PluginPages – Plugin-Seiten unter *Einstellungen*
 

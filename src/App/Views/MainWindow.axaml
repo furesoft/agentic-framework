@@ -60,14 +60,6 @@
             </pui:NavigationViewItem.Content>
         </pui:NavigationViewItem>
 
-        <pui:NavigationViewItem Header="{loc:Localize Nav.PluginManager}"
-                                Title="{loc:Localize Nav.PluginManager}"
-                                Icon="{x:Static puiicons:MaterialIcons.PuzzleOutline}">
-            <pui:NavigationViewItem.Content>
-                <views:PluginManagerView DataContext="{Binding PluginManagerPage}" />
-            </pui:NavigationViewItem.Content>
-        </pui:NavigationViewItem>
-
         <pui:NavigationViewItem Header="{loc:Localize Nav.Mcp}"
                                 Title="{loc:Localize Nav.Mcp}"
                                 Icon="{x:Static puiicons:MaterialIcons.ServerNetworkOutline}">
@@ -115,6 +107,13 @@
                                     Title="{loc:Localize Nav.Telegram}">
                 <pui:NavigationViewItem.Content>
                     <views:TelegramView DataContext="{Binding TelegramPage}" />
+                </pui:NavigationViewItem.Content>
+            </pui:NavigationViewItem>
+
+            <pui:NavigationViewItem Header="{loc:Localize Nav.PluginManager}"
+                                    Title="{loc:Localize Nav.PluginManager}">
+                <pui:NavigationViewItem.Content>
+                    <views:PluginManagerView DataContext="{Binding PluginManagerPage}" />
                 </pui:NavigationViewItem.Content>
             </pui:NavigationViewItem>
         </pui:NavigationViewItem>
