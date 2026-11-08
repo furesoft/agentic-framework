@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | FIX-CHAT-PICKERS | Die Auswahlfelder *Reasoning effort* und *Tool calls* über dem Eingabefeld sind ab dem Start gefüllt – sie wurden bisher erst nach einem Sprachwechsel befüllt | ✅ |
 | 2026-11-11 | 5.10 | Adaptive Cards: tolerante Erkennung – `"type": "card"`/`"adaptivecard"`, erfundene oder fehlende `$schema`, fehlende `version` und Karten ohne Fence im Fließtext werden jetzt gerendert statt als JSON-Codeblock zu erscheinen | ✅ |
 | 2026-11-11 | 5.4 | Tool-Ausführungs-Logs: jede Werkzeugausführung erscheint als einklappbares Akkordeon in der Chat-Blase (Funktion, Parameter, Ergebnis, Dauer, Status) und überlebt einen Neustart | ✅ |
 | 2026-11-11 | 5.13 | Anhänge im Chat: Knopf und Drag & Drop hängen Bilder und Textdateien an, Chips lassen sich entfernen, nur Modelle mit Bildverständnis bekommen den Knopf | ✅ |
@@ -173,6 +174,13 @@
 ---
 
 ## Details
+
+### [2026-11-11] FIX-CHAT-PICKERS – Leere Auswahlfelder *Reasoning effort* und *Tool calls*
+- **Status:** ✅
+- **Dateien:** `src/App/ViewModels/ChatViewModel.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1178/1178)
+- **Entscheidungen:** `ReloadAgents()` setzt den `SelectedAgent` **innerhalb** des `_isReloadingAgents`-Guards, damit der Wechsel-Handler (`OnSelectedAgentChanged`) nicht feuert. Genau dieser Handler war aber der einzige Pfad, der `RebuildReasoningOptions()` aufrief; `RebuildToolApprovalOptions()` lief ausschließlich in `OnCultureChanged`. Beim Start blieben beide `ObservableCollection` daher leer (Avalonia zeigt dann „No elements“). Der Fix ruft beide Aufbauten am Ende von `ReloadAgents()` auf – damit sind sie im Konstruktor und bei jedem `AgentsChanged` befüllt, ohne dass die Auswahl-Logik doppelt läuft.
+- **Gotchas:** Ein Guard um eine Property-Zuweisung schaltet **auch** die Datenbeschaffung ab, die im Change-Handler hängt. Wer eine Liste im Handler füllt, muss sie am Ende des Reloads explizit nachziehen.
 
 ### [2026-11-11] 5.10 – Adaptive Cards: tolerante Erkennung
 - **Status:** ✅

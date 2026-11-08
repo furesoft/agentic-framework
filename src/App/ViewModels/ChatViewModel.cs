@@ -1263,6 +1263,11 @@ public sealed partial class ChatViewModel : ViewModelBase
         {
             _isReloadingAgents = false;
         }
+
+        // The selection is applied inside the guard above, so the change handler cannot fill the
+        // two pickers. Without this refresh they stay empty until the language is switched.
+        RebuildReasoningOptions();
+        RebuildToolApprovalOptions();
     }
 
     /// <summary>
