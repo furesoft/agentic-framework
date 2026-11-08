@@ -34,6 +34,9 @@ public enum TriggerValidationCode
 
     /// <summary>Two triggers share the same identifier.</summary>
     IdDuplicate,
+
+    /// <summary>The delivery target names an unknown channel or has no usable address.</summary>
+    DeliveryTargetInvalid,
 }
 
 /// <summary>

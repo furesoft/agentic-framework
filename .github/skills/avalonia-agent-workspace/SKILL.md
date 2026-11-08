@@ -155,6 +155,10 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **Fehlkonfiguration sichtbar machen:** ungültiger Cron oder belegter Webhook-Port ⇒ Lauf-Eintrag, Trigger **nicht** still deaktivieren.
 - **`FileSystemWatcher`/`HttpListener` entsorgen**, sobald der Trigger geändert/entfernt wird – sonst bleibt der Port belegt.
 - **Ausführung:** `TriggerRunner` nutzt den normalen Chat-Pfad (`ISemanticKernelService.StreamAsync`), damit Rechte-Prüfung und Freigabestufe automatisch gelten. Trigger-Sitzung nur im Speicher (letzte 20 Nachrichten) – nie in die Chat-Historie der Chat-Seite schreiben. Überlappungsschutz per `ConcurrentDictionary`.
+- **Zustellung an einen Kanal (`TR-Delivery`):** Core kennt nur `ITriggerDelivery` (`DeliverAsync(target, title, message)`) und das neutrale Zielformat `TriggerDeliveryTarget` = `"<kanal>:<adresse>"` (heute `telegram:<chatId>`). Der Default ist `NullTriggerDelivery` (`TryAddSingleton`, liefert `false` statt zu werfen); das Telegram-Modul ersetzt den Slot per `services.Replace(...)` – **kein** zweiter konkurrierender Registrierung. Der Runner hält `ITriggerDelivery?`, weil der Parameter optional ist.
+- **Zustellung ≠ Bestätigungsmodus:** `Silent` unterdrückt nur die Desktop-Benachrichtigung, nicht den Bericht an den Kanal. Fehlgeschlagene Zustellung wird geloggt, nie als Lauf-Fehler gemeldet.
+- **Sicherheit:** Kanäle prüfen ihre eigene Allow-List erneut (`TelegramChannelSettings.IsAllowed`) – eine Zustellung darf die Freigabe nicht umgehen. Der Telegram-Kanal erzeugt pro Bericht einen kurzlebigen Bot-API-Client, damit Berichte auch bei gestopptem Poller ankommen.
+- **UI-Picker-Muster:** Zielauswahl kommt aus `Current.Telegram.AllowedChats` (kein Freitext), Eintrag 0 = „nur in der App". Damit ist die `SelectedIndex`-Bindung stabil und ein entzogener Chat fällt auf 0 zurück. Das Feld ist nur sichtbar, wenn es mehr als einen Eintrag gibt. `IAppSettingsService` hat **kein** Änderungs-Event – neu freigegebene Chats erscheinen erst nach `Refresh`.
 
 ## Zeitplan-Eingabe: natürlich, Bausteine, Cron (TZ)
 

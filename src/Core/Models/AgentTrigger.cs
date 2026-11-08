@@ -47,6 +47,13 @@ public sealed class AgentTrigger
     /// <summary>Request path the webhook reacts to; only used by <see cref="TriggerKind.Webhook"/>.</summary>
     public string? WebhookPath { get; set; } = "/trigger";
 
+    /// <summary>
+    /// Optional target the run result is additionally delivered to, in the neutral form
+    /// <c>channel:address</c> (see <see cref="TriggerDeliveryTarget"/>). <see langword="null"/> means
+    /// the result is only reported inside the application.
+    /// </summary>
+    public string? DeliveryTarget { get; set; }
+
     /// <summary>Creates a copy, so the scheduler can work on a snapshot.</summary>
     public AgentTrigger Clone() => new()
     {
@@ -62,6 +69,7 @@ public sealed class AgentTrigger
         FilePath = FilePath,
         WebhookPort = WebhookPort,
         WebhookPath = WebhookPath,
+        DeliveryTarget = DeliveryTarget,
     };
 
     /// <inheritdoc />

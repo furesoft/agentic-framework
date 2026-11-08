@@ -98,6 +98,14 @@ public static class TriggerValidator
                 break;
         }
 
+        // A configured target must name a known channel; an empty one simply means "no delivery".
+        if (!TriggerDeliveryTarget.IsValid(trigger.DeliveryTarget))
+        {
+            issues.Add(new TriggerValidationIssue(
+                TriggerValidationCode.DeliveryTargetInvalid,
+                trigger.DeliveryTarget));
+        }
+
         return issues;
     }
 

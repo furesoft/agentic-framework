@@ -19,10 +19,12 @@ public sealed partial class TriggersViewModel : ViewModelBase
     private readonly ITriggerService _triggers;
     private readonly IAgentConfigStore _agents;
     private readonly ILocalizationService _localization;
+    private readonly IAppSettingsService _settings;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private readonly EventHandler _triggersChangedHandler;
     private readonly EventHandler _agentsChangedHandler;
     private readonly TriggerAgentOption _noAgentOption;
+    private TriggerDeliveryOption _noDeliveryOption;
 
     private string? _editingId;
     private string _name = string.Empty;
@@ -35,6 +37,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
     private TriggerKind _kind = TriggerKind.Schedule;
     private TriggerConfirmationMode _confirmationMode = TriggerConfirmationMode.Notify;
     private int _agentIndex;
+    private int _deliveryTargetIndex;
     private bool _isBusy;
     private string _statusMessage = string.Empty;
     private bool _isStatusError;
@@ -44,21 +47,25 @@ public sealed partial class TriggersViewModel : ViewModelBase
     /// <param name="agents">Source of the selectable agents.</param>
     /// <param name="localization">Localization service.</param>
     /// <param name="scheduleParser">Turns natural language into a cron expression.</param>
+    /// <param name="settings">Settings that carry the approved Telegram chats.</param>
     public TriggersViewModel(
         ITriggerService triggers,
         IAgentConfigStore agents,
         ILocalizationService localization,
-        IScheduleExpressionParser scheduleParser)
+        IScheduleExpressionParser scheduleParser,
+        IAppSettingsService settings)
     {
         ArgumentNullException.ThrowIfNull(triggers);
         ArgumentNullException.ThrowIfNull(agents);
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(scheduleParser);
+        ArgumentNullException.ThrowIfNull(settings);
 
         _triggers = triggers;
         _agents = agents;
         _localization = localization;
         _scheduleParser = scheduleParser;
+        _settings = settings;
         _cultureHandler = OnCultureChanged;
         _triggersChangedHandler = (_, _) => Reload();
         _agentsChangedHandler = (_, _) => ReloadAgents();
@@ -70,8 +77,11 @@ public sealed partial class TriggersViewModel : ViewModelBase
         Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasTriggers));
 
         _noAgentOption = new TriggerAgentOption(null, _localization["Trigger.NoAgent"]);
+        _noDeliveryOption = new TriggerDeliveryOption(null, _localization["Trigger.DeliveryTargetNone"]);
         Agents.Add(_noAgentOption);
+        DeliveryTargets.Add(_noDeliveryOption);
         ReloadAgents();
+        ReloadDeliveryTargets();
         Reload();
         ResetEditor();
         RefreshScheduleLocalizedText();
@@ -82,6 +92,12 @@ public sealed partial class TriggersViewModel : ViewModelBase
 
     /// <summary>Gets the selectable agents, with a "no agent" entry first.</summary>
     public ObservableCollection<TriggerAgentOption> Agents { get; } = [];
+
+    /// <summary>
+    /// Gets the selectable delivery targets, with a "report only inside the app" entry first. The
+    /// entries come from the approved chats of the enabled channels.
+    /// </summary>
+    public ObservableCollection<TriggerDeliveryOption> DeliveryTargets { get; } = [];
 
     /// <summary>Gets a value indicating whether any automation is configured.</summary>
     public bool HasTriggers => Items.Count > 0;
@@ -299,6 +315,28 @@ public sealed partial class TriggersViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Gets or sets the selected delivery target; index zero means "no delivery".</summary>
+    public int DeliveryTargetIndex
+    {
+        get => _deliveryTargetIndex;
+        set
+        {
+            if (SetProperty(ref _deliveryTargetIndex, value))
+            {
+                OnPropertyChanged(nameof(HasDeliveryTargets));
+            }
+        }
+    }
+
+    /// <summary>Gets a value indicating whether at least one delivery target can be chosen.</summary>
+    public bool HasDeliveryTargets => DeliveryTargets.Count > 1;
+
+    /// <summary>Gets the localized label of the delivery target field.</summary>
+    public string DeliveryTargetLabel => _localization["Trigger.DeliveryTarget"];
+
+    /// <summary>Gets the localized hint under the delivery target field.</summary>
+    public string DeliveryTargetHint => _localization["Trigger.DeliveryTargetHint"];
+
     /// <summary>Gets a value indicating whether a cron expression can be previewed.</summary>
     public bool CanValidate => !string.IsNullOrWhiteSpace(CronExpression);
 
@@ -426,6 +464,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
                 .index;
 
         AgentIndex = agentIndex;
+        DeliveryTargetIndex = IndexOfDeliveryTarget(trigger.DeliveryTarget);
         OnPropertyChanged(nameof(IsNew));
         OnPropertyChanged(nameof(EditorHeading));
         OnPropertyChanged(nameof(SaveLabel));
@@ -446,6 +485,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
     private void Refresh()
     {
         ReloadAgents();
+        ReloadDeliveryTargets();
         Reload();
     }
 
@@ -508,6 +548,9 @@ public sealed partial class TriggersViewModel : ViewModelBase
             Kind = Kind,
             ConfirmationMode = ConfirmationMode,
             AgentId = string.IsNullOrWhiteSpace(agentId) ? null : agentId,
+            DeliveryTarget = DeliveryTargetIndex > 0 && DeliveryTargetIndex < DeliveryTargets.Count
+                ? DeliveryTargets[DeliveryTargetIndex].Target
+                : null,
             CronExpression = Kind == TriggerKind.Schedule ? CronExpression.Trim() : null,
             IntervalMinutes = IntervalMinutes,
             FilePath = Kind == TriggerKind.FileWatcher ? FilePath.Trim() : null,
@@ -544,6 +587,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
         WebhookPort = 4599;
         WebhookPath = "/trigger";
         AgentIndex = 0;
+        DeliveryTargetIndex = 0;
         ResetScheduleEditor();
         Issues.Clear();
 
@@ -605,6 +649,46 @@ public sealed partial class TriggersViewModel : ViewModelBase
                 .position;
 
         AgentIndex = index;
+    }
+
+    private void ReloadDeliveryTargets()
+    {
+        var selected = DeliveryTargetIndex >= 0 && DeliveryTargetIndex < DeliveryTargets.Count
+            ? DeliveryTargets[DeliveryTargetIndex].Target
+            : null;
+
+        DeliveryTargets.Clear();
+        DeliveryTargets.Add(_noDeliveryOption);
+
+        foreach (var chat in _settings.Current.Telegram.AllowedChats)
+        {
+            DeliveryTargets.Add(new TriggerDeliveryOption(
+                TriggerDeliveryTarget.ForTelegram(chat.ChatId),
+                chat.Label));
+        }
+
+        DeliveryTargetIndex = IndexOfDeliveryTarget(selected);
+        OnPropertyChanged(nameof(HasDeliveryTargets));
+    }
+
+    private int IndexOfDeliveryTarget(string? target)
+    {
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            return 0;
+        }
+
+        for (var position = 0; position < DeliveryTargets.Count; position++)
+        {
+            if (string.Equals(DeliveryTargets[position].Target, target.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return position;
+            }
+        }
+
+        // A chat that was revoked since the trigger was saved falls back to "only report inside the
+        // app" instead of silently pointing at nothing.
+        return 0;
     }
 
     private async Task RemoveAsync(TriggerItemViewModel item)
@@ -673,6 +757,12 @@ public sealed partial class TriggersViewModel : ViewModelBase
             Agents[0] = new TriggerAgentOption(null, _localization["Trigger.NoAgent"]);
         }
 
+        _noDeliveryOption = new TriggerDeliveryOption(null, _localization["Trigger.DeliveryTargetNone"]);
+        if (DeliveryTargets.Count > 0 && DeliveryTargets[0].Target is null)
+        {
+            DeliveryTargets[0] = _noDeliveryOption;
+        }
+
         foreach (var item in Items)
         {
             item.RefreshLocalizedText();
@@ -689,6 +779,8 @@ public sealed partial class TriggersViewModel : ViewModelBase
         OnPropertyChanged(nameof(RefreshLabel));
         OnPropertyChanged(nameof(PreviewHeading));
         OnPropertyChanged(nameof(AgentLabel));
+        OnPropertyChanged(nameof(DeliveryTargetLabel));
+        OnPropertyChanged(nameof(DeliveryTargetHint));
         OnPropertyChanged(nameof(KindLabel));
         OnPropertyChanged(nameof(ConfirmationLabel));
         OnPropertyChanged(nameof(PreviewText));
@@ -703,4 +795,13 @@ public sealed record TriggerAgentOption(string? Id, string Name)
 {
     /// <inheritdoc />
     public override string ToString() => Name;
+}
+
+/// <summary>An entry of the delivery target picker on the trigger page.</summary>
+/// <param name="Target">Neutral target (<c>channel:address</c>), or <see langword="null"/> for "no delivery".</param>
+/// <param name="Label">Display label of the chat.</param>
+public sealed record TriggerDeliveryOption(string? Target, string Label)
+{
+    /// <inheritdoc />
+    public override string ToString() => Label;
 }

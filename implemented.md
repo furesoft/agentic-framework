@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-10 | TR-Delivery | Trigger-Ergebnisse lassen sich zusätzlich an einen freigegebenen Telegram-Chat zustellen – ohne dass Core die Telegram-Welt kennt | ✅ |
 | 2026-11-10 | TG-Model-Click | Der Klick auf einen Modell-Knopf im Telegram-Chat wechselt jetzt wirklich das Modell und meldet sich sichtbar zurück (Toast + umgeschriebene Liste ohne Tasten + Antwortnachricht) | ✅ |
 | 2026-11-10 | BUG-AVLN5001 | `NotificationHostWindow` nutzt `WindowDecorations` statt des in Avalonia 12 veralteten `SystemDecorations` – Warnung AVLN5001 weg | ✅ |
 | 2026-11-09 | UI-Nav | Telegram-Seite hängt jetzt als Unterpunkt unter *Einstellungen*; der Eintrag *Einstellungen* ist ein reiner Container mit den Kindern *Allgemein* und *Telegram* | ✅ |
@@ -184,6 +185,33 @@
   - PleasantUI-`ContentDialog` (5.3.1) hat **kein** `Title`-Property – die Überschrift ist ein `TextBlock` im `Content`-StackPanel; Buttons müssen **nach** dem Dialog erzeugt werden, weil sie `dialog.CloseAsync(result)` referenzieren.
   - `Dispatcher.UIThread.InvokeAsync(() => ShowAsync(...))` liefert bereits `Task<bool>` (der Dispatcher entpackt), ein zweites `await` würde auf `bool` laufen – genau der Compilerfehler CS1929.
   - Das Label des Entzugs-Buttons kommt als `RevokeLabel` aus dem Listeneintrag; eine `$parent[UserControl]`-Bindung auf das ViewModel wäre unnötig fragil.
+
+### [2026-11-10] TR-Delivery – Trigger-Ergebnisse an einen Telegram-Chat zustellen
+
+**Status:** ✅ (863 Tests grün, Build 0 Fehler, Lokalisierungs-Check grün)
+
+- **Dateien:**
+  - `src/Core/Interfaces/ITriggerDelivery.cs` (neuer Kanal-Vertrag)
+  - `src/Core/Services/NullTriggerDelivery.cs` (Default: meldet Fehlschlag statt zu werfen)
+  - `src/Core/Models/TriggerDeliveryTarget.cs` (neutrales Zielformat `channel:address`)
+  - `src/Core/Models/AgentTrigger.cs` (Eigenschaft `DeliveryTarget`)
+  - `src/Core/Models/TriggerValidator.cs` (Prüfung des Ziels)
+  - `src/Core/Services/TriggerRunner.cs` (`DeliverResultAsync`)
+  - `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (Registrierung)
+  - `src/Telegram/TelegramTriggerDelivery.cs` + `TelegramModule.cs` (Modul ersetzt den Null-Default)
+  - `src/App/ViewModels/TriggersViewModel.cs` + `src/App/Views/TriggersView.axaml` (Auswahlfeld)
+  - `src/Core/Localization/Lang/{de,en}.json`
+  - `tests/…/TriggerDeliveryTests.cs` (19 neue Tests)
+- **Verifikation:** `dotnet test` ✅ 863/863 · `dotnet build` ✅ 0 Fehler · `tools/Test-Localization.ps1` ✅ Exit 0
+- **Entscheidungen:**
+  - **Core bleibt transportfrei.** Der Runner kennt nur `ITriggerDelivery` und einen neutralen Zielstring (`telegram:<chatId>`). Das Telegram-Modul hängt sich per `services.Replace(...)` an den Slot des `NullTriggerDelivery` – genau das Muster, das das Modul schon für den Chat-Kanal nutzt.
+  - **Zustellung ist unabhängig vom Bestätigungsmodus.** *Still* heißt „keine Desktop-Benachrichtigung“, nicht „kein Bericht“. Eine abgelehnte Zustellung wird geloggt und macht den Lauf nicht kaputt.
+  - **Allow-List bleibt das einzige Tor.** `TelegramTriggerDelivery` prüft `IsAllowed` erneut, damit die Zustellung kein Weg an der Freigabe vorbei ist. Es wird pro Bericht ein kurzlebiger Bot-API-Client erzeugt – der Bericht kommt auch an, wenn der Poller gerade nicht läuft.
+  - **Auswahl im UI kommt aus den freigegebenen Chats**, nicht aus freiem Text; ein entzogener Chat fällt beim Laden auf „nur in der App“. Eintrag 0 ist der Null-Fall, dadurch ist die ComboBox-Index-Bindung stabil – gleiches Muster wie der Agent-Picker.
+- **Gotchas:**
+  - `ITriggerDelivery?` ist **optional** im Runner-Konstruktor, damit Tests und Hosts ohne Kanal weiter funktionieren; die DI liefert die Instanz trotzdem immer.
+  - Das Feld ist nur sichtbar, wenn mindestens ein Chat freigegeben ist (`HasDeliveryTargets`) – sonst wäre ein Picker mit einem einzigen Eintrag nur Rauschen.
+  - Die Chat-Liste wird beim `Refresh`-Kommando neu gelesen; `IAppSettingsService` hat kein Änderungs-Event, ein in den Einstellungen neu freigegebener Chat erscheint also erst nach Aktualisieren.
 
 ### [2026-11-10] TG-Model-Click – Modellwechsel per Knopf mit sichtbarer Rückmeldung
 

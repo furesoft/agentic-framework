@@ -117,6 +117,10 @@ public static class CoreServiceCollectionExtensions
         // recently" and is not meant as an audit trail across restarts.
         services.AddSingleton<ITriggerRunLog>(static _ => new TriggerRunLog());
 
+        // Reports outside the window. The core ships the no-op; a channel module replaces it, which
+        // keeps the trigger feature free of transport knowledge.
+        services.TryAddSingleton<ITriggerDelivery, NullTriggerDelivery>();
+
         // Executes one trigger through the normal chat path, including the permission check.
         // The kernel resolves the trigger service (its scheduling plugin), so the runner must not
         // resolve the kernel eagerly - that would be a dependency cycle.
@@ -127,6 +131,7 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<IUserDecisionService>(),
                 sp.GetRequiredService<ILocalizationService>(),
                 sp.GetRequiredService<ITriggerRunLog>(),
+                sp.GetRequiredService<ITriggerDelivery>(),
                 sp.GetService<ILogger<TriggerRunner>>()));
 
         // Watches schedule, interval, file and webhook triggers and starts the runs.

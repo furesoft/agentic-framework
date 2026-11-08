@@ -38,6 +38,7 @@ public sealed class TriggerRunner : ITriggerRunner
     private readonly IUserDecisionService _decisions;
     private readonly ILocalizationService _localization;
     private readonly ITriggerRunLog _log;
+    private readonly ITriggerDelivery? _delivery;
     private readonly ILogger<TriggerRunner>? _logger;
 
     private readonly ConcurrentDictionary<string, ChatSession> _sessions =
@@ -47,12 +48,22 @@ public sealed class TriggerRunner : ITriggerRunner
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Initializes a new instance of the <see cref="TriggerRunner"/> class.</summary>
+    /// <param name="kernel">Late-bound access to the kernel, to keep the cycle closed.</param>
+    /// <param name="agents">Source of the agent configurations.</param>
+    /// <param name="decisions">Notifications and approvals of the host.</param>
+    /// <param name="localization">Localization service.</param>
+    /// <param name="log">Log of the recent runs.</param>
+    /// <param name="delivery">
+    /// Optional channel for reports outside the application; <see langword="null"/> disables it.
+    /// </param>
+    /// <param name="logger">Logger of the runner.</param>
     public TriggerRunner(
         Func<ISemanticKernelService> kernel,
         IAgentConfigStore agents,
         IUserDecisionService decisions,
         ILocalizationService localization,
         ITriggerRunLog log,
+        ITriggerDelivery? delivery = null,
         ILogger<TriggerRunner>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(kernel);
@@ -66,6 +77,7 @@ public sealed class TriggerRunner : ITriggerRunner
         _decisions = decisions;
         _localization = localization;
         _log = log;
+        _delivery = delivery;
         _logger = logger;
     }
 
@@ -165,6 +177,8 @@ public sealed class TriggerRunner : ITriggerRunner
                     .ConfigureAwait(false);
             }
 
+            await DeliverResultAsync(trigger, finished, cancellationToken).ConfigureAwait(false);
+
             return finished;
         }
         catch (OperationCanceledException)
@@ -180,7 +194,10 @@ public sealed class TriggerRunner : ITriggerRunner
             await NotifyResultAsync(trigger, message, NotificationSeverity.Error, CancellationToken.None)
                 .ConfigureAwait(false);
 
-            return Finish(record, TriggerRunOutcome.Failed, message);
+            var failed = Finish(record, TriggerRunOutcome.Failed, message);
+            await DeliverResultAsync(trigger, failed, CancellationToken.None).ConfigureAwait(false);
+
+            return failed;
         }
         finally
         {
@@ -238,6 +255,62 @@ public sealed class TriggerRunner : ITriggerRunner
             _localization.Get("Trigger.Notification.Title", trigger.Name),
             trigger.Id,
             cancellationToken);
+
+    /// <summary>
+    /// Sends the finished run to the channel configured on the trigger, when there is one.
+    /// </summary>
+    /// <remarks>
+    /// The channel is independent of the confirmation mode: "silent" only means "no desktop
+    /// notification", not "no report at all". A refused delivery is logged instead of failing the
+    /// run - a broken transport must never look like a broken automation.
+    /// </remarks>
+    private async Task DeliverResultAsync(
+        AgentTrigger trigger,
+        TriggerRunRecord record,
+        CancellationToken cancellationToken)
+    {
+        if (_delivery is null || string.IsNullOrWhiteSpace(trigger.DeliveryTarget))
+        {
+            return;
+        }
+
+        var title = _localization.Get("Trigger.Delivery.Title", trigger.Name);
+        var status = _localization.Get(
+            record.Outcome == TriggerRunOutcome.Succeeded
+                ? "Trigger.Delivery.Succeeded"
+                : "Trigger.Delivery.Failed",
+            trigger.Name);
+        var body = string.IsNullOrWhiteSpace(record.Message)
+            ? status
+            : status + Environment.NewLine + Environment.NewLine + record.Message;
+
+        try
+        {
+            var sent = await _delivery
+                .DeliverAsync(trigger.DeliveryTarget!, title, body, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!sent)
+            {
+                _logger?.LogWarning(
+                    "Trigger '{TriggerId}' konnte nicht an '{Target}' zugestellt werden.",
+                    trigger.Id,
+                    trigger.DeliveryTarget);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // A cancelled run is still a finished run; the log entry already says so.
+        }
+        catch (Exception exception)
+        {
+            _logger?.LogWarning(
+                exception,
+                "Zustellung des Triggers '{TriggerId}' an '{Target}' ist fehlgeschlagen.",
+                trigger.Id,
+                trigger.DeliveryTarget);
+        }
+    }
 
     private static AgentConfig? ResolveAgent(IReadOnlyList<AgentConfig> agents, string? agentId)
     {

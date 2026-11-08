@@ -33,6 +33,17 @@
                                   HorizontalAlignment="Stretch" />
                     </StackPanel>
 
+                    <StackPanel Spacing="2" IsVisible="{Binding HasDeliveryTargets}">
+                        <TextBlock Text="{Binding DeliveryTargetLabel}" FontWeight="SemiBold" />
+                        <ComboBox ItemsSource="{Binding DeliveryTargets}"
+                                  SelectedIndex="{Binding DeliveryTargetIndex, Mode=TwoWay}"
+                                  HorizontalAlignment="Stretch" />
+                        <TextBlock Text="{Binding DeliveryTargetHint}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
                     <StackPanel Spacing="2">
                         <TextBlock Text="{Binding KindLabel}" FontWeight="SemiBold" />
                         <ComboBox SelectedIndex="{Binding KindIndex, Mode=TwoWay}"

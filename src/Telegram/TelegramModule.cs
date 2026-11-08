@@ -62,6 +62,10 @@ public static class TelegramModule
         // knowing the channel.
         services.AddSingleton<IKernelPluginSource, TelegramKernelPluginSource>();
 
+        // Reports of the automation feature reach the user through Telegram. The core ships a no-op
+        // delivery, so this replaces that descriptor instead of adding a competing registration.
+        services.Replace(ServiceDescriptor.Singleton<ITriggerDelivery, TelegramTriggerDelivery>());
+
         return services;
     }
 }

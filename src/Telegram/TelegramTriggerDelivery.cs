@@ -1,0 +1,106 @@
+using System;
+using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
+using AvaloniaAgentWorkspace.Core.Interfaces;
+using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Settings;
+using Microsoft.Extensions.Logging;
+
+namespace AvaloniaAgentWorkspace.Telegram;
+
+/// <summary>
+/// Delivers a trigger result to an approved Telegram chat.
+/// </summary>
+/// <remarks>
+/// The channel works without a running poller: it creates a short-lived Bot API client per report,
+/// so an automation that fires while the bridge is stopped still reaches the user. A chat that is
+/// not on the allow-list is refused here as well - the allow-list is the only gate of the channel,
+/// and a delivery must not become a way around it.
+/// </remarks>
+public sealed class TelegramTriggerDelivery : ITriggerDelivery
+{
+    private readonly IAppSettingsService _settings;
+    private readonly ITelegramBotApiFactory _factory;
+    private readonly ISecretProtector _protector;
+    private readonly ILocalizationService _localization;
+    private readonly ILogger<TelegramTriggerDelivery>? _logger;
+
+    /// <summary>Initializes a new instance of the <see cref="TelegramTriggerDelivery"/> class.</summary>
+    /// <param name="settings">Settings that hold the allow-list and the token.</param>
+    /// <param name="factory">Factory of the Bot API clients.</param>
+    /// <param name="protector">Protector of the stored token.</param>
+    /// <param name="localization">Localization service.</param>
+    /// <param name="logger">Optional logger.</param>
+    public TelegramTriggerDelivery(
+        IAppSettingsService settings,
+        ITelegramBotApiFactory factory,
+        ISecretProtector protector,
+        ILocalizationService localization,
+        ILogger<TelegramTriggerDelivery>? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(factory);
+        ArgumentNullException.ThrowIfNull(protector);
+        ArgumentNullException.ThrowIfNull(localization);
+
+        _settings = settings;
+        _factory = factory;
+        _protector = protector;
+        _localization = localization;
+        _logger = logger;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> DeliverAsync(
+        string target,
+        string title,
+        string message,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TriggerDeliveryTarget.TryParseTelegram(target, out var chatIdText))
+        {
+            return false;
+        }
+
+        var chatId = long.Parse(chatIdText, CultureInfo.InvariantCulture);
+        var channel = _settings.Current.Telegram;
+
+        if (!channel.IsAllowed(chatId))
+        {
+            _logger?.LogWarning(
+                "Ein Trigger-Ergebnis sollte an den nicht freigegebenen Chat {ChatId} gehen.", chatId);
+            return false;
+        }
+
+        var token = channel.ResolveBotToken(_protector);
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            _logger?.LogWarning("Ein Trigger-Ergebnis konnte nicht gesendet werden: kein Bot-Token.");
+            return false;
+        }
+
+        // The report is built as markdown so the answer of the agent keeps its formatting; the
+        // converter turns it into Telegram HTML and splits it at the length limit.
+        var markdown = $"**{title}**{Environment.NewLine}{Environment.NewLine}{message}";
+
+        using var api = _factory.Create(token);
+
+        foreach (var chunk in TelegramMarkupConverter.Convert(markdown))
+        {
+            var result = await api.SendMessageAsync(chatId, chunk, cancellationToken).ConfigureAwait(false);
+
+            if (!result.Ok)
+            {
+                _logger?.LogWarning(
+                    "Ein Trigger-Ergebnis wurde von Telegram abgelehnt ({Code}): {Description}",
+                    result.ErrorCode,
+                    result.Description);
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

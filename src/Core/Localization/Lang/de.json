@@ -483,6 +483,9 @@
   "Trigger.Decision.Run": "Ausführen",
   "Trigger.Decision.Skip": "Überspringen",
   "Trigger.Notification.Title": "Automation „{0}“ ausgeführt",
+  "Trigger.Delivery.Title": "Automation „{0}“",
+  "Trigger.Delivery.Succeeded": "Ergebnis der Automation „{0}“",
+  "Trigger.Delivery.Failed": "Die Automation „{0}“ ist fehlgeschlagen",
 
   "Trigger.Agent": "Agent",
   "Trigger.Kind": "Auslöser",
@@ -510,6 +513,9 @@
   "Trigger.WebhookPort": "Webhook-Port",
   "Trigger.WebhookPath": "Webhook-Pfad",
   "Trigger.WebhookHint": "Lokaler HTTP-Endpunkt; Ports unterhalb von 1024 sind nicht erlaubt.",
+  "Trigger.DeliveryTarget": "Ergebnis zusätzlich zustellen",
+  "Trigger.DeliveryTargetHint": "Der Bericht geht an den gewählten Telegram-Chat – auch wenn der Kanal gerade nicht aktiv ist. Der Chat muss freigegeben sein.",
+  "Trigger.DeliveryTargetNone": "Nur in der App melden",
   "Trigger.PromptLabel": "Aufgabe",
   "Trigger.Validation.Failed": "Bitte die markierten Eingaben prüfen.",
   "Trigger.Validation.NameMissing": "Bitte einen Namen angeben.",
@@ -521,6 +527,7 @@
   "Trigger.Validation.FilePathMissing": "Bitte eine Datei angeben.",
   "Trigger.Validation.WebhookPortInvalid": "Der Port muss zwischen 1024 und 65535 liegen.",
   "Trigger.Validation.WebhookPathInvalid": "Der Pfad muss mit einem Schrägstrich beginnen.",
+  "Trigger.Validation.DeliveryTargetInvalid": "Das Zustellziel ist unbekannt – bitte einen freigegebenen Telegram-Chat wählen.",
   "Trigger.Validation.IdDuplicate": "Es gibt bereits eine Automation mit dieser Kennung.",
 
   "Trigger.Mode.Heading": "Zeitplan",
