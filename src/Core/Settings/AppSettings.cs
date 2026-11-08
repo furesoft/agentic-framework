@@ -68,6 +68,12 @@ public sealed class AppSettings
     public Dictionary<string, Dictionary<string, string>> PluginSettings { get; set; } = [];
 
     /// <summary>
+    /// Configured MCP servers. Their tools are discovered on connect and added to the kernel as a
+    /// plugin, which is why only the connection data is persisted — never the discovered tools.
+    /// </summary>
+    public List<McpServerConfiguration> McpServers { get; set; } = [];
+
+    /// <summary>
     /// Gets the profile requests use by default: the one <see cref="ActiveProviderId"/> points at,
     /// or the first configured profile when that id is unknown.
     /// </summary>

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-08 | 2.7 | MCP-Server-Seite: Server per Befehl (stdio) oder URL (SSE) hinzufügen, Werkzeuge werden beim Verbinden erkannt und als Semantic-Kernel-Plugin registriert | ✅ |
 | 2026-11-07 | 5.11-Modellfähigkeiten | Modelle zeigen ihre Fähigkeiten (Vision, Reasoning, Tools) als Icons in beiden Modellauswahlen; der Denk-Block erscheint nur noch bei Modellen, die laut Katalog nachdenken können | ✅ |
 | 2026-11-07 | 5.7-Hotkey | Globaler Hotkey `Alt+Space` blendet das Chat-Overlay ein und aus: eigener Nachrichten-Thread mit `RegisterHotKey`, Rücksprung auf den UI-Thread, fehlende Registrierung wird nur geloggt | ✅ |
 | 2026-11-07 | 5.9-fix | Denk-Block klappt beim ersten Antwort-Fragment zu, ist auf 180 px begrenzt (scrollbar) und die Tipp-Animation sitzt jetzt in der Antwort-Bubble statt unter der Liste | ✅ |
@@ -97,6 +98,25 @@
 ---
 
 ## Details
+
+### [2026-11-08] 2.7 – MCP-Server-Seite mit automatischer Werkzeug-Erkennung
+
+**Status:** ✅ (Build grün, 554 Tests grün)
+
+- **Dateien:** `src/Core/Interfaces/IMCPServerAdapter.cs` (`CreateKernelPlugin(string? pluginName)`), `src/Core/Services/LocalMcpAdapter.cs`, `src/Core/Interfaces/ISemanticKernelService.cs` (`RegisterKernelPlugin`), `src/Core/Services/SemanticKernelService.cs`, `src/Core/Settings/AppSettings.cs` (`McpServers`), `src/Core/Models/McpServerSnapshot.cs` (neu), `src/Core/Interfaces/IMcpServerService.cs` (neu), `src/Core/Services/McpServerService.cs` (neu), `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/Core/Localization/Lang/de.json` + `en.json`, `src/App/ViewModels/McpServerItemViewModel.cs` (neu), `src/App/ViewModels/McpServersViewModel.cs` (neu), `src/App/Views/McpServersView.axaml` + `.axaml.cs` (neu), `src/App/ViewModels/MainViewModel.cs`, `src/App/Views/MainWindow.axaml`, `src/App/App.axaml.cs`, `tests/AvaloniaAgentWorkspace.Tests/McpServerServiceTests.cs` (neu), `McpAdapterTests.cs`, `PromptVariableResolverTests.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (554/554) · `tools/Test-Localization.ps1` ✅
+- **Entscheidungen:**
+  - Nur die **Verbindungsdaten** werden persistiert (`AppSettings.McpServers`), nie die erkannten Werkzeuge: die sind Server-Wahrheit und werden bei jedem Start neu gelesen.
+  - `McpServerService` hält pro Server genau einen **single-use** Adapter (`Func<IMCPServerAdapter>`-Factory). Jeder Verbindungsversuch baut einen frischen, weil der MCP-Client nach einem fehlgeschlagenen Handshake nicht wiederverwendbar ist.
+  - Alle Zustandsänderungen laufen hinter einem `SemaphoreSlim`; `Servers` liefert Snapshots unter einem eigenen kurzen Lock, damit die UI nicht auf einen laufenden Handshake wartet.
+  - Ein fehlgeschlagener Verbindungsaufbau wirft **nicht**, sondern landet als `McpConnectionState.Failed` + `Error` im Snapshot – die Karte zeigt den Fehler, die Seite bleibt bedienbar.
+  - `ISemanticKernelService` intern auf `List<KernelPlugin>` umgestellt: Objekt-Plugins werden über `KernelPluginFactory.CreateFromObject` gewrappt, fertige Plugins (MCP) kommen über `RegisterKernelPlugin` direkt hinein. Gleichnamige Plugins werden vorher entfernt → ein Reconnect ersetzt das alte Werkzeug-Set.
+  - Die Seite verbindet gespeicherte Server beim Aufbau selbst (`ConnectEnabledAsync`, fire-and-forget); ungültige Konfigurationen werden übersprungen und geloggt, statt den Start zu verhindern.
+  - Argumentzeile wird mit einem kleinen Quote-bewussten Splitter zerlegt (Leerzeichen trennen, `'`/`"` gruppieren) statt einer Shell zu vertrauen.
+- **Gotchas:**
+  - `McpServerService` **seedet** beim Konstruktor alle gespeicherten Server als `Disconnected` – Tests dürfen deshalb nicht `Assert.Single(service.Servers)` nach einem Verbindungsaufbau erwarten, wenn die Settings mehrere Einträge enthalten (deaktivierte Server sind auch sichtbar).
+  - `ArgumentException.ThrowIfNullOrWhiteSpace(null)` wirft `ArgumentNullException`; `Assert.ThrowsAsync<ArgumentException>` schlägt dort fehl, `Assert.ThrowsAnyAsync<ArgumentException>` ist richtig.
+  - `Classes.error="{Binding ...}"` bindet nur ein Style-Class-Flag; die Farbe muss ein Selektor (`Button.error`) setzen, sonst bleibt die Meldung neutral – bewusst so gelassen, um kein Theme zu duplizieren.
 
 ### [2026-11-07] 5.11-Modellfähigkeiten – Capability-Icons in der Modellauswahl, Reasoning nur wo möglich
 

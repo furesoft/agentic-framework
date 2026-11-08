@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 using AvaloniaAgentWorkspace.Core.Services;
+using Microsoft.SemanticKernel;
 using Xunit;
 
 namespace AvaloniaAgentWorkspace.Tests;
@@ -165,6 +166,10 @@ public sealed class PromptVariableResolverTests
         }
 
         public void RegisterPlugin(object plugin, string? pluginName = null)
+        {
+        }
+
+        public void RegisterKernelPlugin(KernelPlugin plugin)
         {
         }
 

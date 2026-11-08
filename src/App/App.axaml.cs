@@ -110,6 +110,7 @@ public partial class App : Application
         services.AddSingleton<PromptBuilderViewModel>();
         services.AddSingleton<PluginMarketplaceViewModel>();
         services.AddSingleton<PluginManagerViewModel>();
+        services.AddSingleton<McpServersViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();

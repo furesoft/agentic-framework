@@ -46,7 +46,10 @@ public interface IMCPServerAdapter : IAsyncDisposable
     /// like built-in plugins. The SDK translates the arguments.
     /// </summary>
     /// <exception cref="InvalidOperationException">No connection exists.</exception>
-    KernelPlugin CreateKernelPlugin();
+    /// <param name="pluginName">
+    /// Kernel name for the plugin; defaults to the normalized server name.
+    /// </param>
+    KernelPlugin CreateKernelPlugin(string? pluginName = null);
 
     /// <summary>Closes the connection (process or HTTP stream) and clears <see cref="Tools"/>.</summary>
     Task DisconnectAsync(CancellationToken cancellationToken = default);

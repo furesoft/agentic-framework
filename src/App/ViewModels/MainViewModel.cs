@@ -19,6 +19,7 @@ public sealed class MainViewModel : ViewModelBase
         PromptBuilderViewModel promptBuilder,
         PluginMarketplaceViewModel marketplace,
         PluginManagerViewModel pluginManager,
+        McpServersViewModel mcpServers,
         SettingsViewModel settings,
         IPluginUiRegistry pluginUiRegistry)
     {
@@ -27,6 +28,7 @@ public sealed class MainViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(promptBuilder);
         ArgumentNullException.ThrowIfNull(marketplace);
         ArgumentNullException.ThrowIfNull(pluginManager);
+        ArgumentNullException.ThrowIfNull(mcpServers);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(pluginUiRegistry);
 
@@ -35,6 +37,7 @@ public sealed class MainViewModel : ViewModelBase
         PromptBuilderPage = promptBuilder;
         MarketplacePage = marketplace;
         PluginManagerPage = pluginManager;
+        McpServersPage = mcpServers;
         SettingsPage = settings;
 
         _pluginUiRegistry = pluginUiRegistry;
@@ -62,6 +65,9 @@ public sealed class MainViewModel : ViewModelBase
 
     /// <summary>Page of the plugin management.</summary>
     public PluginManagerViewModel PluginManagerPage { get; }
+
+    /// <summary>Page of the MCP server management.</summary>
+    public McpServersViewModel McpServersPage { get; }
 
     /// <summary>Page of the settings.</summary>
     public SettingsViewModel SettingsPage { get; }

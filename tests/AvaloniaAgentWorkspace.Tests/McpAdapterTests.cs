@@ -86,7 +86,7 @@ public sealed class McpAdapterTests
     {
         await using var adapter = new LocalMcpAdapter();
 
-        Assert.Throws<InvalidOperationException>(adapter.CreateKernelPlugin);
+        Assert.Throws<InvalidOperationException>(() => adapter.CreateKernelPlugin());
     }
 
     [Fact]

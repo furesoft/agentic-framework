@@ -32,7 +32,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     private readonly IAppSettingsService _settings;
     private readonly IModelProviderCatalog _providers;
     private readonly ILogger<SemanticKernelService>? _logger;
-    private readonly List<(string Name, object Plugin)> _plugins = [];
+    private readonly List<KernelPlugin> _plugins = [];
     private readonly Lock _sync = new();
 
     private Kernel? _kernel;
@@ -86,17 +86,26 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
             ? plugin.GetType().Name
             : pluginName!;
 
+        // Wrapped once so the kernel can be rebuilt from the same plugin instances later; the
+        // functions are surfaced through the plugin's metadata, not by reflecting the object again.
+        RegisterKernelPlugin(KernelPluginFactory.CreateFromObject(plugin, name));
+    }
+
+    public void RegisterKernelPlugin(KernelPlugin plugin)
+    {
+        ArgumentNullException.ThrowIfNull(plugin);
+
         lock (_sync)
         {
-            _plugins.RemoveAll(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
-            _plugins.Add((name, plugin));
+            _plugins.RemoveAll(p => string.Equals(p.Name, plugin.Name, StringComparison.OrdinalIgnoreCase));
+            _plugins.Add(plugin);
 
             if (_kernel is { } kernel)
             {
                 // KernelPluginCollection rejects a duplicate name, so an unload/reload cycle has
                 // to drop the previous entry before the new one is added.
-                RemoveKernelPlugin(kernel, name);
-                kernel.Plugins.AddFromObject(plugin, name);
+                RemoveKernelPlugin(kernel, plugin.Name);
+                kernel.Plugins.Add(plugin);
             }
         }
     }
@@ -283,9 +292,9 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
 
             var kernel = builder.Build();
 
-            foreach (var (name, plugin) in _plugins)
+            foreach (var plugin in _plugins)
             {
-                kernel.Plugins.AddFromObject(plugin, name);
+                kernel.Plugins.Add(plugin);
             }
 
             _kernel = kernel;

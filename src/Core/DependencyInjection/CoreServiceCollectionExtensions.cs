@@ -95,6 +95,15 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<ILlmConnectionProbe>(),
                 sp.GetService<ILogger<LlmAvailabilityService>>()));
 
+        // Keeps a local copy of the public model database (models.dev), refreshed at most once a
+        // day. It supplies capabilities, token limits and reference prices for models whose own
+        // provider reports none, and works offline from the cached file.
+        services.AddSingleton<IModelMetadataSource>(sp =>
+            new ModelsDevCatalogService(
+                sp.GetRequiredService<IAppSettingsService>(),
+                httpClient: null,
+                sp.GetService<ILogger<ModelsDevCatalogService>>()));
+
         // Suggests the models the active provider reports, so the settings page does not have to
         // rely on the user typing an id. A failure leaves the list empty instead of blocking.
         services.AddSingleton<IModelCatalogService>(sp =>
@@ -102,7 +111,9 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<IAppSettingsService>(),
                 sp.GetRequiredService<IModelProviderCatalog>(),
                 httpClient: null,
-                sp.GetService<ILogger<ModelCatalogService>>()));
+                sp.GetService<ILogger<ModelCatalogService>>(),
+                catalogTimeout: null,
+                metadata: sp.GetRequiredService<IModelMetadataSource>()));
 
         // Finds providers that run on this machine, so the settings page can offer a running
         // LM Studio or Ollama instead of expecting its address to be typed from memory.
@@ -113,6 +124,19 @@ public static class CoreServiceCollectionExtensions
 
         services.AddTransient<IMCPServerAdapter>(sp =>
             new LocalMcpAdapter(sp.GetService<ILoggerFactory>()));
+
+        // Adapters are single-use, so the server service asks for a fresh one per connection.
+        services.AddSingleton<Func<IMCPServerAdapter>>(sp =>
+            () => new LocalMcpAdapter(sp.GetService<ILoggerFactory>()));
+
+        // Keeps the configured MCP servers connected and their tools registered with the kernel.
+        services.AddSingleton<IMcpServerService>(sp =>
+            new McpServerService(
+                sp.GetRequiredService<IAppSettingsService>(),
+                sp.GetRequiredService<ISemanticKernelService>(),
+                sp.GetRequiredService<Func<IMCPServerAdapter>>(),
+                sp.GetService<ILogger<McpServerService>>()));
+
 
         // The app layer replaces these with implementations that reach the real clipboard. TryAdd
         // keeps that override regardless of the registration order.

@@ -150,7 +150,7 @@ public sealed class LocalMcpAdapter : IMCPServerAdapter
     }
 
     /// <inheritdoc />
-    public KernelPlugin CreateKernelPlugin()
+    public KernelPlugin CreateKernelPlugin(string? pluginName = null)
     {
         if (State != McpConnectionState.Connected)
         {
@@ -158,7 +158,7 @@ public sealed class LocalMcpAdapter : IMCPServerAdapter
         }
 
         return McpPluginFactory.Create(
-            ServerName,
+            string.IsNullOrWhiteSpace(pluginName) ? ServerName : pluginName!,
             $"Tools of the MCP server '{ServerName}'.",
             _clientTools);
     }

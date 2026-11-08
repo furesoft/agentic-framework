@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Models;
+using Microsoft.SemanticKernel;
 
 namespace AvaloniaAgentWorkspace.Core.Interfaces;
 
@@ -57,6 +58,13 @@ public interface ISemanticKernelService
     /// <param name="plugin">Instance whose <c>[KernelFunction]</c> methods become available.</param>
     /// <param name="pluginName">Kernel name; defaults to the type name of the plugin.</param>
     void RegisterPlugin(object plugin, string? pluginName = null);
+
+    /// <summary>
+    /// Registers an already built kernel plugin, e.g. the tool set discovered on an MCP server.
+    /// A plugin of the same name is replaced.
+    /// </summary>
+    /// <param name="plugin">Plugin to add to the kernel.</param>
+    void RegisterKernelPlugin(KernelPlugin plugin);
 
     /// <summary>
     /// Removes a plugin from the kernel again, so its functions are no longer offered to the model.

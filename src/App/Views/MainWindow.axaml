@@ -68,6 +68,14 @@
             </pui:NavigationViewItem.Content>
         </pui:NavigationViewItem>
 
+        <pui:NavigationViewItem Header="{loc:Localize Nav.Mcp}"
+                                Title="{loc:Localize Nav.Mcp}"
+                                Icon="{x:Static puiicons:MaterialIcons.ServerNetworkOutline}">
+            <pui:NavigationViewItem.Content>
+                <views:McpServersView DataContext="{Binding McpServersPage}" />
+            </pui:NavigationViewItem.Content>
+        </pui:NavigationViewItem>
+
         <pui:NavigationViewItem Header="{loc:Localize Nav.Settings}"
                                 Title="{loc:Localize Nav.Settings}"
                                 Icon="{x:Static puiicons:MaterialIcons.CogOutline}">
