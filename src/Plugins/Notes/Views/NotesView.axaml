@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Example.Notes.ViewModels"
+             xmlns:notes="using:Example.Notes"
+             x:Class="Example.Notes.Views.NotesView"
+             x:CompileBindings="True"
+             x:DataType="vm:NotesViewModel">
+  <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" MaxWidth="640">
+    <TextBlock Grid.Row="0" Text="{Binding NewNoteLabel}" FontWeight="SemiBold" />
+    <TextBox Grid.Row="1" Margin="0,6,0,0" Text="{Binding NewNote}" AcceptsReturn="True" MinHeight="60" />
+    <Button Grid.Row="2" Margin="0,8,0,0" HorizontalAlignment="Left"
+            Content="{Binding AddLabel}"
+            Command="{Binding AddCommand}" />
+    <TextBlock Grid.Row="3" Margin="0,16,0,4" Text="{Binding ListLabel}" FontWeight="SemiBold" />
+    <TextBlock Grid.Row="4" Text="{Binding EmptyLabel}"
+               VerticalAlignment="Top"
+               IsVisible="{Binding HasNoNotes}"
+               Opacity="0.7" />
+    <ListBox Grid.Row="4"
+             ItemsSource="{Binding Notes}"
+             SelectedItem="{Binding SelectedNote}"
+             IsVisible="{Binding !HasNoNotes}">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="notes:Note">
+          <StackPanel Spacing="2">
+            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding CreatedAt}" Opacity="0.6" FontSize="11" />
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <Button Grid.Row="5" Margin="0,8,0,0" HorizontalAlignment="Left"
+            Content="{Binding DeleteLabel}"
+            Command="{Binding DeleteCommand}" />
+    <StackPanel Grid.Row="6" Margin="0,12,0,0" Spacing="4">
+      <TextBlock Text="{Binding Status}" Opacity="0.8" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding StorageHint}" Opacity="0.6" FontSize="11" TextWrapping="Wrap" />
+    </StackPanel>
+  </Grid>
+</UserControl>
