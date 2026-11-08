@@ -87,6 +87,11 @@ public sealed class TelegramTriggerDelivery : ITriggerDelivery
 
         using var api = _factory.Create(token);
 
+        // A report that no conversation asked for appears unannounced otherwise.
+        await TelegramTypingIndicator
+            .ShowAsync(api, chatId, _logger, cancellationToken)
+            .ConfigureAwait(false);
+
         foreach (var chunk in TelegramMarkupConverter.Convert(markdown))
         {
             var result = await api.SendMessageAsync(chatId, chunk, cancellationToken).ConfigureAwait(false);

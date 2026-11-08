@@ -139,6 +139,15 @@ public sealed class TelegramPlugin
         {
             using var api = _apiFactory.Create(token);
 
+            // Inside a Telegram conversation the bridge already runs the typing loop; a message the
+            // model writes on its own has no run behind it and sets the status itself.
+            if (!answeringTheCurrentChat)
+            {
+                await TelegramTypingIndicator
+                    .ShowAsync(api, chatId, _logger, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
             foreach (var chunk in chunks)
             {
                 var result = await api

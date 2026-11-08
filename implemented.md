@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | TG-Typing-Proactive | Schreibt das Modell von sich aus in einen Telegram-Chat (Plugin oder Trigger-Ergebnis), steht vorher der Status „tippt …" | ✅ |
 | 2026-11-11 | BUG-ChatScroll | Eine geöffnete Sitzung startet jetzt immer bei der neuesten Nachricht – Wachstum des Inhalts hebt das „am Ende folgen"-Flag nicht mehr auf | ✅ |
 | 2026-11-10 | TR-Delivery | Trigger-Ergebnisse lassen sich zusätzlich an einen freigegebenen Telegram-Chat zustellen – ohne dass Core die Telegram-Welt kennt | ✅ |
 | 2026-11-08 | TG-Send-Direct | `send_telegram_message` funktioniert jetzt auch aus dem Desktop-Chat: der Agent nennt einen freigegebenen Chat (Name oder Id), die Allow-List bleibt die Grenze | ✅ |
@@ -210,6 +211,30 @@
 - Die Prüfreihenfolge ist Text → Empfänger → Token → Allow-List; ein leerer Text muss vor dem Empfänger geprüft werden, sonst ändert sich die Antwort für bestehende Aufrufer.
 - `EchoLocalizationService.Get` hängt Argumente mit `:` an den Key – Tests prüfen daher `"Telegram.Plugin.UnknownRecipient:Fremder,Chris"` (die Auswahlliste wird mit `", "` verbunden).
 - `chatId` als `long?` erzeugte CS8629 bei `chatId.Value`; eine lokale `long chatId` (Zuweisung in beiden Zweigen) hält die Nullable-Analyse sauber.
+
+### [2026-11-11] TG-Typing-Proactive – „tippt …" vor proaktiven Telegram-Nachrichten
+
+**Status:** ✅ (874 Tests grün, Build 0 Fehler)
+
+**Problem:** Antwortet der Bot auf eine eingehende Nachricht, sieht der Empfänger die ganze Zeit den Tipp-Status. Schreibt das Modell dagegen **von sich aus** – über `send_telegram_message` aus dem Desktop-Fenster oder als Trigger-Ergebnis –, tauchte der Text ohne jede Vorwarnung auf.
+
+**Ursache:** Der Tipp-Status wurde ausschließlich von `TelegramBridge` gesetzt: `RunTypingLoopAsync` startet nur im Antwortpfad auf eine eingehende Nachricht und ist an den dortigen API-Client gebunden. Die proaktiven Pfade (`TelegramPlugin.SendMessageAsync`, `TelegramTriggerDelivery.DeliverAsync`) erstellen einen eigenen, kurzlebigen Client und kannten den Status nicht.
+
+**Lösung:** Neuer Helfer `TelegramTypingIndicator.ShowAsync(api, chatId, logger, ct)` schickt `sendChatAction "typing"` und wartet kurz, bevor der Text folgt.
+- `TelegramPlugin` ruft ihn nur auf, wenn der Aufruf **nicht** aus einem Telegram-Lauf kommt (`answeringTheCurrentChat == false`) – dort läuft die Bridge-Schleife schon.
+- `TelegramTriggerDelivery` ruft ihn immer auf.
+- Der Status ist Kosmetik: eine abgelehnte oder fehlschlagende `sendChatAction` wird nur geloggt, die Nachricht geht trotzdem raus.
+
+**Dateien:**
+- `src/Telegram/TelegramTypingIndicator.cs` (neu)
+- `src/Telegram/TelegramPlugin.cs`
+- `src/Telegram/TelegramTriggerDelivery.cs`
+- `tests/AvaloniaAgentWorkspace.Tests/TelegramTypingIndicatorTests.cs` (neu, 6 Tests)
+
+**Entscheidungen:**
+- **Kurze Wartezeit (`LeadTime = 750 ms`) statt sofortigem Senden:** Telegram verwirft einen Chat-Status, sobald eine Nachricht eintrifft – ohne Pause wäre der Status nie sichtbar.
+- **Kein Statusdoppel im Telegram-Lauf:** Die Bridge-Schleife erneuert den Status alle `TypingInterval`; ein zusätzlicher Aufruf samt Wartezeit würde jede Plugin-Nachricht nur verzögern. Ein Test sichert diese Grenze (`SendMessageAsync_InsideATelegramRun_LeavesTheStatusToTheBridgesLoop`).
+- **Fehler werden geschluckt:** Ein nicht gesetzter Status darf eine zugestellte Trigger-Meldung nicht verhindern.
 
 ### [2026-11-11] BUG-ChatScroll – Geöffnete Sitzung startet bei der neuesten Nachricht
 
