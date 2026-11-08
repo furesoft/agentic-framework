@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | PLUGIN-INSTALLED-PROGRAMS | Eingebautes Plugin `InstalledPrograms`: `list_installed_programs` liest die Windows-Deinstallations-Keys, rein lesend, ohne Rückfrage nutzbar | ✅ |
 | 2026-11-08 | SETTINGS-TOOL-GROUPS | Die Werkzeugliste ist nach Plugins gruppiert und startet eingeklappt | ✅ |
 | 2026-11-11 | SETTINGS-TOOL-PAGE | Werkzeuge & Freigaben sind ein eigener Unterpunkt der Einstellungen; Lesezugriffe erlaubt der Host standardmäßig ohne Rückfrage | ✅ |
 | 2026-11-11 | SETTINGS-TOOL-CATALOG | Die Einstellungen listen alle registrierten Werkzeuge mit Schalter auf – dauerhaft erlauben ohne Namen zu tippen | ✅ |
@@ -162,6 +163,25 @@
 ---
 
 ## Details
+
+### [2026-11-11] PLUGIN-INSTALLED-PROGRAMS – Werkzeug „installierte Programme“
+
+**Status:** ✅ (Build 0 Fehler, 1053 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** „implementiere ein tool was die liste aller installierten programme anzeigen kann“ – der Agent soll „ist X installiert?“ selbst beantworten können, statt den Benutzer in die Windows-Einstellungen zu schicken.
+
+**Geänderte Dateien:** `src/Core/Interfaces/IInstalledProgramProvider.cs` (neu), `src/Core/Services/SystemInstalledProgramProvider.cs` (neu), `src/Core/Plugins/BuiltIn/InstalledProgramsPlugin.cs` (neu), `src/Core/Plugins/BuiltIn/BuiltInPlugins.cs`, `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/Core/Localization/Lang/{de,en}.json`, `tests/…/InstalledProgramsPluginTests.cs` (neu), `tests/…/BuiltInPluginTests.cs`.
+
+**Entscheidungen:**
+- **Registry statt WMI:** `Win32_Product` löst bei jeder Abfrage eine MSI-Konsistenzprüfung aus (Sekunden bis Minuten, verändert Rechnerzustand). Gelesen werden stattdessen `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall` aus HKLM 64/32 und HKCU (Default/32) – schnell und ohne Nebenwirkung.
+- **Filtern wie die Systemsteuerung:** Einträge ohne `DisplayName`, `SystemComponent=1`, `ParentKeyName` (Patches) und `ReleaseType` Security Update/Update Rollup/Hotfix/ServicePack/Update fallen weg; Duplikate aus 32-/64-Bit-Sicht werden über Name+Version zusammengeführt.
+- **Host-Fähigkeit als Interface:** `IInstalledProgramProvider` trennt Plugin und Datenquelle (wie `IProcessSnapshotProvider`) – Tests speisen eine feste Liste, andere Plattformen bekommen eine leere Antwort statt einer Ausnahme. Registriert per `TryAddSingleton`, damit die App-Schicht überschreiben kann.
+- **Name bewusst ohne Schreib-Verb:** `list_installed_programs` enthält nur die Token `list`/`installed`/`programs`; `install` steht in der Verbotsliste von `ToolSafety`, `installed` nicht. Damit ist das Werkzeug **automatisch als nur lesend** eingestuft und läuft ohne Freigabedialog.
+- **Kontext schonen:** Standard 40 Zeilen, harter Deckel 120; bei Kürzung beginnt die Antwort mit dem lokalisierten Hinweis, wie viele Programme verborgen wurden. `filter` sucht in Name **und** Herausgeber.
+
+**Gotchas:**
+- Die Registrierung ist Windows-only (`RegistryKey` ist `[SupportedOSPlatform("windows")]`) – der `OperatingSystem.IsWindows()`-Guard steht deshalb **vor** jedem Zugriff, sonst warnt CA1416.
+- `Plugin.BuiltIn.InstalledPrograms.*` erscheinen in `Test-Localization.ps1` als „defined but never referenced“ (INFO): die Schlüssel werden im Plugin zusammengesetzt, genau wie bei `Processes`/`Notes` – kein Fehler.
 
 ### [2026-11-08] SETTINGS-TOOL-GROUPS – Werkzeugliste nach Plugins gruppiert, eingeklappt
 

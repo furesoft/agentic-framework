@@ -147,12 +147,14 @@ Alle Built-ins liegen in `src/Core/Plugins/BuiltIn/`, sind UI-frei und werden in
 | `WebScraper` | Seiten manuell einfügen | `Network` | – |
 | `Clipboard` | Nutzer kopiert Text in den Chat | `Clipboard` | 8 000 Zeichen |
 | `Processes` | Task-Manager-Screenshots | `Processes` | 20 Zeilen, rein lesend |
+| `InstalledPrograms` | „ist X installiert?“ / Programme aufzählen | `System` | 40 Zeilen (max. 120), rein lesend |
 | `Git` | Repo-Dateien im Gespräch nachbauen | `FileSystem` | 8 000 Zeichen / 400 Diff-Zeilen / 10 s |
 | `Notes` | der Nutzer wiederholt Vorlieben | `FileSystem` | 10 Einträge × 400 Zeichen |
 | `WindowContext` | Screenshot ohne Grund | `Screen` | Bildkante 1 600 px |
 
 **Regeln, die für jedes dieser Plugins gelten:**
 - Jede Obergrenze wird **im Plugin** durchgesetzt (Treffer, Zeichen, Zeilen, Bildkante) und mit lokalisiertem Hinweis gemeldet – nie stillschweigend abgeschnitten.
+- Installierte Programme kommen aus der Registry (`SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`, HKLM 64/32 + HKCU), **nie** aus WMI `Win32_Product`: diese Abfrage startet eine MSI-Konsistenzprüfung (langsam, verändert Rechnerzustand).
 - Fehlende Voraussetzungen (kein Recht, kein Windows, kein Bildkanal, Tool fehlt) liefern einen **lokalisierten Text**, niemals eine Exception. Ein fehlendes Vision-Modell ist **kein** Hindernis mehr – das Bild geht dann per `ToolImageScope.Publish` direkt an den Benutzer. Auch `Autopilot` sperrt Screenshots **nicht** mehr: dort wird aufgenommen, das Bild geht nur an den Benutzer, das Modell bekommt `Window.SentToUserAutopilot` (niemand hat zugestimmt, also verlässt nichts das Gerät).
 - Host-Abhängigkeiten sind optionale Konstruktor-Parameter (`null` ⇒ lokalisierter Fehlertext). Das gilt auch für `IWindowEnumerator`/`IScreenCaptureService`: Core registriert dafür **keine** Fallbacks, die Plugins vertragen `null`.
 - UI-Thread-Pflichten (Clipboard, Bild-Encoding) laufen über `IUiThreadDispatcher` (Core: `ImmediateUiThreadDispatcher`, App: `AvaloniaUiThreadDispatcher`) – Core darf Avalonia nie direkt kennen.

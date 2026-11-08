@@ -175,6 +175,7 @@ public static class CoreServiceCollectionExtensions
                 clipboardWriter: sp.GetService<IClipboardWriter>(),
                 uiDispatcher: sp.GetService<IUiThreadDispatcher>(),
                 processes: sp.GetService<IProcessSnapshotProvider>(),
+                installedPrograms: sp.GetService<IInstalledProgramProvider>(),
                 windows: sp.GetService<IWindowEnumerator>(),
                 screenCapture: sp.GetService<IScreenCaptureService>(),
                 supportsVision: () =>
@@ -281,6 +282,10 @@ public static class CoreServiceCollectionExtensions
         // Process list and window/screen access are host capabilities as well: the app layer
         // replaces them with implementations that reach the operating system.
         services.TryAddSingleton<IProcessSnapshotProvider, SystemProcessSnapshotProvider>();
+
+        // The installed-program list is a host capability as well; it reads the Windows uninstall
+        // registry keys and stays empty on platforms without such a catalog.
+        services.TryAddSingleton<IInstalledProgramProvider, SystemInstalledProgramProvider>();
 
         // Same override contract: the app layer swaps in a picker backed by the window's storage
         // provider, while headless hosts keep the no-op implementation.

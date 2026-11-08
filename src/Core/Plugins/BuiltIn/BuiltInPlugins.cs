@@ -23,6 +23,7 @@ public static class BuiltInPlugins
     public const string ClipboardPluginName = ClipboardPlugin.PluginName;
     public const string GitPluginName = GitPlugin.PluginName;
     public const string ProcessesPluginName = ProcessesPlugin.PluginName;
+    public const string InstalledProgramsPluginName = InstalledProgramsPlugin.PluginName;
     public const string NotesPluginName = NotesPlugin.PluginName;
     public const string WindowPluginName = WindowContextPlugin.PluginName;
     public const string TasksPluginName = TasksPlugin.PluginName;
@@ -43,6 +44,7 @@ public static class BuiltInPlugins
         ClipboardPluginName,
         GitPluginName,
         ProcessesPluginName,
+        InstalledProgramsPluginName,
         NotesPluginName,
         WindowPluginName,
         TasksPluginName,
@@ -69,6 +71,7 @@ public static class BuiltInPlugins
         IClipboardWriter? clipboardWriter = null,
         IUiThreadDispatcher? uiDispatcher = null,
         IProcessSnapshotProvider? processes = null,
+        IInstalledProgramProvider? installedPrograms = null,
         IWindowEnumerator? windows = null,
         IScreenCaptureService? screenCapture = null,
         Func<bool>? supportsVision = null)
@@ -90,6 +93,7 @@ public static class BuiltInPlugins
                 localization,
                 uiDispatcher)),
             (ProcessesPluginName, new ProcessesPlugin(processes, localization)),
+            (InstalledProgramsPluginName, new InstalledProgramsPlugin(installedPrograms, localization)),
             (GitPluginName, new GitPlugin(workspace, localization)),
             (NotesPluginName, new NotesPlugin(
                 ResolveNotesPath(settings),

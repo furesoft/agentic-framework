@@ -40,7 +40,7 @@ public sealed class BuiltInPluginTests : IDisposable
 
         var names = plugins.Select(plugin => plugin.Name).ToArray();
 
-        Assert.Equal(12, plugins.Count);
+        Assert.Equal(13, plugins.Count);
         Assert.Contains(BuiltInPlugins.TimePluginName, names);
         Assert.Contains(BuiltInPlugins.FilePluginName, names);
         Assert.Contains(BuiltInPlugins.HttpPluginName, names);
@@ -48,6 +48,7 @@ public sealed class BuiltInPluginTests : IDisposable
         Assert.Contains(BuiltInPlugins.WebScraperPluginName, names);
         Assert.Contains(BuiltInPlugins.ClipboardPluginName, names);
         Assert.Contains(BuiltInPlugins.ProcessesPluginName, names);
+        Assert.Contains(BuiltInPlugins.InstalledProgramsPluginName, names);
         Assert.Contains(BuiltInPlugins.GitPluginName, names);
         Assert.Contains(BuiltInPlugins.NotesPluginName, names);
         Assert.Contains(BuiltInPlugins.WindowPluginName, names);
