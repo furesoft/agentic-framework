@@ -215,6 +215,29 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
+                <TextBlock Text="{Binding StartupLabel}" FontWeight="SemiBold" />
+                <CheckBox Content="{Binding AutostartLabel}"
+                          IsChecked="{Binding StartWithWindows, Mode=TwoWay}"
+                          IsVisible="{Binding IsAutostartSupported}" />
+                <CheckBox Content="{Binding AutostartMinimizedLabel}"
+                          IsChecked="{Binding StartMinimized, Mode=TwoWay}"
+                          IsVisible="{Binding IsAutostartSupported}"
+                          IsEnabled="{Binding StartWithWindows}" />
+                <TextBlock Text="{Binding AutostartHint}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding IsAutostartSupported}" />
+                <TextBlock Text="{Binding AutostartUnsupportedHint}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding !IsAutostartSupported}" />
+                <TextBlock Text="{Binding AutostartStatus}"
+                           IsVisible="{Binding HasAutostartStatus}"
+                           Opacity="0.8"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
                 <TextBlock Text="{Binding UpdatesLabel}" FontWeight="SemiBold" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <TextBlock Text="{Binding UpdateCurrentVersionLabel}" Opacity="0.8" />

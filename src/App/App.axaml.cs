@@ -12,6 +12,7 @@ using AvaloniaAgentWorkspace.App.Views;
 using AvaloniaAgentWorkspace.Core.DependencyInjection;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Localization;
+using AvaloniaAgentWorkspace.Core.Services;
 using AvaloniaAgentWorkspace.Core.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -42,6 +43,10 @@ public partial class App : Application
     // handler of the main window can tell that request apart from a plain window close.
     private bool _isExiting;
 
+    // The shell window is created on every start but only becomes the lifetime's main window when
+    // it should also appear: a start from the autostart entry stays in the notification area.
+    private MainWindow? _mainWindow;
+
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
@@ -68,7 +73,17 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var mainWindow = _services.GetRequiredService<MainWindow>();
-            desktop.MainWindow = mainWindow;
+            _mainWindow = mainWindow;
+
+            // The autostart entry passes --minimized: Avalonia shows the window it finds in
+            // MainWindow, so leaving the property empty keeps the window closed until the user
+            // picks it from the tray menu or the global shortcut.
+            var startMinimized = AutostartCommand.IsStartMinimized(desktop.Args);
+
+            if (!startMinimized)
+            {
+                desktop.MainWindow = mainWindow;
+            }
 
             // The tray icon and the chat overlay outlive the shell window, so the process ends
             // only when the user asks for it (tray entry or system shutdown).
@@ -97,6 +112,10 @@ public partial class App : Application
 
         // File dialogs need the main window, so the core no-op picker is replaced here.
         services.AddSingleton<IFilePickerService, AvaloniaFilePickerService>();
+
+        // The only place that knows where Windows keeps its login entries; replaces the core no-op
+        // service so the settings page can offer the switch.
+        services.AddSingleton<IAutostartService, WindowsAutostartService>();
 
         // The only place that knows about the packaging library: it reads the release feed
         // described by UpdateFeedSettings and replaces the core no-op installer.
@@ -383,13 +402,18 @@ public partial class App : Application
         OnShutdown();
     }
 
-    private static void ShowMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
+    private void ShowMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
     {
-        if (desktop.MainWindow is not { } mainWindow)
+        // A minimized start leaves MainWindow empty; the first request promotes the window that was
+        // created during startup.
+        var mainWindow = desktop.MainWindow ?? _mainWindow;
+
+        if (mainWindow is null)
         {
             return;
         }
 
+        desktop.MainWindow ??= mainWindow;
         mainWindow.Show();
 
         if (mainWindow.WindowState == WindowState.Minimized)

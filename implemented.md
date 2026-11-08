@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-08 | 8.5 | Autostart: „Mit Windows starten“ (HKCU-Run-Eintrag) und „Minimiert starten“ (nur Infobereich, kein Hauptfenster) in den Einstellungen | ✅ |
 | 2026-11-08 | 2.7 | MCP-Server-Seite: Server per Befehl (stdio) oder URL (SSE) hinzufügen, Werkzeuge werden beim Verbinden erkannt und als Semantic-Kernel-Plugin registriert | ✅ |
 | 2026-11-07 | 5.11-Modellfähigkeiten | Modelle zeigen ihre Fähigkeiten (Vision, Reasoning, Tools) als Icons in beiden Modellauswahlen; der Denk-Block erscheint nur noch bei Modellen, die laut Katalog nachdenken können | ✅ |
 | 2026-11-07 | 5.7-Hotkey | Globaler Hotkey `Alt+Space` blendet das Chat-Overlay ein und aus: eigener Nachrichten-Thread mit `RegisterHotKey`, Rücksprung auf den UI-Thread, fehlende Registrierung wird nur geloggt | ✅ |
@@ -98,6 +99,24 @@
 ---
 
 ## Details
+
+### [2026-11-08] 8.5 – Autostart mit minimiertem Start
+
+**Status:** ✅ (Build grün, 564 Tests grün, beide Startpfade manuell geprüft)
+
+- **Dateien:** `src/Core/Settings/AppSettings.cs` (`StartWithWindows`, `StartMinimized`), `src/Core/Interfaces/IAutostartService.cs` (neu), `src/Core/Services/NullAutostartService.cs` (neu), `src/Core/Services/AutostartCommand.cs` (neu), `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/App/Services/WindowsAutostartService.cs` (neu), `src/App/App.axaml.cs`, `src/App/ViewModels/SettingsViewModel.cs`, `src/App/Views/SettingsView.axaml`, `src/Core/Localization/Lang/de.json` + `en.json`, `tests/AvaloniaAgentWorkspace.Tests/AutostartCommandTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (564/564) · manuell: `dotnet run --project src/App -- --minimized` läuft ohne Hauptfenster (`MainWindowTitle` leer, Prozess antwortet), Start ohne Argument zeigt das Fenster wieder.
+- **Entscheidungen:**
+  - Registrierung im **Benutzer-Zweig** `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (Wertname `AvaloniaAgentWorkspace`): kein Admin-Recht, kein Installer, wirkt auch für portable Builds.
+  - Der minimierte Start hängt **nicht** an der Sichtbarkeit des Fensters, sondern an der Zuweisung von `desktop.MainWindow`: Avalonia zeigt beim Start genau das Fenster, das dort steht. Bleibt die Eigenschaft leer, existiert nur das Tray-Icon; `ShowMainWindow` setzt sie beim ersten Aufruf nach (`desktop.MainWindow ??= _mainWindow`).
+  - Die Kommandozeilen-Logik (`AutostartCommand`) liegt UI- und Registry-frei im Core, damit sie plattformunabhängig testbar ist; nur `WindowsAutostartService` spricht mit der Registry.
+  - Selbstheilung: weicht der gespeicherte Schalter vom Registry-Eintrag ab (z. B. von einem Fremdtool entfernt), wird der Eintrag beim Aufbau der Einstellungsseite neu gesetzt – die Datei bleibt die Wahrheit.
+  - `StartMinimized` ist standardmäßig `true`; auf Plattformen ohne Autostart meldet `NullAutostartService.IsSupported = false` und die Sektion wird ausgeblendet statt wirkungslos angeboten.
+- **Gotchas:**
+  - `Microsoft.Win32.Registry` ist auf `net10.0` verfügbar, aber Windows-only → jeder Zugriff braucht einen `OperatingSystem.IsWindows()`-Guard (`CA1416`), sonst bricht der Build.
+  - `Environment.ProcessPath` zeigt unter Velopack in den versionierten Payload-Ordner. Der Pfad bleibt über Updates stabil genug, weil Velopack den `current`-Ordner weiterreicht; ein verschobener Build macht den Eintrag ungültig und wird durch die Selbstheilung beim nächsten Start der Einstellungsseite korrigiert.
+  - Die Checkbox-Handler (`OnStartWithWindowsChanged`/`OnStartMinimizedChanged`) dürfen im Konstruktor **nicht** über die Properties ausgelöst werden: erst `_isApplyingAutostart` setzen, dann die generierten Properties zuweisen – sonst schreibt der Aufbau der Seite in die Registry und in die Settings-Datei.
+  - Direkte Backing-Field-Zugriffe auf `[ObservableProperty]`-Felder erzeugen `MVVMTK0034`; der Guard-Flag-Ansatz über die generierten Properties vermeidet die Warnung.
 
 ### [2026-11-08] 2.7 – MCP-Server-Seite mit automatischer Werkzeug-Erkennung
 

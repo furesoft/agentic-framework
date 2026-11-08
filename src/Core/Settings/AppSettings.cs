@@ -46,6 +46,18 @@ public sealed class AppSettings
     public string? DataDirectory { get; set; }
 
     /// <summary>
+    /// Whether the application is registered to start with the operating system. The settings page
+    /// keeps the real entry in sync; a file that was edited by hand is repaired on the next save.
+    /// </summary>
+    public bool StartWithWindows { get; set; }
+
+    /// <summary>
+    /// Whether a start with the operating system keeps the application in the notification area
+    /// instead of opening the main window. Only meaningful while <see cref="StartWithWindows"/> is set.
+    /// </summary>
+    public bool StartMinimized { get; set; } = true;
+
+    /// <summary>
     /// Approved host capabilities per plugin package id, in the notation produced by
     /// <c>PluginPermissions.Format</c> (for example <c>FileSystem, Network</c>). Keys are stored
     /// lower-cased, because NuGet package ids are case-insensitive.

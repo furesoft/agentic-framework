@@ -59,6 +59,9 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<IAgentCardService>(sp =>
             new AgentCardService(sp.GetService<ILogger<AgentCardService>>()));
 
+        // No-op on platforms without a login entry; the app host replaces it with the real one.
+        services.TryAddSingleton<IAutostartService, NullAutostartService>();
+
         // Single source of truth for endpoint, model, key and headers of every request.
         services.AddSingleton<IModelProviderCatalog>(sp =>
             new ModelProviderCatalog(

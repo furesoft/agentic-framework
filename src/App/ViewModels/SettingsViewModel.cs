@@ -26,10 +26,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly ILlmConnectionProbe _probe;
     private readonly IFilePickerService _filePicker;
     private readonly IUpdateService _updates;
+    private readonly IAutostartService _autostart;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
 
     /// <summary>Set while the view model copies profile values into its own properties.</summary>
     private bool _isApplyingProfile;
+
+    /// <summary>Set while the autostart switches are normalized without touching the registry.</summary>
+    private bool _isApplyingAutostart;
 
     public SettingsViewModel(
         ILocalizationService localization,
@@ -39,7 +43,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ILocalProviderDiscoveryService discovery,
         ILlmConnectionProbe probe,
         IFilePickerService filePicker,
-        IUpdateService updates)
+        IUpdateService updates,
+        IAutostartService autostart)
     {
         _localization = localization;
         _settings = settings;
@@ -49,6 +54,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _probe = probe;
         _filePicker = filePicker;
         _updates = updates;
+        _autostart = autostart;
 
         Cultures = new ObservableCollection<CultureOption>(
             _localization.AvailableCultures.Select(static culture => new CultureOption(culture)));
@@ -82,6 +88,16 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         _selectedAccent = FindAccent(_settings.Current.AccentColor);
         RefreshApiKeyStatus();
+
+        // The guard keeps the change handlers out of construction: the stored state is not written
+        // back (and the registry is not touched twice) while the page is being built.
+        _isApplyingAutostart = true;
+        IsAutostartSupported = _autostart.IsSupported;
+        StartWithWindows = _settings.Current.StartWithWindows;
+        StartMinimized = _settings.Current.StartMinimized;
+        _isApplyingAutostart = false;
+
+        SyncAutostartEntry();
 
         // The localization service stores culture handlers as weak references, so the
         // delegate needs a strong root here to stay subscribed.
@@ -219,6 +235,26 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isCheckingForUpdates;
 
+    /// <summary>Gets a value indicating whether the platform knows an autostart entry.</summary>
+    [ObservableProperty]
+    private bool _isAutostartSupported;
+
+    /// <summary>Gets or sets a value indicating whether the application starts with Windows.</summary>
+    [ObservableProperty]
+    private bool _startWithWindows;
+
+    /// <summary>Gets or sets a value indicating whether such a start stays in the notification area.</summary>
+    [ObservableProperty]
+    private bool _startMinimized;
+
+    /// <summary>Gets or sets the outcome of the last autostart change.</summary>
+    [ObservableProperty]
+    private string? _autostartStatus;
+
+    /// <summary>Gets or sets a value indicating whether an autostart status is shown.</summary>
+    [ObservableProperty]
+    private bool _hasAutostartStatus;
+
     // The status lines are kept as key + arguments so a culture change can re-render them.
     private string? _updateStatusKey;
     private object?[] _updateStatusArguments = [];
@@ -229,6 +265,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private string? _apiKeyStatusKey;
     private string? _discoveryStatusKey;
     private object?[] _discoveryStatusArguments = [];
+    private string? _autostartStatusKey;
+    private object?[] _autostartStatusArguments = [];
 
     public string Title => _localization["Settings.Title"];
 
@@ -281,6 +319,16 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public string CheckUpdatesLabel => _localization["Settings.Updates.Check"];
 
     public string UpdateCurrentVersionLabel => _localization["Settings.Updates.CurrentVersion"];
+
+    public string StartupLabel => _localization["Settings.Startup.Label"];
+
+    public string AutostartLabel => _localization["Settings.Startup.Autostart"];
+
+    public string AutostartMinimizedLabel => _localization["Settings.Startup.Minimized"];
+
+    public string AutostartHint => _localization["Settings.Startup.Hint"];
+
+    public string AutostartUnsupportedHint => _localization["Settings.Startup.Unsupported"];
 
     /// <summary>The version of the running build, as reported by the installer.</summary>
     public string CurrentVersionText => _updates.CurrentVersion;
@@ -407,6 +455,69 @@ public sealed partial class SettingsViewModel : ViewModelBase
         {
             Theme = "Dark";
         }
+    }
+
+    partial void OnStartWithWindowsChanged(bool value) => ApplyAutostart();
+
+    partial void OnStartMinimizedChanged(bool value) => ApplyAutostart();
+
+    /// <summary>
+    /// Brings the autostart entry in line with the settings file after the application started.
+    /// The registry can be cleared by another tool between two runs, so the stored choice wins and
+    /// the entry is recreated instead of silently showing a switch that no longer does anything.
+    /// </summary>
+    private void SyncAutostartEntry()
+    {
+        if (!_autostart.IsSupported)
+        {
+            return;
+        }
+
+        if (StartWithWindows == _autostart.IsEnabled)
+        {
+            return;
+        }
+
+        try
+        {
+            _autostart.SetEnabled(StartWithWindows, StartMinimized);
+        }
+        catch (Exception ex)
+        {
+            SetAutostartStatus("Settings.Startup.Failed", ex.Message);
+        }
+    }
+
+    private void ApplyAutostart()
+    {
+        if (!_autostart.IsSupported || _isApplyingAutostart)
+        {
+            return;
+        }
+
+        try
+        {
+            _autostart.SetEnabled(StartWithWindows, StartMinimized);
+            SetAutostartStatus(StartWithWindows
+                ? "Settings.Startup.Enabled"
+                : "Settings.Startup.Disabled");
+        }
+        catch (Exception ex)
+        {
+            SetAutostartStatus("Settings.Startup.Failed", ex.Message);
+        }
+
+        _settings.Current.StartWithWindows = StartWithWindows;
+        _settings.Current.StartMinimized = StartMinimized;
+        _settings.Save();
+    }
+
+    private void SetAutostartStatus(string key, params object?[] arguments)
+    {
+        _autostartStatusKey = key;
+        _autostartStatusArguments = arguments;
+        AutostartStatus = _localization.Get(key, arguments);
+        HasAutostartStatus = true;
     }
 
     partial void OnSelectedProviderChanged(ProviderOption? value)
@@ -775,6 +886,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(UpdatesLabel));
         OnPropertyChanged(nameof(CheckUpdatesLabel));
         OnPropertyChanged(nameof(UpdateCurrentVersionLabel));
+        OnPropertyChanged(nameof(StartupLabel));
+        OnPropertyChanged(nameof(AutostartLabel));
+        OnPropertyChanged(nameof(AutostartMinimizedLabel));
+        OnPropertyChanged(nameof(AutostartHint));
+        OnPropertyChanged(nameof(AutostartUnsupportedHint));
 
         // Re-render the status lines so they follow the language switch as well.
         if (_updateStatusKey is not null)
@@ -795,6 +911,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
         if (_discoveryStatusKey is not null)
         {
             DiscoveryStatus = _localization.Get(_discoveryStatusKey, _discoveryStatusArguments);
+        }
+
+        if (_autostartStatusKey is not null)
+        {
+            AutostartStatus = _localization.Get(_autostartStatusKey, _autostartStatusArguments);
         }
 
         RefreshApiKeyStatus();
