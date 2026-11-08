@@ -782,7 +782,7 @@
   "Plugin.BuiltIn.Window.NotSupported": "Fenster-Kontext gibt es nur unter Windows.",
   "Plugin.BuiltIn.Window.SentToUser": "Das Bildschirmfoto wurde aufgenommen und an den Benutzer gesendet. Du kannst keine Bilder lesen – beschreibe den Inhalt daher nicht, sondern bestätige nur den Versand und biete den Fenstertext als Alternative an.",
   "Plugin.BuiltIn.Window.DeliveryUnavailable": "Das Bildschirmfoto wurde aufgenommen, aber dieser Kanal kann keine Bilder an den Benutzer ausliefern.",
-  "Plugin.BuiltIn.Window.ApprovalRequired": "Bildschirmfotos sind im Autopilot-Modus gesperrt. Stelle die Freigabestufe auf „Manuell“ oder „Einmal fragen“.",
+  "Plugin.BuiltIn.Window.SentToUserAutopilot": "Das Bildschirmfoto wurde aufgenommen und nur an den Benutzer gesendet – du erhältst es nicht, weil im Autopilot-Modus niemand zugestimmt hat. Du kannst keine Bilder lesen: bestätige nur den Versand und biete den Fenstertext als Alternative an.",
   "Plugin.BuiltIn.Window.NotFound": "Kein passendes Fenster gefunden: {0}",
   "Plugin.BuiltIn.Window.Truncated": "Fenstertext gekürzt auf {0} Zeichen.",
   "Plugin.BuiltIn.Window.CaptureFailed": "Der Bildschirminhalt konnte nicht aufgenommen werden.",

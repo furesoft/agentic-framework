@@ -64,6 +64,23 @@ public sealed class ToolImageCaptureTests
     }
 
     [Fact]
+    public async Task CaptureFilterRunsForDirectFunctionInvocation()
+    {
+        // A textual tool call resolves the function first and then invokes it - the filter must
+        // still see the result, otherwise the image never reaches the user.
+        var kernel = CreateKernel(new ToolImageCaptureFilter());
+        var function = kernel.Plugins.GetFunction("Probe", "capture");
+        var images = new List<ToolImage>();
+
+        using (ToolImageScope.Begin(images))
+        {
+            await function.InvokeAsync(kernel);
+        }
+
+        Assert.Single(images);
+    }
+
+    [Fact]
     public async Task CaptureRunsBehindAnotherFilter()
     {
         var order = new List<string>();

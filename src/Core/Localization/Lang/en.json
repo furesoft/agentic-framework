@@ -780,7 +780,7 @@
   "Plugin.BuiltIn.Window.NotSupported": "Window context is only available on Windows.",
   "Plugin.BuiltIn.Window.SentToUser": "The screenshot was taken and sent to the user. You cannot read images, so do not describe its content – just confirm it was sent and offer the window text as an alternative.",
   "Plugin.BuiltIn.Window.DeliveryUnavailable": "The screenshot was taken, but this channel cannot deliver pictures to the user.",
-  "Plugin.BuiltIn.Window.ApprovalRequired": "Screenshots are blocked in autopilot mode. Set the approval level to \"Manual\" or \"Ask once\".",
+  "Plugin.BuiltIn.Window.SentToUserAutopilot": "The screenshot was taken and sent to the user only – you do not receive it, because nobody consented in autopilot mode. You cannot read images: just confirm it was sent and offer the window text as an alternative.",
   "Plugin.BuiltIn.Window.NotFound": "No matching window found: {0}",
   "Plugin.BuiltIn.Window.Truncated": "Window text truncated to {0} characters.",
   "Plugin.BuiltIn.Window.CaptureFailed": "The screen content could not be captured.",

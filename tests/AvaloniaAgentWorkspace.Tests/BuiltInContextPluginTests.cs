@@ -299,18 +299,25 @@ public sealed class BuiltInContextPluginTests : IDisposable
     }
 
     [Fact]
-    public async Task WindowPlugin_RefusesScreenshotInAutopilot()
+    public async Task WindowPlugin_DeliversScreenshotToUserOnlyInAutopilot()
     {
         var windows = new FakeWindowEnumerator(new WindowInfo(1, "Window", null));
         var capture = new FakeScreenCaptureService();
         var plugin = new WindowContextPlugin(windows, capture, () => true);
+        var images = new List<ToolImage>();
 
         using var scope = ToolApprovalScope.Begin(new ToolApprovalContext("session", ToolApprovalMode.Autopilot));
 
-        var content = await plugin.ScreenshotAsync();
+        KernelContent content;
+        using (ToolImageScope.Begin(images))
+        {
+            content = await plugin.ScreenshotAsync();
+        }
 
+        // Autopilot asks nobody, so the picture never reaches the model - the user still sees it.
         Assert.IsType<TextContent>(content);
-        Assert.Null(capture.MonitorCalls);
+        Assert.NotNull(capture.MonitorCalls);
+        Assert.Single(images);
     }
 
     [Fact]

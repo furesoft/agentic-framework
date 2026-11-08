@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | FIX-AUTOPILOT-IMG | Screenshots werden auch im Autopilot aufgenommen und gehen an den Benutzer (das Modell erhält nur einen Satz) – Bilder kommen wieder im Chat an | ✅ |
 | 2026-11-11 | TEXT-TOOLCALL | Werkzeugaufrufe, die das Modell nur als Text schreibt, werden erkannt und wirklich ausgeführt statt als JSON in der Chat-Blase zu landen | ✅ |
 | 2026-11-11 | IMG-NOVISION | Bilder gehen auch ohne Vision-Modell an den Benutzer: Werkzeuge können Bilder direkt in den Sink legen, `send_image` verschickt Dateien, der Screenshot-Guard verweigert nicht mehr | ✅ |
 | 2026-11-11 | FIX-VISIONGATE | Bilder aus dem Chat gehen jetzt an das Modell, das wirklich antwortet – Vision-Prüfung folgt dem Agent-/Sitzungs-Modell statt nur dem Profil | ✅ |
@@ -155,6 +156,25 @@
 ---
 
 ## Details
+
+### [2026-11-11] FIX-AUTOPILOT-IMG – Screenshot im Autopilot kommt beim Benutzer an
+
+**Status:** ✅ (Build 0 Fehler, 994 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** „das bild kommt niemals im chat an“ – der Screenshot erreichte die Chat-Blase nie. Ursache: `WindowContextPlugin.GuardedCaptureAsync` verweigerte im `Autopilot` die Aufnahme komplett und lieferte nur einen Hinweistext an das Modell. Beide Sitzungen des Benutzers liefen in `Autopilot`, also wurde nie ein Bild erzeugt (die Anhang-Ablage existierte nachweislich nicht einmal).
+
+**Geänderte Dateien:** `src/Core/Plugins/BuiltIn/WindowContextPlugin.cs`, `src/Core/Localization/Lang/{de,en}.json`, `tests/…/BuiltInContextPluginTests.cs`, `tests/…/ToolImageCaptureTests.cs`.
+
+**Entscheidungen:**
+- **Kein Verweigern mehr:** Im `Autopilot` wird aufgenommen. Das Bild geht **ausschließlich** an den Benutzer (`ToolImageScope.Publish`), das Modell bekommt nur einen Satz (`Plugin.BuiltIn.Window.SentToUserAutopilot`). Damit bleibt die Privatsphäre-Absicht erhalten („niemand hat zugestimmt, also verlässt nichts das Gerät“), ohne die Funktion unbenutzbar zu machen – `Autopilot` heißt ja „Werkzeuge laufen ohne Nachfrage“.
+- **Reihenfolge im Guard:** erst `IsSupported`, dann Aufnahme, dann Verteilung (`localOnly` → `Publish`, sonst Vision-Prüfung). Der alte Kommentar „refuse cheap first“ entfällt, weil es keine Verweigerung mehr gibt.
+- **Schlüssel ersetzt:** `Plugin.BuiltIn.Window.ApprovalRequired` → `Plugin.BuiltIn.Window.SentToUserAutopilot` (de + en), da der alte Text eine Sperre beschrieb, die es nicht mehr gibt.
+- **Regressionstest:** `WindowPlugin_DeliversScreenshotToUserOnlyInAutopilot` prüft, dass im `Autopilot` aufgenommen *und* ein `ToolImage` in den Sink gelegt wird; `CaptureFilterRunsForDirectFunctionInvocation` sichert, dass `IFunctionInvocationFilter` auch bei `KernelFunction.InvokeAsync` (dem Pfad für als Text geschriebene Aufrufe) läuft.
+
+**Gotchas:**
+- **Leere Anhang-Ablage ist ein Beweis:** Fehlt `<data dir>/attachments` komplett, wurde nie ein Bild gespeichert – die Ursache liegt dann *vor* `AttachToolImagesAsync` (Plugin, Sink oder Freigabemodus), nicht in der Ablage.
+- **Freigabemodus ist persistiert:** `ChatSession.ToolApprovalMode` steht in `chat-sessions.json`; bei „Bild kommt nicht an“ zuerst dort nachsehen (`Autopilot` = kein Modellbild).
+- `ToolApprovalScope.Current` ist nur innerhalb eines Requests gesetzt; ein Test ohne Scope verhält sich wie `Manual`.
 
 ### [2026-11-11] TEXT-TOOLCALL – als Text geschriebene Werkzeugaufrufe ausführen
 

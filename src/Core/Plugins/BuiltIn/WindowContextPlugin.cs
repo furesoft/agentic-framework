@@ -19,11 +19,11 @@ namespace AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
 /// <remarks>
 /// The three functions climb a cost ladder and should be used in that order: title (cheap), window
 /// text through UI Automation (medium), screenshot (expensive). A screenshot is additionally gated:
-/// in <see cref="ToolApprovalMode.Autopilot"/> the plugin refuses, because a picture of the whole
-/// screen can contain anything and nobody is asked before it is sent. What happens to the picture
-/// depends on the model: a vision model receives it as content, any other model only passes it on
-/// to the user and gets a sentence it can read. All limits and refusals are returned as localized
-/// text, never as exceptions.
+/// in <see cref="ToolApprovalMode.Autopilot"/> nobody is asked before the tool runs, so the picture
+/// is taken but stays on the machine - it goes to the user only and the model gets a sentence
+/// instead. What happens to the picture otherwise depends on the model: a vision model receives it
+/// as content, any other model only passes it on to the user. All limits and refusals are returned
+/// as localized text, never as exceptions.
 /// </remarks>
 public sealed class WindowContextPlugin : IPluginPermissions
 {
@@ -39,7 +39,7 @@ public sealed class WindowContextPlugin : IPluginPermissions
     private const string DefaultNotSupported = "This host cannot inspect windows.";
     private const string DefaultSentToUser = "The screenshot was taken and handed to the user. You cannot read images, so do not describe its content - say that it was sent, and offer to read the window text instead.";
     private const string DefaultDeliveryUnavailable = "The screenshot was taken, but this channel cannot deliver images to the user.";
-    private const string DefaultApprovalRequired = "Taking a screenshot is not allowed in autopilot mode. Ask the user to confirm the step or switch the approval mode.";
+    private const string DefaultSentToUserAutopilot = "The screenshot was taken and handed to the user only; it never reaches you. You cannot read images, so do not describe its content - just confirm it was sent, and offer to read the window text instead.";
     private const string DefaultNotFound = "No window matched that title.";
     private const string DefaultCaptureFailed = "The screen could not be captured.";
 
@@ -182,16 +182,14 @@ public sealed class WindowContextPlugin : IPluginPermissions
         Func<int, Task<byte[]?>> capture,
         CancellationToken cancellationToken)
     {
-        // Order matters: refuse cheap first, so no screen content is read before the checks passed.
         if (_capture is null || !_capture.IsSupported)
         {
             return TextContent(NotSupported());
         }
 
-        if (ToolApprovalScope.Current?.Mode == ToolApprovalMode.Autopilot)
-        {
-            return TextContent(Text("Plugin.BuiltIn.Window.ApprovalRequired", DefaultApprovalRequired));
-        }
+        // Autopilot runs tools without asking, so nobody consented to screen content leaving the
+        // machine. The picture is still taken, but only for the user: the model never sees it.
+        var localOnly = ToolApprovalScope.Current?.Mode == ToolApprovalMode.Autopilot;
 
         var data = await capture(MaxImageEdge).ConfigureAwait(false);
 
@@ -201,6 +199,13 @@ public sealed class WindowContextPlugin : IPluginPermissions
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (localOnly)
+        {
+            return ToolImageScope.Publish(data, "image/png")
+                ? TextContent(Text("Plugin.BuiltIn.Window.SentToUserAutopilot", DefaultSentToUserAutopilot))
+                : TextContent(Text("Plugin.BuiltIn.Window.DeliveryUnavailable", DefaultDeliveryUnavailable));
+        }
 
         // A model without vision cannot read the picture, and providers that do not support images
         // reject the request once one is in the conversation. Such a model still gets to take the
