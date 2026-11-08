@@ -135,14 +135,6 @@ AvaloniaAgentWorkspace/
 
 ---
 
-## ✅ Phase 7: CI/CD, Versionierung & Distribution
-
-| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
-|---|------|--------|----------|--------------|---------------------|
-| 7.6 | Code-Signing vorbereiten (Secrets, optional aktivierbar) | ☐ | P2 | 7.4 | Signierte Binaries ohne Workflow-Änderung |
-
----
-
 ## ✅ Phase 8: Advanced Features (Post-MVP)
 
 > **Verschoben:** Feature **8.3** (Trigger System) ist als **Phase TR** ausgeplant – inklusive Bestätigung per Toast und Start-Trigger.
@@ -169,99 +161,6 @@ AvaloniaAgentWorkspace/
 
 ---
 
-## 🤖 LLM Implementation Prompts (Sequential)
-
-> Use these prompts in order when implementing each phase.
-
-### Prompt 1: Core Setup
-```
-Create a .NET 8 Avalonia solution (src/Core library + src/App UI host) with CommunityToolkit.Mvvm. Configure DI in App.axaml.cs. Implement SemanticKernelService connecting to LM Studio (http://localhost:1234/v1) via OpenAI-compatible connector. Create MainWindow with SplitView navigation and placeholder views. Define core models: AgentConfig, PluginMetadata, ChatMessageModel, PromptTemplate. Add localization infrastructure: ILocalizationService, JSON resources Lang/de.json + Lang/en.json, LocalizeExtension markup extension, runtime culture switching, and LocalizationCompletenessTests.
-```
-
-### Prompt 2: Native Plugins & MCP
-```
-Implement SK Core Plugins (FileIO, Time, Http). Create SystemInfoPlugin, UtcpBridgePlugin, WebScraperPlugin with [KernelFunction] attributes. Build LocalMcpAdapter that connects to MCP servers via stdio/SSE, discovers tools via JSON-RPC, and dynamically registers them as SK functions. Add UI for MCP server config (path or URL).
-```
-
-### Prompt 3: Dynamic NuGet Plugin Loader
-```
-Create DynamicPluginLoader using NuGet.Protocol. Search NuGet v3 API, download packages to /plugins/{id}/{version}, load target-framework DLLs into collectible AssemblyLoadContext, scan for [KernelFunction] attributes, register with SK Kernel. Implement Unload() for clean removal. Add permission system (FS, Network, System) and secure API key storage per plugin.
-```
-
-### Prompt 4: Agent Studio & Prompt Builder
-```
-Build AgentEditorView/ViewModel for creating/editing agent configs (system prompt, temperature, plugins) as JSON. Build PromptBuilderView/ViewModel with CO-STAR framework (Context, Objective, Style, Tone, Audience, Response) and live preview. Add variable injection ({{current_date}}, {{user_name}}, etc.). Implement Prompt Optimizer meta-agent. Add A/B testing workbench. Export/import Agent Cards.
-```
-
-### Prompt 5: Chat UI
-```
-Create ChatView/ViewModel with: real-time streaming from LM Studio, Markdown rendering, expandable tool execution logs (function, params, result), agent switcher dropdown. Add Tool Execution Inspector panel (raw JSON payloads). Implement system tray + global hotkey (Alt+Space) for overlay mode.
-```
-
-### Prompt 6: Plugin Marketplace
-```
-Build PluginMarketplaceView for searching/installing NuGet packages. Build PluginManagerView for managing loaded plugins (enable/disable/uninstall). Integrate with DynamicPluginLoader. Add per-plugin settings UI for API keys and permissions.
-```
-
-### Prompt 7: CI/CD & Distribution
-```
-Set up GitVersion.yml and GitVersion.MsBuild. Create .github/workflows/ci.yml running restore, build, test and a localization completeness check, uploading artifacts. Add Velopack packaging (vpk pack) and .github/workflows/release.yml triggered by tags that publishes installer + update feed to GitHub Releases. Add an in-app update check using Velopack's UpdateManager with localized UI strings.
-```
-
-### Prompt 8: Advanced Features
-```
-Implement Multi-Agent Workflows (pipeline A→B→C), Visual Graph Editor (NodeNetwork/PanAndZoom), Trigger System (Cron/File/Webhook), Vector DB/RAG, Adaptive Cards, Token Dashboard. Add localization of built-in default prompts and a CSV export/import tool for translation keys.
-```
-
-> **Pflicht bei jeder Implementierung:** Nach grünem Build/Test Task aus `plan.md` entfernen, in `implemented.md` eintragen und das Wissen in `.github/skills/avalonia-agent-workspace/SKILL.md` ergänzen (Regeln W1–W6).
-
----
-
-## ❓ Clarifying Questions for Additional Features
-
-Before implementing advanced features, please confirm:
-
-### Core Scope
-1. **Target Framework:** .NET 8 LTS or .NET 9 (current)? → **entschieden:** alle Projekte zielen auf `net10.0`; die Migration ist abgeschlossen.
-2. **LM Studio Only?** → **entschieden:** nein, mehrere Provider als Profile (LM Studio, OpenRouter, Ollama, generisch OpenAI-kompatibel); Azure OpenAI bleibt vorerst außen vor (Phase MP).
-3. **Plugin Isolation:** Is `AssemblyLoadContext` (collectible) sufficient, or need process isolation?
-
-### Advanced Features Priority
-| Feature | Include? | Priority | Notes |
-|---------|----------|----------|-------|
-| **Multi-Agent Workflows** (Pipeline A→B→C) | ☐ Yes / ☐ No | P1/P2 | Core orchestration |
-| **Visual Graph Editor** (NodeNetwork) | ☐ Yes / ☐ No | P2 | Drag-drop pipelines |
-| **Trigger System** (Cron/File/Webhook) | ☐ Yes / ☐ No | P2 | Background execution |
-| **Vector DB / RAG** (Qdrant/Chroma/In-Memory) | ☐ Yes / ☐ No | P1 | Document memory |
-| **Adaptive Cards** (Dynamic UI from Agent) | ☐ Yes / ☐ No | P2 | Structured responses |
-| **Token/Cost Dashboard** | ☐ Yes / ☐ No | P2 | Usage analytics |
-
-### Security & Distribution
-4. **Plugin Signing:** Require signed packages? Verify signatures?
-5. **Velopack Updates:** Public GitHub releases or private feed?
-6. **Telemetry:** Opt-in usage analytics?
-
-### 🌍 Mehrsprachigkeit (i18n)
-| # | Frage | Vorschlag / Empfehlung |
-|---|-------|------------------------|
-| 7 | Welche Sprachen zum Start? | **Deutsch + Englisch** |
-| 8 | Standardsprache? | Systemsprache, Fallback **Englisch** |
-| 9 | Sprachwechsel zur Laufzeit (ohne Neustart)? | **Ja** |
-| 10 | Woher kommen Übersetzungen? | Manuell + optional LLM-gestützt (lokales Modell) |
-| 11 | Resource-Format? | **JSON** (diff-freundlich) statt `.resx` |
-| 12 | Sollen eingebaute Prompt-Vorlagen ebenfalls lokalisiert werden? | Ja (Task 8.7) |
-| 13 | Rechts-nach-links-Sprachen (z. B. Arabisch) geplant? | Nein → Layout bleibt LTR |
-
-### Performance & Plattform
-14. **Zielplattformen:** Windows-only oder auch Linux/macOS (Velopack-Support prüfen)?
-15. **Offline-Betrieb:** Muss die App vollständig ohne Internet laufen (NuGet-Marketplace dann optional)?
-
-### 📱 Telegram-Bot (Phase TG – abgeschlossen ✅)
-
-> Token einmalig über **@BotFather** · Zugang nur für freigegebene Chat-Ids (Pflicht) · Werkzeug-Freigabe im Telegram-Chat mit Inline-Tasten, Timeout ⇒ Ablehnung · Spracherkennung optional über OpenAI-kompatiblen Endpunkt, Default nicht konfiguriert · Antworten als Sprachnachricht optional, Default Text · eigenes Projekt `src/Telegram` · `/model` wechselt das Modell je Chat · Kernel-Funktion `send_telegram_message` für Agent-Nachrichten in den laufenden Chat. Details siehe `implemented.md`.
-
----
-
 ## 📝 Progress Tracking
 
 - ☐ = Not Started · 🔄 = In Progress · ✅ = Done (→ danach nach `implemented.md` verschieben)
@@ -273,5 +172,3 @@ Before implementing advanced features, please confirm:
 4. Task-Zeile aus `plan.md` löschen
 5. Eintrag in `implemented.md` (Format siehe W2)
 6. Erkenntnisse in passende Skill-/Instruction-Datei schreiben (W4)
-
-**Current Phase:** 1 | **Next Milestone:** Core App + i18n-Grundgerüst lauffähig mit LM Studio Chat

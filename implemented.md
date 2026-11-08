@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | 7.6 | Optionale Code-Signierung im Release-Pfad: das Pack-Skript und der Release-Workflow können signieren, wenn ein Zertifikat oder ein Signatur-Befehl hinterlegt ist – ohne Signier-Secrets bleibt der Release unverändert unsigniert | ✅ |
 | 2026-11-11 | 5.16 | Slash-Commands im Chat: `/` öffnet eine gefilterte Vorschlagsliste (Pfeiltasten/Tab/Escape/Enter), `/compact` fasst den Verlauf per LLM zusammen, `/new`, `/clear`, `/model`, `/agent`, `/help`; unbekannte Befehle werden nie gesendet | ✅ |
 | 2026-11-08 | UX-INPUT-MULTILINE | Das Eingabefeld im Chat ist mehrzeilig: es wächst mit dem Text (bis 160 px, danach scrollt es), Enter sendet, Shift+Enter fügt einen Zeilenumbruch ein | ✅ |
 | 2026-11-11 | 5.17 | Statusmeldungen beim Warten: nach ~600 ms erscheinen wechselnde, augenzwinkernde Zeilen in der Antwort-Blase, die mit dem ersten Text-Token verschwinden; bei laufendem Werkzeug neutrale Formulierung, bei aktivem Reasoning bleibt „Denkt nach …" führend | ✅ |
@@ -180,6 +181,13 @@
 ---
 
 ## Details
+
+### [2026-11-11] 7.6 – Code-Signing vorbereitet
+- **Status:** ✅
+- **Dateien:** `tools/Pack-Release.ps1` (neue Parameter `-SignParams`, `-SignTemplate`, `-CertificatePath`, `-CertificatePassword`, `-TimestampUrl`, `-AzureTrustedSignFile`, `-SkipSigning`; Helfer `Read-Setting`/`Resolve-SigningArguments`; `vpk pack` baut seine Argumente jetzt in `$packArguments`), `.github/workflows/release.yml` (Schritt *Prepare code signing* vor dem Packen)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1251/1251) · `tools/Test-Localization.ps1` ✅ · Syntaxprüfung `[Parser]::ParseFile` ✅ (0 Fehler) · `Resolve-SigningArguments` isoliert geprüft (keine Eingabe ⇒ „no signing secrets configured“, `-SignTemplate` ⇒ Template, `-SignParams` ohne `signtool` ⇒ Rückfall auf unsigniert, `-SkipSigning` ⇒ aus)
+- **Entscheidungen:** Signierung ist **optional und niemals blockierend** – fehlt das Zertifikat, fehlt `signtool` oder scheitert die Auflösung, packt `vpk` unsigniert weiter und schreibt den Grund ins Log bzw. als `::notice::` in den Workflow. Reihenfolge der Verfahren: `-SignTemplate` > `-AzureTrustedSignFile` > `-SignParams` (signtool). Alle Eingaben gibt es zusätzlich als Umgebungsvariable (`SIGNING_SIGNPARAMS`, `SIGNING_TEMPLATE`, `SIGNING_PFX_PATH`, `SIGNING_PFX_PASSWORD`, `SIGNING_TIMESTAMP_URL`, `SIGNING_AZURE_FILE`), damit der Workflow Signierung **allein durch Secrets** aktiviert – kein Workflow-Edit nötig, und derselbe Code läuft auf dem Linux-Runner (`--signTemplate` statt `signtool`). Zeitstempel-Default: `http://timestamp.digicert.com`.
+- **Gotchas:** Der Release läuft auf `ubuntu-latest`, dort existiert `signtool.exe` nicht – `Resolve-SigningArguments` prüft die Verfügbarkeit und degradiert statt zu werfen; für Linux-Signierung ist `--signTemplate` (z. B. `osslsigncode sign -in {{file}} -out {{file}}`) der richtige Weg. In PowerShell 5.1 beendet ein nicht escaptes `"` in einem doppelt gequoteten String den String; `"…`"$pw`""` erzeugt ein offenes Literal und **sechs** Folge-Parsefehler – Signier-Parameter deshalb mit Single-Quotes und `-f`-Formatierung bauen. Benötigte Secrets: `WINDOWS_SIGNING_CERTIFICATE_BASE64`, `WINDOWS_SIGNING_CERTIFICATE_PASSWORD`, optional `WINDOWS_SIGNING_TIMESTAMP_URL`, `WINDOWS_SIGNING_SIGNPARAMS`, `WINDOWS_SIGNING_TEMPLATE`.
 
 ### [2026-11-11] 5.16 – Slash-Commands im Chat
 - **Status:** ✅

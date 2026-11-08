@@ -113,6 +113,47 @@ jobs:
             --outputDir artifacts/releases \
           || echo "::warning::No previous release found - this release will not ship delta packages."
 
+      # Optional code signing (task 7.6). Nothing here activates unless the signing secrets exist:
+      # without them this step only logs a notice and the packages stay unsigned, so the workflow
+      # behaves exactly as before. Enabling signing therefore needs secrets only - no workflow edit:
+      #
+      #   WINDOWS_SIGNING_CERTIFICATE_BASE64  base64 of a .pfx (and WINDOWS_SIGNING_CERTIFICATE_PASSWORD)
+      #   WINDOWS_SIGNING_TIMESTAMP_URL       optional RFC 3161 timestamp server
+      #   WINDOWS_SIGNING_SIGNPARAMS          optional raw signtool parameters (Windows runners only)
+      #   WINDOWS_SIGNING_TEMPLATE            optional custom signing command, {{file}} is substituted
+      #                                       (works on this Linux runner, e.g. with osslsigncode)
+      #
+      # This job runs on ubuntu-latest, where signtool.exe does not exist. A certificate alone is
+      # imported and handed to tools/Pack-Release.ps1, which degrades to an unsigned package with a
+      # warning; set WINDOWS_SIGNING_TEMPLATE to actually sign here.
+      - name: Prepare code signing
+        env:
+          CERTIFICATE_BASE64: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD }}
+          TIMESTAMP_URL: ${{ secrets.WINDOWS_SIGNING_TIMESTAMP_URL }}
+          SIGNPARAMS: ${{ secrets.WINDOWS_SIGNING_SIGNPARAMS }}
+          SIGNTEMPLATE: ${{ secrets.WINDOWS_SIGNING_TEMPLATE }}
+        run: |
+          append() {
+            if [ -n "$2" ]; then echo "$1=$2" >> "$GITHUB_ENV"; fi
+          }
+
+          append SIGNING_TIMESTAMP_URL "$TIMESTAMP_URL"
+          append SIGNING_SIGNPARAMS "$SIGNPARAMS"
+          append SIGNING_TEMPLATE "$SIGNTEMPLATE"
+          append SIGNING_PFX_PASSWORD "$CERTIFICATE_PASSWORD"
+
+          if [ -n "$CERTIFICATE_BASE64" ]; then
+            certificate="${RUNNER_TEMP}/signing/certificate.pfx"
+            mkdir -p "$(dirname "$certificate")"
+            printf '%s' "$CERTIFICATE_BASE64" | base64 --decode > "$certificate"
+            chmod 600 "$certificate"
+            echo "SIGNING_PFX_PATH=$certificate" >> "$GITHUB_ENV"
+            echo "::notice::Signing certificate imported - packaging will try to sign."
+          else
+            echo "::notice::No signing certificate configured - the release stays unsigned."
+          fi
+
       - name: Create Velopack packages
         shell: pwsh
         run: |
