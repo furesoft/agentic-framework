@@ -30,6 +30,7 @@ public sealed class ModelCatalogService : IModelCatalogService, IDisposable
     private readonly IAppSettingsService _settings;
     private readonly IModelProviderCatalog? _providers;
     private readonly ILogger<ModelCatalogService>? _logger;
+    private readonly IModelMetadataSource? _metadata;
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
     private readonly TimeSpan _catalogTimeout;
@@ -43,8 +44,9 @@ public sealed class ModelCatalogService : IModelCatalogService, IDisposable
         IAppSettingsService settings,
         HttpClient? httpClient = null,
         ILogger<ModelCatalogService>? logger = null,
-        TimeSpan? catalogTimeout = null)
-        : this(settings, providers: null, httpClient, logger, catalogTimeout)
+        TimeSpan? catalogTimeout = null,
+        IModelMetadataSource? metadata = null)
+        : this(settings, providers: null, httpClient, logger, catalogTimeout, metadata)
     {
     }
 
@@ -57,18 +59,24 @@ public sealed class ModelCatalogService : IModelCatalogService, IDisposable
     /// <param name="httpClient">Client to use; a private instance is created when omitted.</param>
     /// <param name="logger">Optional logger.</param>
     /// <param name="catalogTimeout">Optional deadline override.</param>
+    /// <param name="metadata">
+    /// Snapshot of the public model database; when supplied, its capabilities, token limits and
+    /// prices fill in whatever the provider did not report itself.
+    /// </param>
     public ModelCatalogService(
         IAppSettingsService settings,
         IModelProviderCatalog? providers,
         HttpClient? httpClient = null,
         ILogger<ModelCatalogService>? logger = null,
-        TimeSpan? catalogTimeout = null)
+        TimeSpan? catalogTimeout = null,
+        IModelMetadataSource? metadata = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
         _settings = settings;
         _providers = providers;
         _logger = logger;
+        _metadata = metadata;
         _catalogTimeout = catalogTimeout ?? DefaultCatalogTimeout;
 
         if (httpClient is null)
@@ -159,7 +167,7 @@ public sealed class ModelCatalogService : IModelCatalogService, IDisposable
                 .ReadAsStringAsync(timeout.Token)
                 .ConfigureAwait(false);
 
-            var models = ParseModels(payload);
+            var models = Enrich(ParseModels(payload));
 
             _logger?.LogDebug("Model catalog reported {Count} model(s)", models.Count);
 
@@ -252,7 +260,7 @@ public sealed class ModelCatalogService : IModelCatalogService, IDisposable
                     {
                         models.Add(new ModelCatalogEntry(
                             text.Trim(),
-                            Capabilities: ModelCapabilities.Infer(text.Trim())));
+                            Capabilities: ModelCapabilities.Unknown));
                     }
 
                     continue;
@@ -278,13 +286,69 @@ public sealed class ModelCatalogService : IModelCatalogService, IDisposable
                     ReadString(entry, "owned_by"),
                     ReadPricing(entry),
                     ReadInt32(entry, "context_length"),
-                    ReadCapabilities(entry, name ?? id)));
+                    ReadCapabilities(entry)));
             }
 
             models.Sort(static (left, right) => string.CompareOrdinal(left.Id, right.Id));
 
             return models;
         }
+    }
+
+    /// <summary>
+    /// Complements each entry with the cached public model database: everything the provider
+    /// reported itself wins, and only the gaps are filled from the snapshot. An entry the snapshot
+    /// does not know keeps its capabilities <see cref="ModelCapabilities.Unknown"/>.
+    /// </summary>
+    /// <param name="models">Models as reported by the provider.</param>
+    /// <returns>The enriched list, unchanged when no snapshot is available.</returns>
+    private IReadOnlyList<ModelCatalogEntry> Enrich(IReadOnlyList<ModelCatalogEntry> models)
+    {
+        if (_metadata is null || models.Count == 0)
+        {
+            return models;
+        }
+
+        var enriched = new List<ModelCatalogEntry>(models.Count);
+        var enrichedCount = 0;
+
+        foreach (var model in models)
+        {
+            var known = _metadata.Find(model.Id);
+
+            if (known is null)
+            {
+                enriched.Add(model);
+
+                continue;
+            }
+
+            // The snapshot is the authoritative source: a capability the provider itself reported
+            // wins, everything else comes from the cached database. Nothing is guessed from the
+            // model name any more, so an unknown entry stays unknown instead of claiming a
+            // capability the model may not have.
+            var capabilities = model.Capabilities is { IsReported: true } reported
+                ? reported
+                : known.Capabilities ?? ModelCapabilities.Unknown;
+
+            enriched.Add(model with
+            {
+                DisplayName = model.DisplayName ?? known.Name,
+                Pricing = model.Pricing ?? known.Pricing,
+                ContextLength = model.ContextLength ?? known.ContextLength,
+                OutputLength = model.OutputLength ?? known.OutputLength,
+                Capabilities = capabilities,
+            });
+
+            enrichedCount++;
+        }
+
+        if (enrichedCount > 0)
+        {
+            _logger?.LogDebug("Model catalog enriched {Count} model(s) from the local snapshot", enrichedCount);
+        }
+
+        return enriched;
     }
 
     private static bool TryGetArray(JsonElement root, string property, out JsonElement array)
@@ -358,13 +422,13 @@ public sealed class ModelCatalogService : IModelCatalogService, IDisposable
     /// Reads the capabilities a provider publishes for one entry. Nothing here is standard, so
     /// every shape is optional: OpenRouter sends <c>architecture.input_modalities</c> plus
     /// <c>supported_parameters</c>, LM Studio's native listing a <c>type</c>, and an Ollama-shaped
-    /// entry a <c>capabilities</c> array. When none of them is present the capabilities are
-    /// inferred from the model name.
+    /// entry a <c>capabilities</c> array. When none of them is present the entry stays unknown and
+    /// the cached snapshot decides (see <see cref="Enrich"/>); the model name is not used as a
+    /// guess.
     /// </summary>
     /// <param name="entry">One model object of the listing.</param>
-    /// <param name="modelName">Name used for the inference fallback.</param>
     /// <returns>The capabilities of the entry, never <see langword="null"/>.</returns>
-    private static ModelCapabilities ReadCapabilities(JsonElement entry, string modelName)
+    private static ModelCapabilities ReadCapabilities(JsonElement entry)
     {
         var flags = ModelCapability.None;
         var reported = false;
@@ -446,12 +510,9 @@ public sealed class ModelCatalogService : IModelCatalogService, IDisposable
             }
         }
 
-        if (reported)
-        {
-            return new ModelCapabilities(flags, IsReported: true);
-        }
-
-        return ModelCapabilities.Infer(modelName);
+        return reported
+            ? new ModelCapabilities(flags, IsReported: true)
+            : ModelCapabilities.Unknown;
     }
 
     private static bool TryGetCapabilityArray(JsonElement parent, string property, out JsonElement array)

@@ -16,12 +16,16 @@ public sealed class ChatModelOption
     /// <param name="hint">Optional secondary text, e.g. the reason an entry cannot be used.</param>
     /// <param name="isUnavailable">Whether the provider no longer offers this model.</param>
     /// <param name="capabilities">What the model can do, when the provider reported it.</param>
+    /// <param name="contextLabel">Formatted context window, e.g. "128K", when it is known.</param>
+    /// <param name="priceLabel">Formatted reference price per million tokens, when it is known.</param>
     public ChatModelOption(
         string? modelId,
         string caption,
         string? hint = null,
         bool isUnavailable = false,
-        ModelCapabilities? capabilities = null)
+        ModelCapabilities? capabilities = null,
+        string? contextLabel = null,
+        string? priceLabel = null)
     {
         ArgumentNullException.ThrowIfNull(caption);
 
@@ -30,6 +34,8 @@ public sealed class ChatModelOption
         Hint = hint;
         IsUnavailable = isUnavailable;
         Capabilities = capabilities;
+        ContextLabel = contextLabel;
+        PriceLabel = priceLabel;
     }
 
     /// <summary>Gets the model identifier, or <see langword="null"/> when the agent model is used.</summary>
@@ -61,4 +67,16 @@ public sealed class ChatModelOption
 
     /// <summary>Gets a value indicating whether any capability icon is shown.</summary>
     public bool HasCapabilities => SupportsVision || SupportsReasoning || SupportsToolCalling;
+
+    /// <summary>Gets the formatted context window, or <see langword="null"/> when it is unknown.</summary>
+    public string? ContextLabel { get; }
+
+    /// <summary>Gets a value indicating whether a context window is shown.</summary>
+    public bool HasContextLabel => !string.IsNullOrEmpty(ContextLabel);
+
+    /// <summary>Gets the formatted reference price per million tokens.</summary>
+    public string? PriceLabel { get; }
+
+    /// <summary>Gets a value indicating whether a reference price is shown.</summary>
+    public bool HasPriceLabel => !string.IsNullOrEmpty(PriceLabel);
 }

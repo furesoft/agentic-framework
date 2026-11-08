@@ -31,6 +31,7 @@ public sealed partial class ChatViewModel : ViewModelBase
     private readonly IChatSessionStore _sessionStore;
     private readonly IClipboardWriter _clipboardWriter;
     private readonly IModelCatalogService _catalog;
+    private readonly IModelMetadataSource _metadata;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private readonly EventHandler _agentsChangedHandler;
     private readonly EventHandler<LlmAvailabilityChangedEventArgs> _availabilityHandler;
@@ -54,6 +55,10 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// <param name="sessionStore">Store that persists the conversations.</param>
     /// <param name="clipboardWriter">Clipboard used by the copy commands of a bubble.</param>
     /// <param name="catalog">Supplies the selectable models for the chooser above the input.</param>
+    /// <param name="metadata">
+    /// Local snapshot of the public model database. It is refreshed at most once a day and fills
+    /// in capabilities, context limits and prices the provider itself does not report.
+    /// </param>
     public ChatViewModel(
         ILocalizationService localization,
         ISemanticKernelService kernel,
@@ -61,7 +66,8 @@ public sealed partial class ChatViewModel : ViewModelBase
         ILlmAvailabilityService availability,
         IChatSessionStore sessionStore,
         IClipboardWriter clipboardWriter,
-        IModelCatalogService catalog)
+        IModelCatalogService catalog,
+        IModelMetadataSource metadata)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(kernel);
@@ -70,6 +76,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(sessionStore);
         ArgumentNullException.ThrowIfNull(clipboardWriter);
         ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(metadata);
 
         _localization = localization;
         _kernel = kernel;
@@ -78,6 +85,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         _sessionStore = sessionStore;
         _clipboardWriter = clipboardWriter;
         _catalog = catalog;
+        _metadata = metadata;
 
         // The localization service keeps culture handlers in a weak-reference list,
         // so a plain lambda/method group would be collected. Holding the delegate here
@@ -837,6 +845,10 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         try
         {
+            // Makes sure the chooser shows the capabilities of the current snapshot. The call is
+            // free as soon as the daily copy is loaded; a failed download keeps the old list.
+            await _metadata.RefreshAsync().ConfigureAwait(true);
+
             var result = await _catalog.GetModelsAsync().ConfigureAwait(true);
 
             _availableModels = result.IsSuccess ? result.Models : [];
@@ -884,7 +896,9 @@ public sealed partial class ChatViewModel : ViewModelBase
                 ModelOptions.Add(new ChatModelOption(
                     entry.Id,
                     entry.Caption,
-                    capabilities: entry.Capabilities));
+                    capabilities: entry.Capabilities,
+                    contextLabel: entry.ContextLabel,
+                    priceLabel: entry.PriceLabel));
             }
 
             // A model stored with the conversation stays listed even when the provider no longer

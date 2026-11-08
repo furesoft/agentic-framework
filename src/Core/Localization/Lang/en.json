@@ -58,6 +58,8 @@
   "Model.Capability.Vision": "Image understanding (vision)",
   "Model.Capability.Reasoning": "Thinks first (reasoning)",
   "Model.Capability.ToolCalling": "Tool calls (tools)",
+  "Model.Metadata.Context": "Context window in tokens",
+  "Model.Metadata.Price": "Reference price per 1M tokens",
   "Chat.Model.LoadFailed": "The models could not be loaded: {0}",
   "AgentEditor.Title": "Agent Editor",
   "AgentEditor.Description": "Create and edit local agent configurations.",

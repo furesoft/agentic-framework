@@ -89,6 +89,19 @@ public partial class ChatView : UserControl
 
     private void OnMessageChanged(object? sender, PropertyChangedEventArgs e) => ScrollToEnd();
 
+    /// <summary>
+    /// Keeps the reasoning block pinned to its newest line while the model is still thinking. Only a
+    /// growing extent triggers the scroll, so a manual scroll-up by the user is not fought back
+    /// until new text actually arrives.
+    /// </summary>
+    private void OnReasoningScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (e.ExtentDelta.Y > 0 && sender is ScrollViewer viewer)
+        {
+            viewer.ScrollToEnd();
+        }
+    }
+
     private void OnAdaptiveCardAction(object? sender, RoutedAdaptiveActionEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);

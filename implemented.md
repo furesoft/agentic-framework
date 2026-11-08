@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-08 | Model-Metadata | Modellauswahlen zeigen Kontextfenster ("128K") und Referenzpreis pro 1 Mio. Tokens ("$3.00 / $15.00"); die Angaben kommen aus einem lokal zwischengespeicherten models.dev-Snapshot, nicht mehr aus dem Modellnamen | ✅ |
 | 2026-11-08 | Chat-Scroll | Schwebende Pfeil-Buttons im Chat springen an den Anfang bzw. ans Ende der Nachrichtenliste; die Auto-Scroll-Verfolgung pausiert, sobald man hochscrollt | ✅ |
 | 2026-11-08 | 8.5 | Autostart: „Mit Windows starten“ (HKCU-Run-Eintrag) und „Minimiert starten“ (nur Infobereich, kein Hauptfenster) in den Einstellungen | ✅ |
 | 2026-11-08 | 2.7 | MCP-Server-Seite: Server per Befehl (stdio) oder URL (SSE) hinzufügen, Werkzeuge werden beim Verbinden erkannt und als Semantic-Kernel-Plugin registriert | ✅ |
@@ -117,6 +118,24 @@
   - `Click`-Handler im Code-Behind brauchen `Avalonia.Interactivity.RoutedEventArgs` – `Avalonia.Controls` allein reicht nicht (`CS0246`).
   - `ScrollChangedEventArgs` feuert auch, wenn nur das `Viewport` wächst (Fenster vergrößern); die Berechnung ist deshalb rein distanzbasiert und nicht an `e.ExtentDelta` gebunden.
   - `MaterialIcons.ChevronUp`/`ChevronDown` lösen sich beim **XAML-Compile** auf – fehlt ein Icon-Name, schlägt der Build fehl statt zur Laufzeit zu rendern.
+
+### [2026-11-08] Model-Metadata – Kontextfenster und Referenzpreise aus models.dev
+
+**Status:** ✅ (Build grün, 576 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien:** `src/Core/Models/ModelMetadata.cs` (neu), `src/Core/Interfaces/IModelMetadataSource.cs` (neu), `src/Core/Services/ModelsDevCatalogService.cs` (neu), `src/Core/Models/ModelCatalogEntry.cs`, `src/Core/Models/ModelCapabilities.cs`, `src/Core/Services/ModelCatalogService.cs`, `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/App/ViewModels/ChatModelOption.cs`, `src/App/ViewModels/ChatViewModel.cs`, `src/App/Views/ChatView.axaml`, `src/App/Views/SettingsView.axaml`, `src/Core/Localization/Lang/de.json` + `en.json`, `tests/.../ModelCatalogServiceTests.cs`, `tests/.../ModelsDevCatalogServiceTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (576/576) · `tools/Test-Localization.ps1` ✅ (281 referenzierte Keys, 2 Kataloge)
+- **Entscheidungen:**
+  - Fähigkeiten werden **nicht mehr aus dem Modellnamen geraten**. `ModelCapabilities.Infer` ist gelöscht: eine Quelle (Provider-Antwort oder Snapshot) muss es melden, sonst bleibt der Eintrag `Unknown`. Das verhindert Icons für Fähigkeiten, die ein Modell gar nicht hat.
+  - Der Snapshot liegt als `models-dev.json` neben der Settings-Datei (`AppSettingsPaths.ResolveDataDirectory`) und wird höchstens einmal pro Tag neu geladen; ein Fehlschlag lässt die alte Kopie stehen, damit die App offline vollständig funktioniert. `RefreshAsync` meldet nur, ob *irgendein* Snapshot nutzbar ist.
+  - Reihenfolge der Wahrheit: was der Provider selbst meldet gewinnt, Lücken füllt der Snapshot, Rest bleibt unbekannt. `ModelMetadata.Merge` vereinigt Fähigkeiten und nimmt die größeren Limits, damit ein Modell, das mehrere Provider führen, einmal beschrieben wird.
+  - `Find` läuft dreistufig: exakter Schlüssel, letztes Pfadsegment (lokale Server melden `llama-3.2-3b-instruct`, der Snapshot führt `meta-llama/llama-3.2-3b-instruct`), dann eine Token-Suche, bei der alle Suchtokens im Kandidaten vorkommen müssen und der kürzeste Treffer gewinnt.
+  - Preise werden als **Referenz** pro 1 Mio. Tokens angezeigt (`FormatPrice`), nicht als Abrechnung – die tatsächliche Abrechnung eines Requests bleibt MP.10.
+- **Gotchas:**
+  - `FormatCount` rundet auf zwei Nachkommastellen unter 10 und eine ab 10: `8192` wird `"8.19K"`, `131072` wird `"131.1K"`. Wer hier feste Werte testet, muss diese Regel kennen.
+  - `ModelPricing` speichert Beträge **pro Token**; die Anzeige multipliziert mit 1 000 000 und formatiert `"0.00"` ab 1, sonst `"0.####"`.
+  - Der Snapshot darf die Modellliste **nie** kaputt machen: fehlt er oder ist die Datei defekt, liefert `Parse` eine leere Map und `Enrich` gibt die Provider-Liste unverändert zurück.
+  - `ModelsDevCatalogService.Parse` akzeptiert zwei Formen (`{provider:{models:{…}}}` und flach) – tests decken beide ab, ein dritter Umbau der API darf nicht stillschweigend leer zurückgeben.
 
 ### [2026-11-08] 8.5 – Autostart mit minimiertem Start
 

@@ -206,7 +206,7 @@ public sealed class ModelCatalogServiceTests
     }
 
     [Fact]
-    public async Task GetModelsAsync_WithoutCapabilityFields_InfersFromName()
+    public async Task GetModelsAsync_WithoutCapabilityFields_KeepsCapabilitiesUnknown()
     {
         const string payload = """
             {
@@ -221,9 +221,10 @@ public sealed class ModelCatalogServiceTests
 
         var result = await catalog.GetModelsAsync();
 
+        // The name is not interpreted: only a provider or database statement counts as reported.
         var reasoner = Assert.Single(result.Models, entry => entry.Id == "deepseek-r1-distill-7b");
         Assert.True(reasoner.Capabilities!.IsReported is false);
-        Assert.True(reasoner.SupportsReasoning);
+        Assert.False(reasoner.SupportsReasoning);
 
         var unknown = Assert.Single(result.Models, entry => entry.Id == "some-random-model");
         Assert.Equal(ModelCapabilities.Unknown, unknown.Capabilities);
@@ -231,7 +232,7 @@ public sealed class ModelCatalogServiceTests
     }
 
     [Fact]
-    public async Task GetModelsAsync_PlainStringEntry_InfersCapabilities()
+    public async Task GetModelsAsync_PlainStringEntry_LeavesCapabilitiesUnknown()
     {
         const string payload = """
             [ "llava-llama3:8b" ]
@@ -242,7 +243,8 @@ public sealed class ModelCatalogServiceTests
         var result = await catalog.GetModelsAsync();
 
         var model = Assert.Single(result.Models);
-        Assert.True(model.SupportsVision);
+        Assert.False(model.SupportsVision);
+        Assert.Equal(ModelCapabilities.Unknown, model.Capabilities);
     }
 
     [Fact]
@@ -562,6 +564,94 @@ public sealed class ModelCatalogServiceTests
         Assert.Equal("http://localhost:11434/v1/models", requested?.ToString());
     }
 
+    [Fact]
+    public async Task GetModelsAsync_ProviderReportsNothing_FillsEntryFromSnapshot()
+    {
+        var metadata = new FakeMetadataSource(new ModelMetadata(
+            "llama-3.2-3b-instruct",
+            "Llama 3.2 3B Instruct",
+            new ModelCapabilities(ModelCapability.ToolCalling | ModelCapability.Vision, IsReported: true),
+            ContextLength: 131072,
+            OutputLength: 4096,
+            Pricing: new ModelPricing(0.000003m, 0.000015m)));
+
+        var catalog = CreateCatalog(_ => Json(HttpStatusCode.OK, LmStudioPayload), metadata: metadata);
+
+        var result = await catalog.GetModelsAsync();
+
+        var model = Assert.Single(result.Models, entry => entry.Id == "llama-3.2-3b-instruct");
+        Assert.Equal("Llama 3.2 3B Instruct", model.Caption);
+        Assert.True(model.SupportsToolCalling);
+        Assert.True(model.SupportsVision);
+        Assert.False(model.SupportsReasoning);
+        Assert.Equal(131072, model.ContextLength);
+        Assert.Equal(4096, model.OutputLength);
+        Assert.True(model.HasKnownCost);
+        Assert.Equal("131.1K", model.ContextLabel);
+        Assert.Equal("$3.00 / $15.00", model.PriceLabel);
+    }
+
+    [Fact]
+    public async Task GetModelsAsync_ProviderReportsCapabilities_KeepsProviderFlags()
+    {
+        const string payload = """
+            {
+              "data": [
+                { "id": "llama-3.2-3b-instruct", "supported_parameters": [ "reasoning" ] }
+              ]
+            }
+            """;
+
+        var metadata = new FakeMetadataSource(new ModelMetadata(
+            "llama-3.2-3b-instruct",
+            null,
+            new ModelCapabilities(ModelCapability.Vision, IsReported: true),
+            ContextLength: 131072,
+            OutputLength: null,
+            Pricing: null));
+
+        var catalog = CreateCatalog(_ => Json(HttpStatusCode.OK, payload), metadata: metadata);
+
+        var result = await catalog.GetModelsAsync();
+
+        var model = Assert.Single(result.Models);
+        Assert.True(model.SupportsReasoning);
+
+        // The provider said nothing about vision, so the snapshot may fill that gap; but its
+        // capability statement as a whole is not overruled.
+        Assert.False(model.SupportsVision);
+        Assert.Equal(131072, model.ContextLength);
+        Assert.Null(model.PriceLabel);
+    }
+
+    [Fact]
+    public void ModelCatalogEntry_Labels_UseCompactUnitsAndReferencePrices()
+    {
+        var entry = new ModelCatalogEntry(
+            "some-model",
+            ContextLength: 1_048_576,
+            Pricing: new ModelPricing(0.000003m, 0.000015m));
+
+        Assert.Equal("1.05M", entry.ContextLabel);
+        Assert.Equal("$3.00 / $15.00", entry.PriceLabel);
+        Assert.True(entry.HasContextLabel && entry.HasPriceLabel);
+
+        var unknown = new ModelCatalogEntry("bare-model");
+
+        Assert.Null(unknown.ContextLabel);
+        Assert.Null(unknown.PriceLabel);
+        Assert.False(unknown.HasContextLabel || unknown.HasPriceLabel);
+    }
+
+    [Fact]
+    public void ModelCatalogEntry_FormatCount_UsesUnitSuffixes()
+    {
+        Assert.Equal("512", ModelCatalogEntry.FormatCount(512));
+        Assert.Equal("8.19K", ModelCatalogEntry.FormatCount(8192));
+        Assert.Equal("128K", ModelCatalogEntry.FormatCount(128000));
+        Assert.Equal("1M", ModelCatalogEntry.FormatCount(1_000_000));
+    }
+
     private static HttpResponseMessage Json(HttpStatusCode statusCode, string payload)
         => new(statusCode)
         {
@@ -579,13 +669,15 @@ public sealed class ModelCatalogServiceTests
     private static ModelCatalogService CreateCatalog(
         Func<HttpRequestMessage, HttpResponseMessage> respond,
         Action<AppSettings>? configure = null,
-        TimeSpan? catalogTimeout = null)
-        => CreateCatalog((request, _) => Task.FromResult(respond(request)), configure, catalogTimeout);
+        TimeSpan? catalogTimeout = null,
+        IModelMetadataSource? metadata = null)
+        => CreateCatalog((request, _) => Task.FromResult(respond(request)), configure, catalogTimeout, metadata);
 
     private static ModelCatalogService CreateCatalog(
         Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond,
         Action<AppSettings>? configure = null,
-        TimeSpan? catalogTimeout = null)
+        TimeSpan? catalogTimeout = null,
+        IModelMetadataSource? metadata = null)
     {
         var settings = new AppSettings();
         settings.EnsureProviderProfiles();
@@ -595,7 +687,21 @@ public sealed class ModelCatalogServiceTests
             new FakeSettingsService(settings),
             new HttpClient(new StubHandler(respond)),
             logger: null,
-            catalogTimeout: catalogTimeout);
+            catalogTimeout: catalogTimeout,
+            metadata: metadata);
+    }
+
+    /// <summary>Answers lookups from a fixed set of entries, as the cached snapshot would.</summary>
+    private sealed class FakeMetadataSource(params ModelMetadata[] entries) : IModelMetadataSource
+    {
+        private readonly Dictionary<string, ModelMetadata> _entries = entries
+            .ToDictionary(entry => entry.Id, StringComparer.OrdinalIgnoreCase);
+
+        public Task<bool> RefreshAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(_entries.Count > 0);
+
+        public ModelMetadata? Find(string? modelId)
+            => modelId is null ? null : _entries.GetValueOrDefault(modelId);
     }
 
     private sealed class FakeSettingsService(AppSettings settings) : IAppSettingsService

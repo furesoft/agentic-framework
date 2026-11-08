@@ -59,6 +59,8 @@
   "Model.Capability.Vision": "Bildverständnis (Vision)",
   "Model.Capability.Reasoning": "Denkt nach (Reasoning)",
   "Model.Capability.ToolCalling": "Werkzeugaufrufe (Tools)",
+  "Model.Metadata.Context": "Kontextfenster in Tokens",
+  "Model.Metadata.Price": "Referenzpreis pro 1 Mio. Tokens",
   "AgentEditor.Title": "Agent-Editor",
   "AgentEditor.Description": "Lokale Agenten-Konfigurationen erstellen und bearbeiten.",
   "AgentEditor.Name": "Name",

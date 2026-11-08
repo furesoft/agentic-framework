@@ -150,6 +150,16 @@
                                                   IsVisible="{Binding SupportsToolCalling}"
                                                   ToolTip.Tip="{loc:Localize Model.Capability.ToolCalling}" />
                                     </StackPanel>
+                                    <TextBlock Text="{Binding ContextLabel}"
+                                               IsVisible="{Binding HasContextLabel}"
+                                               Opacity="0.6"
+                                               VerticalAlignment="Center"
+                                               ToolTip.Tip="{loc:Localize Model.Metadata.Context}" />
+                                    <TextBlock Text="{Binding PriceLabel}"
+                                               IsVisible="{Binding HasPriceLabel}"
+                                               Opacity="0.6"
+                                               VerticalAlignment="Center"
+                                               ToolTip.Tip="{loc:Localize Model.Metadata.Price}" />
                                 </StackPanel>
                             </DataTemplate>
                         </ComboBox.ItemTemplate>

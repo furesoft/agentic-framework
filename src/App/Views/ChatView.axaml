@@ -329,7 +329,8 @@
                                                       MaxHeight="180"
                                                       VerticalScrollBarVisibility="Auto"
                                                       HorizontalScrollBarVisibility="Disabled"
-                                                      Margin="16,0,0,0">
+                                                      Margin="16,0,0,0"
+                                                      ScrollChanged="OnReasoningScrollChanged">
                                             <SelectableTextBlock Text="{Binding Reasoning}"
                                                                  FontSize="12"
                                                                  FontStyle="Italic"
@@ -441,6 +442,16 @@
                                 <TextBlock Text="{Binding Hint}"
                                            IsVisible="{Binding HasHint}"
                                            Opacity="0.6" />
+                                <TextBlock Text="{Binding ContextLabel}"
+                                           IsVisible="{Binding HasContextLabel}"
+                                           Opacity="0.6"
+                                           VerticalAlignment="Center"
+                                           ToolTip.Tip="{loc:Localize Model.Metadata.Context}" />
+                                <TextBlock Text="{Binding PriceLabel}"
+                                           IsVisible="{Binding HasPriceLabel}"
+                                           Opacity="0.6"
+                                           VerticalAlignment="Center"
+                                           ToolTip.Tip="{loc:Localize Model.Metadata.Price}" />
                             </StackPanel>
                         </DataTemplate>
                     </ComboBox.ItemTemplate>

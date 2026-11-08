@@ -23,17 +23,17 @@ public enum ModelCapability
 }
 
 /// <summary>
-/// What a model can do, and whether the provider said so or it was guessed from the model name.
-/// There is no universal field: an OpenAI-compatible <c>/models</c> answer carries no
-/// capabilities at all, OpenRouter publishes <c>architecture.input_modalities</c> and
-/// <c>supported_parameters</c>, LM Studio publishes a <c>type</c> and Ollama a
-/// <c>capabilities</c> array. Anything a provider leaves out is inferred from the model name so
-/// the UI still has something to show.
+/// What a model can do, and whether the provider said so. There is no universal field: an
+/// OpenAI-compatible <c>/models</c> answer carries no capabilities at all, OpenRouter publishes
+/// <c>architecture.input_modalities</c> and <c>supported_parameters</c>, LM Studio publishes a
+/// <c>type</c> and Ollama a <c>capabilities</c> array. Whatever the provider leaves out is filled
+/// from the cached <c>models.dev</c> snapshot; a model neither source knows stays
+/// <see cref="Unknown"/> instead of guessing from the name.
 /// </summary>
 /// <param name="Flags">The capabilities the model has.</param>
 /// <param name="IsReported">
-/// Whether the provider stated the capabilities. When <see langword="false"/> the flags come from
-/// the model name, so "missing" means "not guessed", never "provider said no".
+/// Whether a source stated the capabilities. When <see langword="false"/> nothing is known
+/// about the model, so "missing" means "not known", never "provider said no".
 /// </param>
 public sealed record ModelCapabilities(ModelCapability Flags, bool IsReported)
 {
@@ -63,64 +63,4 @@ public sealed record ModelCapabilities(ModelCapability Flags, bool IsReported)
     public ModelCapabilities With(ModelCapability capability)
         => this with { Flags = Flags | capability };
 
-    /// <summary>
-    /// Guesses capabilities from a model id. Names are the only clue a plain OpenAI-compatible
-    /// server offers, so this recognises the well-known families and treats everything else as
-    /// unknown rather than guessing "no".
-    /// </summary>
-    /// <param name="modelId">Id (or display name) of the model.</param>
-    /// <returns>The inferred capabilities, reported as "not reported".</returns>
-    public static ModelCapabilities Infer(string? modelId)
-    {
-        if (string.IsNullOrWhiteSpace(modelId))
-        {
-            return Unknown;
-        }
-
-        var name = modelId.ToLowerInvariant();
-
-        // Model families that ship a projector / accept images.
-        ReadOnlySpan<string> visionMarkers =
-        [
-            "-vl", "vl-", "vision", "llava", "pixtral", "moondream", "minicpm-v", "internvl",
-            "gemma3", "gemma-3", "llama4", "llama-4", "qwen2-vl", "qwen2.5-vl", "qwen3-vl",
-            "gpt-4o", "gpt-4.1", "gpt-5", "claude-3", "claude-sonnet-4", "claude-opus-4",
-            "gemini-1.5", "gemini-2", "mistral-small-3", "phi-4-multimodal", "o3", "o4-mini",
-        ];
-
-        // Families that stream a reasoning trace before the answer.
-        ReadOnlySpan<string> reasoningMarkers =
-        [
-            "deepseek-r1", "deepseek-reasoner", "r1-", "-r1", "qwq", "reasoning", "thinking",
-            "qwen3", "qwq-32b", "magistral", "gpt-oss", "o1", "o3", "o4", "glm-4.5", "glm-5",
-            "gemini-2.5", "claude-3.7", "claude-sonnet-4", "claude-opus-4", "nemotron",
-        ];
-
-        var flags = ModelCapability.None;
-
-        if (ContainsAny(name, visionMarkers))
-        {
-            flags |= ModelCapability.Vision;
-        }
-
-        if (ContainsAny(name, reasoningMarkers))
-        {
-            flags |= ModelCapability.Reasoning;
-        }
-
-        return flags == ModelCapability.None ? Unknown : new ModelCapabilities(flags, IsReported: false);
     }
-
-    private static bool ContainsAny(string name, ReadOnlySpan<string> markers)
-    {
-        foreach (var marker in markers)
-        {
-            if (name.Contains(marker, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-}
