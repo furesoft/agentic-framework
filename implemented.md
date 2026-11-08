@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | BUG-TriggerThread | Start-`InvalidOperationException` (`The calling thread cannot access this object…`): Automationen und der Verfügbarkeits-Check aktualisieren ihre gebundenen Sammlungen jetzt über den Dispatcher | ✅ |
 | 2026-11-11 | TR-Tray-Delivery | Tray-Eintrag *Automationen*, Trigger-Ergebnisse gehen als reiner Modelltext raus, neue Zustelloption „An alle freigegebenen Chats“ (`telegram:*`) | ✅ |
 | 2026-11-11 | TR-Shutdown | Neue Auslöseart *Beim Beenden*: aktivierte Shutdown-Trigger laufen einmal beim Herunterfahren, mit begrenztem Zeitbudget | ✅ |
 | 2026-11-11 | TG-Typing-Proactive | Schreibt das Modell von sich aus in einen Telegram-Chat (Plugin oder Trigger-Ergebnis), steht vorher der Status „tippt …" | ✅ |
@@ -129,6 +130,29 @@
 ---
 
 ## Details
+
+### [2026-11-11] BUG-TriggerThread – Start-Exception durch Hintergrund-Updates der Automationen
+
+**Status:** ✅ (885 Tests grün, Build 0 Fehler)
+
+**Symptom:** Beim Start meldete der Debugger `System.InvalidOperationException` aus `Avalonia.Base.dll` – „The calling thread cannot access this object because a different thread owns it.“ – und eine `System.Threading.Tasks.TaskCanceledException` („A task was canceled.“).
+
+**Ursache:**
+- **InvalidOperationException:** Der Startup-Trigger (bzw. jeder Automations-Lauf) läuft per `Task.Run` auf dem Thread-Pool. Ruft das Modell dabei das eingebaute Plugin `Scheduling` auf, landet der Aufruf in `TriggerService.Save()` → `Changed` → `TriggersViewModel.Reload()`, das die gebundenen `ObservableCollection`s ohne Thread-Wechsel neu aufbaut. Gleiches Muster beim Verfügbarkeits-Check: `LlmAvailabilityService.RefreshAsync()` wird beim Start fire-and-forget mit `ConfigureAwait(false)` gestartet und meldet `AvailabilityChanged` vom Worker-Thread; `ChatViewModel.OnAvailabilityChanged` setzte daraufhin `IsServiceUnavailable` & Co. direkt – Avalonia-Bindings dürfen das nur auf dem UI-Thread.
+- **TaskCanceledException:** erwartete First-Chance-Ausnahme der Erreichbarkeitsprüfung – `LlmConnectionProbe` bricht die Anfrage nach 6 s per `CancelAfter` ab und fängt die Ausnahme selbst ab. Kein Fehler, nur Debugger-Rauschen.
+
+**Dateien:**
+- `src/App/ViewModels/TriggersViewModel.cs`
+- `src/App/ViewModels/ChatViewModel.cs`
+
+**Entscheidungen:**
+- **Marshalling im ViewModel, nicht im Core:** Core bleibt UI-frei. Die Handler prüfen `Dispatcher.UIThread.CheckAccess()` und posten sonst über `Dispatcher.UIThread.Post(...)` – dasselbe Muster wie in `McpServersViewModel`, `NotificationsViewModel` und `TelegramViewModel`.
+- **`Reload()` bleibt synchron:** Der Neuaufbau der Sammlungen selbst wurde nicht umgebaut, nur der Einstiegspunkt; so bleibt die Lesbarkeit erhalten und Tests, die `Reload` indirekt auslösen, ändern sich nicht.
+
+**Gotchas:**
+- `ITriggerService.Changed` wird **nicht** nur aus der UI ausgelöst: `SchedulingPlugin` schreibt mitten im Agenten-Lauf.
+- `ILlmAvailabilityService.AvailabilityChanged` kommt beim Start immer vom Thread-Pool (fire-and-forget + `ConfigureAwait(false)`); nur der „Erneut prüfen“-Knopf liefert auf dem UI-Thread.
+- Eine `TaskCanceledException` im Debugger-Output ist hier normal und wird vom Probe gefangen – nicht als Startfehler interpretieren.
 
 ### [2026-11-11] TR-Tray-Delivery – Tray-Sprung zu den Automationen & reine Trigger-Nachrichten
 

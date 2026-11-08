@@ -570,9 +570,21 @@ public sealed partial class ChatViewModel : ViewModelBase
 
     /// <summary>
     /// Mirrors the availability state into the page: the banner appears, the input is disabled and
-    /// the send command falls back to "cannot execute".
+    /// the send command falls back to "cannot execute". The state is also published from worker
+    /// threads (startup check, automations), so the refresh has to run on the UI thread.
     /// </summary>
     private void OnAvailabilityChanged(object? sender, LlmAvailabilityChangedEventArgs args)
+    {
+        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(ApplyAvailabilityState);
+            return;
+        }
+
+        ApplyAvailabilityState();
+    }
+
+    private void ApplyAvailabilityState()
     {
         OnPropertyChanged(nameof(IsServiceUnavailable));
         OnPropertyChanged(nameof(ServiceUnavailableMessage));

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia.Threading;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -68,8 +69,8 @@ public sealed partial class TriggersViewModel : ViewModelBase
         _scheduleParser = scheduleParser;
         _settings = settings;
         _cultureHandler = OnCultureChanged;
-        _triggersChangedHandler = (_, _) => Reload();
-        _agentsChangedHandler = (_, _) => ReloadAgents();
+        _triggersChangedHandler = OnTriggersChanged;
+        _agentsChangedHandler = OnAgentsChanged;
 
         _localization.CultureChanged += _cultureHandler;
         _triggers.Changed += _triggersChangedHandler;
@@ -599,6 +600,34 @@ public sealed partial class TriggersViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsNew));
         OnPropertyChanged(nameof(EditorHeading));
         OnPropertyChanged(nameof(SaveLabel));
+    }
+
+    /// <summary>
+    /// Rebuilds the list after the trigger store reported a change. The scheduling plugin can add
+    /// or change a trigger while an automation runs on a worker thread, so the rebuild is bounced
+    /// onto the UI thread before it touches the bound collections.
+    /// </summary>
+    private void OnTriggersChanged(object? sender, EventArgs e)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            Reload();
+            return;
+        }
+
+        Dispatcher.UIThread.Post(Reload);
+    }
+
+    /// <summary>Refreshes the agent chooser; the store can report from a worker thread, too.</summary>
+    private void OnAgentsChanged(object? sender, EventArgs e)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            ReloadAgents();
+            return;
+        }
+
+        Dispatcher.UIThread.Post(ReloadAgents);
     }
 
     private void Reload()
