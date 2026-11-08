@@ -139,6 +139,11 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **Core-Naht:** `IHostNotificationService` mit `NullHostNotificationService` + `TryAddSingleton`; Anzeigefehler werden geloggt, nie geworfen, Timeout/`onClose` ohne Klick ⇒ `NotificationResult.None`.
 - **Fragen ohne Chat:** `IUserDecisionService` (`UserDecisionService`) ist die **einzige** Stelle, die Frage → Antwort macht; `SemaphoreSlim(1,1)` serialisiert, Timeout (5 min) liefert „keine Antwort" als Text statt Ausnahme. Genutzt von `NotifyPlugin` (`ask_user`, `notify_user`) **und** von der Trigger-Bestätigung.
 - **Thread:** Aufrufe aus beliebigem Thread über `Dispatcher.UIThread` marshallen.
+- **Verlauf:** `NotificationHistoryService` schreibt `notifications.json` (max. 200). `Add` fügt vorn ein und **kürzt**; `TrimToCapacity` wirft zuerst die ältesten *gelesenen* Einträge weg und schützt so offene Entscheidungen (`IsOpenDecision`). Beim Laden **nicht** `.Take(capacity)` benutzen – sonst gehen offene Entscheidungen beim Neustart verloren.
+- **`OptionLabels`:** Verlauf speichert neben den Options-IDs auch die Button-Texte; ältere Dateien haben nur IDs, daher Fallback.
+- **Erneutes Anbieten:** `IOpenDecisionService.ReofferAsync()` (Core, testbar ohne Avalonia) liest offene Entscheidungen und zeigt sie über `IHostNotificationService` erneut; Antwort landet per `SetAnswer`. Beim Start als `_ = ReofferOpenDecisionsAsync()`.
+- **Benachrichtigungszentrum:** Seite `NotificationsView` + Tray-Untermenü (max. 5 Einträge + „öffnen"). `NotificationsViewModel.Reload()` filtert nach ungelesen; der `Changed`-Handler marschiert auf den UI-Thread (`CheckAccess()`/`Post`).
+- **Optionsknöpfe in verschachtelten `DataTemplates`:** unter kompilierten Bindings kein `$parent[...]` – jedes `NotificationOptionViewModel` hat ein eigenes `ChooseCommand`.
 
 ## Trigger & Scheduler (TR)
 

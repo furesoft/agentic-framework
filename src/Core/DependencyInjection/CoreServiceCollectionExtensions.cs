@@ -105,6 +105,13 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<ILocalizationService>(),
                 sp.GetService<ILogger<UserDecisionService>>()));
 
+        // Offers the decisions that were left open when the application last ended.
+        services.AddSingleton<IOpenDecisionService>(sp =>
+            new OpenDecisionService(
+                sp.GetRequiredService<INotificationHistoryService>(),
+                sp.GetRequiredService<IHostNotificationService>(),
+                sp.GetService<ILogger<OpenDecisionService>>()));
+
         // The run log of the automation feature; in memory only, it answers "what happened
         // recently" and is not meant as an audit trail across restarts.
         services.AddSingleton<ITriggerRunLog>(static _ => new TriggerRunLog());

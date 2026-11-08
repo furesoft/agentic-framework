@@ -135,6 +135,7 @@ public sealed class UserDecisionService : IUserDecisionService
                 Severity = request.Severity,
                 Source = request.Source,
                 Options = [.. request.Actions.Select(static action => action.Id)],
+                OptionLabels = [.. request.Actions.Select(static action => action.Text)],
             });
 
             NotificationResult result;

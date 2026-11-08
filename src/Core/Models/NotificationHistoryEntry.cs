@@ -33,6 +33,12 @@ public sealed class NotificationHistoryEntry
     /// <summary>Action identifiers the user could pick, in display order.</summary>
     public List<string> Options { get; set; } = [];
 
+    /// <summary>
+    /// Localized button texts belonging to <see cref="Options"/>, same order. Older files only hold
+    /// the identifiers; the notification centre then falls back to those.
+    /// </summary>
+    public List<string> OptionLabels { get; set; } = [];
+
     /// <summary>Chosen action identifier; <see langword="null"/> while unanswered.</summary>
     public string? Answer { get; set; }
 

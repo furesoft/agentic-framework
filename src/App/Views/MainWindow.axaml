@@ -84,6 +84,15 @@
             </pui:NavigationViewItem.Content>
         </pui:NavigationViewItem>
 
+        <pui:NavigationViewItem x:Name="NotificationsNavigationItem"
+                                Header="{loc:Localize Nav.Notifications}"
+                                Title="{loc:Localize Nav.Notifications}"
+                                Icon="{x:Static puiicons:MaterialIcons.BellOutline}">
+            <pui:NavigationViewItem.Content>
+                <views:NotificationsView DataContext="{Binding NotificationsPage}" />
+            </pui:NavigationViewItem.Content>
+        </pui:NavigationViewItem>
+
         <pui:NavigationViewItem Header="{loc:Localize Nav.Settings}"
                                 Title="{loc:Localize Nav.Settings}"
                                 Icon="{x:Static puiicons:MaterialIcons.CogOutline}">

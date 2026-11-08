@@ -1,0 +1,128 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:pui="using:PleasantUI.Controls"
+             xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
+             x:Class="AvaloniaAgentWorkspace.App.Views.NotificationsView"
+             x:DataType="vm:NotificationsViewModel">
+
+    <ScrollViewer Padding="24">
+        <StackPanel Spacing="24" MaxWidth="760" HorizontalAlignment="Left">
+
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding ListHeading}"
+                               FontSize="18"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{Binding UnreadCountText}"
+                                   Opacity="0.7"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding CountText}"
+                                   Opacity="0.7"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <CheckBox Content="{Binding UnreadOnlyLabel}"
+                              IsChecked="{Binding ShowUnreadOnly, Mode=TwoWay}" />
+                    <Button Content="{Binding MarkAllReadLabel}"
+                            Command="{Binding MarkAllReadCommand}"
+                            IsEnabled="{Binding HasUnread}" />
+                    <Button Content="{Binding ClearLabel}"
+                            Command="{Binding ClearCommand}"
+                            IsEnabled="{Binding HasEntries}" />
+                </StackPanel>
+
+                <TextBlock Text="{Binding EmptyState}"
+                           Opacity="0.5"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding !HasItems}" />
+
+                <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding HasItems}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:NotificationItemViewModel">
+                            <pui:PleasantBorder Margin="0,0,0,8">
+                                <StackPanel Margin="12" Spacing="8">
+
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                        <StackPanel Grid.Column="0" Spacing="2">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Text="{Binding TimeText}"
+                                                           FontSize="12"
+                                                           Opacity="0.6"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding SeverityText}"
+                                                           FontSize="12"
+                                                           Opacity="0.6"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Text="{loc:Localize Notifications.UnreadMark}"
+                                                           FontSize="12"
+                                                           Opacity="0.8"
+                                                           IsVisible="{Binding IsUnread}" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Title}"
+                                                       FontWeight="SemiBold"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+
+                                        <Button Grid.Column="1"
+                                                Content="{Binding MarkReadLabel}"
+                                                Command="{Binding MarkReadCommand}"
+                                                IsVisible="{Binding IsUnread}" />
+                                    </Grid>
+
+                                    <TextBlock Text="{Binding Message}"
+                                               FontSize="12"
+                                               Opacity="0.8"
+                                               TextWrapping="Wrap" />
+
+                                    <TextBlock Text="{Binding SourceText}"
+                                               FontSize="12"
+                                               Opacity="0.6"
+                                               IsVisible="{Binding HasSource}" />
+
+                                    <ItemsControl ItemsSource="{Binding Options}"
+                                                  IsVisible="{Binding HasOptions}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" Spacing="8" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:NotificationOptionViewModel">
+                                                <Button Content="{Binding Text}"
+                                                        Command="{Binding ChooseCommand}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <StackPanel Spacing="2" IsVisible="{Binding HasAnswer}">
+                                        <TextBlock Text="{Binding AnswerLabel}"
+                                                   FontSize="12"
+                                                   Opacity="0.6" />
+                                        <TextBlock Text="{Binding AnswerText}"
+                                                   FontSize="12"
+                                                   Opacity="0.9"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </pui:PleasantBorder>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

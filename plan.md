@@ -112,16 +112,6 @@ AvaloniaAgentWorkspace/
 
 ---
 
-## 🔔 Phase TN: Benachrichtigungen (Toasts) & Entscheidungen ohne Chat
-
-> **Ziel:** Die App läuft im Hintergrund (Tray, ggf. ohne Hauptfenster). Der Agent meldet sich per Toast, holt sich Zustimmung für heikle Aktionen und stellt Fragen – **ohne** dass der Chat geöffnet ist. UI-Baustein sind **Avalonias eigene Benachrichtigungen** (`Avalonia.Controls.Notifications`: `WindowNotificationManager`, `Notification`, `NotificationType`) – **kein** PleasantUI-`Snackbar`. Der Manager hängt an einem eigenen, immer vorhandenen `TopLevel`, damit Toasts auch bei geschlossenem Hauptfenster erscheinen.
-
-| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
-|---|------|--------|----------|--------------|---------------------|
-| TN.3 | Benachrichtigungszentrum: Verlauf im Tray-Menü und als Seite | ☐ | P1 | TN.1, TN.2 | Benachrichtigungen und Entscheidungen werden mit Zeitpunkt, Text und Ergebnis gespeichert; die Liste ist längenbegrenzt, die ältesten fliegen raus · das Tray-Menü zeigt die letzten Einträge samt Ungelesen-Zähler und öffnet beim Klick die App · eine Seite „Benachrichtigungen" listet den Verlauf, filtert nach ungelesen und erlaubt das nachträgliche Beantworten offener Entscheidungen sowie „alle als gelesen" · unbeantwortete Entscheidungen bleiben nach einem Neustart erhalten und werden beim Start erneut angeboten · der Zähler wird live aktualisiert · alle Texte lokalisiert · Tests für Speicherung und Begrenzung grün |
-
----
-
 ## 🔊 Phase TS: Sprachausgabe (Vorlesen)
 
 > **Ziel:** Antworten lassen sich auf Wunsch vorlesen – auf Knopfdruck je Nachricht und optional automatisch nach jeder Antwort. `Core` bleibt frei von UI- und Plattform-Abhängigkeiten.

@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -30,8 +32,14 @@ public partial class App : Application
     // The tray menu entries are kept so a runtime culture change can retitle them.
     private NativeMenuItem? _overlayMenuItem;
     private NativeMenuItem? _agentsMenuItem;
+    private NativeMenuItem? _notificationsMenuItem;
     private NativeMenuItem? _mainWindowMenuItem;
     private NativeMenuItem? _exitMenuItem;
+
+    // The notification submenu mirrors the history; it is rebuilt whenever the history reports a
+    // change, which also updates the unread counter in its header.
+    private INotificationHistoryService? _notificationHistory;
+    private IClassicDesktopStyleApplicationLifetime? _desktop;
 
     // The agent submenu mirrors the agent store; it is rebuilt whenever the store reports a change.
     private IAgentConfigStore? _agentStore;
@@ -73,6 +81,10 @@ public partial class App : Application
         // Automations start with the application: a trigger is not bound to an open window, so a
         // schedule has to fire even while the shell window sits in the notification area.
         _services.GetRequiredService<ITriggerScheduler>().Start();
+
+        // Decisions that were left unanswered when the application last ended are offered again;
+        // the asking caller is gone, so only the history records the answer.
+        _ = ReofferOpenDecisionsAsync();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -147,6 +159,7 @@ public partial class App : Application
         services.AddSingleton<PluginManagerViewModel>();
         services.AddSingleton<McpServersViewModel>();
         services.AddSingleton<TriggersViewModel>();
+        services.AddSingleton<NotificationsViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
@@ -226,6 +239,9 @@ public partial class App : Application
         // One submenu entry per stored agent, each opening the overlay on that agent.
         var agentsItem = new NativeMenuItem { Menu = new NativeMenu() };
 
+        // The last notifications, so the history is reachable without opening the shell window.
+        var notificationsItem = new NativeMenuItem { Menu = new NativeMenu() };
+
         var mainWindowItem = new NativeMenuItem();
         mainWindowItem.Click += (_, _) => ShowMainWindow(desktop);
 
@@ -235,14 +251,17 @@ public partial class App : Application
         var menu = new NativeMenu();
         menu.Items.Add(overlayItem);
         menu.Items.Add(agentsItem);
+        menu.Items.Add(notificationsItem);
         menu.Items.Add(mainWindowItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(exitItem);
 
         _overlayMenuItem = overlayItem;
         _agentsMenuItem = agentsItem;
+        _notificationsMenuItem = notificationsItem;
         _mainWindowMenuItem = mainWindowItem;
         _exitMenuItem = exitItem;
+        _desktop = desktop;
 
         _trayIcon = new TrayIcon
         {
@@ -263,8 +282,16 @@ public partial class App : Application
             _agentStore.AgentsChanged += OnAgentsChanged;
         }
 
+        _notificationHistory = _services?.GetService<INotificationHistoryService>();
+
+        if (_notificationHistory is not null)
+        {
+            _notificationHistory.Changed += OnNotificationHistoryChanged;
+        }
+
         ApplyTrayTexts();
         RebuildAgentMenu();
+        RebuildNotificationMenu();
 
         TrayIcon.SetIcons(this, new TrayIcons { _trayIcon });
     }
@@ -382,6 +409,126 @@ public partial class App : Application
         }
     }
 
+    private void OnNotificationHistoryChanged(object? sender, EventArgs e) =>
+        Dispatcher.UIThread.Post(RebuildNotificationMenu);
+
+    /// <summary>
+    /// Mirrors the newest entries of the history into the tray submenu and puts the unread count
+    /// into its header. A click opens the shell window on the notification page; without entries
+    /// the submenu holds a single disabled hint so it never opens empty.
+    /// </summary>
+    private void RebuildNotificationMenu()
+    {
+        if (_localization is null || _notificationsMenuItem?.Menu is not { } menu)
+        {
+            return;
+        }
+
+        menu.Items.Clear();
+
+        var entries = _notificationHistory?.Entries ?? [];
+
+        UpdateNotificationMenuHeader();
+
+        if (entries.Count == 0)
+        {
+            menu.Items.Add(new NativeMenuItem
+            {
+                Header = _localization["Tray.Notifications.Empty"],
+                IsEnabled = false,
+            });
+
+            return;
+        }
+
+        // Five entries keep the menu short; the full history lives on the page.
+        foreach (var entry in entries.Take(MaxTrayNotifications))
+        {
+            var header = entry.Title;
+
+            if (string.IsNullOrWhiteSpace(header))
+            {
+                header = entry.Message;
+            }
+
+            header = Truncate(header, 60);
+
+            if (!entry.IsRead)
+            {
+                header = "• " + header;
+            }
+
+            var item = new NativeMenuItem { Header = header };
+            item.Click += (_, _) => OpenNotificationsPage();
+            menu.Items.Add(item);
+        }
+
+        menu.Items.Add(new NativeMenuItemSeparator());
+
+        var openItem = new NativeMenuItem { Header = _localization["Tray.Notifications.Open"] };
+        openItem.Click += (_, _) => OpenNotificationsPage();
+        menu.Items.Add(openItem);
+    }
+
+    /// <summary>Number of entries the tray submenu shows.</summary>
+    private const int MaxTrayNotifications = 5;
+
+    private static string Truncate(string text, int maxLength)
+    {
+        var singleLine = text.ReplaceLineEndings(" ").Trim();
+
+        return singleLine.Length <= maxLength
+            ? singleLine
+            : singleLine[..(maxLength - 1)] + "…";
+    }
+
+    private void UpdateNotificationMenuHeader()
+    {
+        if (_localization is null || _notificationsMenuItem is null)
+        {
+            return;
+        }
+
+        var unread = _notificationHistory?.UnreadCount ?? 0;
+
+        _notificationsMenuItem.Header = unread > 0
+            ? _localization.Get("Tray.Notifications", unread)
+            : _localization["Tray.Notifications.None"];
+    }
+
+    /// <summary>Opens the shell window and selects the notification centre.</summary>
+    private void OpenNotificationsPage()
+    {
+        if (_desktop is null)
+        {
+            return;
+        }
+
+        ShowMainWindow(_desktop);
+        _mainWindow?.ShowNotificationsPage();
+    }
+
+    /// <summary>
+    /// Offers the decisions that were still open when the application last ended. Runs in the
+    /// background so a slow answer does not delay the start.
+    /// </summary>
+    private async Task ReofferOpenDecisionsAsync()
+    {
+        if (_services?.GetService<IOpenDecisionService>() is not { } service)
+        {
+            return;
+        }
+
+        try
+        {
+            await service.ReofferAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _services?.GetService<ILogger<App>>()?.LogWarning(ex, "Open decisions could not be offered again.");
+        }
+    }
+
     private void OnOverlayClosed(object? sender, EventArgs e)
     {
         if (_overlayWindow is not null)
@@ -473,6 +620,10 @@ public partial class App : Application
         {
             _mainWindowMenuItem.Header = _localization["Tray.ShowMainWindow"];
         }
+
+        // The header carries the unread count, so it depends on the history and is refreshed
+        // together with the submenu.
+        UpdateNotificationMenuHeader();
 
         if (_exitMenuItem is not null)
         {

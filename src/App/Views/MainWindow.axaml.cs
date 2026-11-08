@@ -59,6 +59,14 @@ public partial class MainWindow : PleasantWindow
         MainNavigationView.SelectedItem = selected;
     }
 
+    /// <summary>
+    /// Selects the notification centre, so the tray menu can jump straight to the history.
+    /// </summary>
+    public void ShowNotificationsPage()
+    {
+        MainNavigationView.SelectedItem = NotificationsNavigationItem;
+    }
+
     /// <inheritdoc />
     protected override void OnClosed(EventArgs e)
     {

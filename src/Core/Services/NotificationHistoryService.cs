@@ -87,11 +87,7 @@ public sealed class NotificationHistoryService : INotificationHistoryService
         lock (_gate)
         {
             _entries.Insert(0, entry);
-
-            if (_entries.Count > _capacity)
-            {
-                _entries.RemoveRange(_capacity, _entries.Count - _capacity);
-            }
+            TrimToCapacity();
         }
 
         Persist();
@@ -197,6 +193,34 @@ public sealed class NotificationHistoryService : INotificationHistoryService
         RaiseChanged();
     }
 
+    /// <summary>
+    /// Enforces the capacity but never drops a decision that is still waiting for an answer: such an
+    /// entry has to survive a restart, otherwise the question would be lost for good. Older read
+    /// entries leave first; if only open decisions remain, the oldest of those goes as well so the
+    /// list stays bounded.
+    /// </summary>
+    private void TrimToCapacity()
+    {
+        if (_entries.Count <= _capacity)
+        {
+            return;
+        }
+
+        // Oldest first, because the newest entry was just inserted at index 0.
+        for (var index = _entries.Count - 1; index >= 0 && _entries.Count > _capacity; index--)
+        {
+            if (!_entries[index].IsOpenDecision)
+            {
+                _entries.RemoveAt(index);
+            }
+        }
+
+        for (var index = _entries.Count - 1; index >= 0 && _entries.Count > _capacity; index--)
+        {
+            _entries.RemoveAt(index);
+        }
+    }
+
     /// <summary>Reads the document once; a missing or unreadable file yields an empty history.</summary>
     private void EnsureLoaded()
     {
@@ -232,7 +256,8 @@ public sealed class NotificationHistoryService : INotificationHistoryService
                     return;
                 }
 
-                _entries.AddRange(stored.Where(static entry => entry is not null).Take(_capacity));
+                _entries.AddRange(stored.Where(static entry => entry is not null));
+                TrimToCapacity();
             }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
             {

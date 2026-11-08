@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-08 | TN.3 | Benachrichtigungszentrum: Verlauf im Tray-Menü und als Seite | ✅ |
 | 2026-11-08 | Global-Prompt | Eigene Anweisungen für alle Agenten: ein Freitextfeld in den Einstellungen, das jedem Agenten zusätzlich vor dessen eigenem Systemprompt mitgegeben wird (Antwortsprache, Stil, dauerhafte Vorgaben), inkl. „Vorlage einfügen" | ✅ |
 | 2026-11-08 | TR.3 | Trigger-Verwaltung: Seite zum Anlegen, Bearbeiten, Aktivieren, Löschen und sofortigen Ausführen von Triggern mit Vorschau des nächsten Feuerns und Inline-Validierung | ✅ |
 | 2026-11-08 | TR.2 | Trigger-Ausführung: Läufe gehen durch den normalen Chat-/Tool-Pfad, im Modus *Bestätigen* fragt vorher ein Toast, Ablehnung/Timeout wird als „übersprungen" protokolliert | ✅ |
@@ -110,6 +111,23 @@
 ---
 
 ## Details
+
+### [2026-11-08] TN.3 – Benachrichtigungszentrum (Verlauf, Seite, erneutes Anbieten)
+
+**Status:** ✅ (Build grün, 752 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien:** `src/Core/Interfaces/IOpenDecisionService.cs` (neu), `src/Core/Services/OpenDecisionService.cs` (neu), `src/Core/Models/NotificationHistoryEntry.cs`, `src/Core/Services/NotificationHistoryService.cs`, `src/Core/Services/UserDecisionService.cs`, `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/App/ViewModels/NotificationsViewModel.cs` (neu), `src/App/ViewModels/NotificationItemViewModel.cs` (neu), `src/App/Views/NotificationsView.axaml` + `.axaml.cs` (neu), `src/App/ViewModels/MainViewModel.cs`, `src/App/Views/MainWindow.axaml` + `.axaml.cs`, `src/App/App.axaml.cs`, `src/Core/Localization/Lang/de.json` + `en.json`, `tests/.../NotificationCenterTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (752/752, 14 neue) · `tools/Test-Localization.ps1` ✅ (ExitCode 0)
+- **Entscheidungen:**
+  - **`OptionLabels` im Verlauf:** Der Verlauf speichert jetzt auch die Button-Texte. Ein erneut angebotener Toast darf nicht die nackten IDs (`yes`/`no`) zeigen; ältere Dateien fallen auf die IDs zurück.
+  - **Kürzen schützt offene Entscheidungen:** `TrimToCapacity` wirft zuerst die ältesten *gelesenen* Einträge weg. Sonst könnte ein voller Verlauf eine unbeantwortete Frage stillschweigend löschen – genau die soll aber den Neustart überleben.
+  - **Erneutes Anbieten aus Core, nicht aus der UI:** `IOpenDecisionService.ReofferAsync` liest den Verlauf und geht über `IHostNotificationService`. Damit ist das Verhalten ohne Avalonia testbar und läuft beim Start im Hintergrund.
+  - **Verlauf-Ereignisse werden auf den UI-Thread marschiert:** Benachrichtigungen entstehen auch in Hintergrund-Threads (Trigger, Plugin); `OnHistoryChanged` prüft `CheckAccess()` und postet sonst.
+  - **Eigenes Kommando pro Optionsknopf:** Verschachtelte `DataTemplates` mit `ItemsControl` verbieten `$parent[...]`-Bindings unter kompilierten Bindings – deshalb hat `NotificationOptionViewModel` ein eigenes `ChooseCommand`.
+  - **Tray zeigt höchstens fünf Einträge plus „Benachrichtigungen öffnen":** Der Verlauf als Seite ist der vollständige Ort; ein 200-Zeilen-Untermenü wäre unbenutzbar.
+- **Gotchas:**
+  - Severity-Keys (`Notifications.Severity.*`) werden dynamisch zusammengesetzt und erscheinen deshalb im Lokalisierungs-Check als „never referenced" – erwartet.
+  - `NotificationHistoryService` lud vorher mit `.Take(_capacity)`; beim Laden darf nicht mehr stumpf abgeschnitten werden, sonst gehen offene Entscheidungen beim Neustart verloren.
 
 ### [2026-11-08] Global-Prompt – Eigene Anweisungen für alle Agenten
 
