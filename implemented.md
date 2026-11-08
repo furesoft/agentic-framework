@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | FIX-VISIONGATE | Bilder aus dem Chat gehen jetzt an das Modell, das wirklich antwortet – Vision-Prüfung folgt dem Agent-/Sitzungs-Modell statt nur dem Profil | ✅ |
 | 2026-11-11 | TOOL-IMG | Bilder aus Werkzeug-Ergebnissen erreichen den Benutzer: Screenshot als Bild in der Chat-Blase und als Foto im Telegram-Chat | ✅ |
 | 2026-11-11 | PLUGIN-DESC | Jedes eingebaute Plugin hat eine lokalisierte Beschreibung im Plugin-Manager | ✅ |
 | 2026-11-11 | TD.1–TD.4 | Aufgabenübersicht im Chat: `TodoList` je Sitzung, Werkzeug `todo_write` (Plugin `Tasks`), einklappbare Karte über dem Eingabefeld, Systemprompt-Hinweis | ✅ |
@@ -152,6 +153,24 @@
 ---
 
 ## Details
+
+### [2026-11-11] FIX-VISIONGATE – Bilder gehen an das Modell, das antwortet
+
+**Status:** ✅ (Build 0 Fehler, 967 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** Ein in den Chat gezogenes Bild wurde vom Modell mit „image cannot be displayed here“ quittiert, obwohl ein bildfähiges Modell gewählt war. Ursache war nicht die Übertragung, sondern das Gate davor.
+
+**Geänderte Dateien:** `src/Core/Services/SemanticKernelService.cs`.
+
+**Ursache:** `AddUserMessage` entschied über `SupportsVision()`, und das fragte ausschließlich den Snapshot zu `IModelProviderCatalog.ActiveProfile.Model`. Der Request kann aber ein anderes Modell nutzen: `AgentConfig.Model` trägt zusätzlich den Modell-Override der Sitzung aus dem Modellwähler (`ChatViewModel.ResolveRequestAgent`). Wer im Chat ein bildfähiges Modell auswählte, bekam deshalb weiterhin den Platzhalter „das aktive Modell kann keine Bilder lesen“ statt des Bildes.
+
+**Entscheidungen:**
+- **Ein Blick auf das antwortende Modell:** `ResolveAnswerModel(agent)` bestimmt das effektive Modell (Agent-Modell, sonst Profil-Modell); `BuildChatHistory` reicht es an `AddUserMessage(…, answerModel)` und `SupportsVision(modelId)` weiter. Damit gilt dieselbe Reihenfolge wie in `CreateExecutionSettings`.
+- **Kein Raten aus dem Namen:** Ein unbekanntes Modell bleibt weiterhin „kann keine Bilder“ – die Regel aus `ModelCapabilities` („nicht vom Namen raten“) wird bewusst nicht aufgeweicht.
+
+**Gotchas:**
+- Die Vision-Prüfung muss zur Modellwahl passen, sonst zeigt die Modellliste ein Vision-Abzeichen, während der Chat das Bild wegwirft.
+- Der Guard des Plugins `Window` (`supportsVision`) bekommt keinen Request-Kontext und prüft deshalb weiterhin das Profil-Modell – dort ist es eine Vorab-Sicherung, kein Gate über die tatsächliche Anfrage.
 
 ### [2026-11-11] TOOL-IMG – Bilder aus Werkzeug-Ergebnissen beim Benutzer anzeigen
 

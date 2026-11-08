@@ -516,6 +516,12 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     {
         var history = new ChatHistory();
 
+        // A picture may only be handed over when the model that answers reads images, and the
+        // answer can come from an agent or from a model chosen for the session - not from the
+        // profile. Asking the profile would describe every picture to a vision model the moment
+        // the user picks one in the chooser.
+        var answerModel = ResolveAnswerModel(agent);
+
         foreach (var message in messages)
         {
             switch (message.Role)
@@ -530,7 +536,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                     history.Add(new ChatMessageContent(AuthorRole.Tool, message.Content));
                     break;
                 default:
-                    AddUserMessage(history, message);
+                    AddUserMessage(history, message, answerModel);
                     break;
             }
         }
@@ -593,7 +599,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     /// </remarks>
     /// <param name="history">Conversation to append to.</param>
     /// <param name="message">Message to add.</param>
-    private void AddUserMessage(ChatHistory history, ChatMessageModel message)
+    /// <param name="answerModel">Identifier of the model that answers this request.</param>
+    private void AddUserMessage(ChatHistory history, ChatMessageModel message, string? answerModel)
     {
         var images = message.Attachments?.Where(static attachment =>
             attachment.Kind == ChatAttachmentKind.Image).ToList();
@@ -604,7 +611,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
             return;
         }
 
-        var supportsVision = SupportsVision();
+        var supportsVision = SupportsVision(answerModel);
         var items = new ChatMessageContentItemCollection { new TextContent(message.Content) };
 
         foreach (var image in images)
@@ -646,16 +653,26 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         => _localization?.Get("Chat.Attachment.ImageNotSupported", attachment.FileName)
            ?? $"[{attachment.FileName}]";
 
-    /// <summary>Tells whether the active model reads pictures according to the local model database.</summary>
+    /// <summary>Tells whether a model reads pictures according to the local model database.</summary>
+    /// <param name="modelId">Identifier of the answering model, or <see langword="null"/> for the profile one.</param>
     /// <returns><see langword="true"/> when the model supports vision.</returns>
-    private bool SupportsVision()
+    private bool SupportsVision(string? modelId)
     {
         if (_metadata is null)
         {
             return false;
         }
 
-        var model = _providers.ActiveProfile.Model;
+        var model = string.IsNullOrWhiteSpace(modelId) ? _providers.ActiveProfile.Model : modelId;
         return _metadata.Find(model)?.EffectiveCapabilities.SupportsVision == true;
     }
+
+    /// <summary>
+    /// Resolves the identifier of the model that answers a request: an agent may name its own, and
+    /// an empty name keeps the globally configured model.
+    /// </summary>
+    /// <param name="agent">Agent of the request, or <see langword="null"/> for a plain chat.</param>
+    /// <returns>The model identifier, possibly <see langword="null"/> when nothing is configured.</returns>
+    private string? ResolveAnswerModel(AgentConfig? agent)
+        => string.IsNullOrWhiteSpace(agent?.Model) ? _providers.ActiveProfile.Model : agent!.Model.Trim();
 }
