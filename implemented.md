@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | 5.10 | Adaptive Cards: tolerante Erkennung – `"type": "card"`/`"adaptivecard"`, erfundene oder fehlende `$schema`, fehlende `version` und Karten ohne Fence im Fließtext werden jetzt gerendert statt als JSON-Codeblock zu erscheinen | ✅ |
 | 2026-11-11 | 5.4 | Tool-Ausführungs-Logs: jede Werkzeugausführung erscheint als einklappbares Akkordeon in der Chat-Blase (Funktion, Parameter, Ergebnis, Dauer, Status) und überlebt einen Neustart | ✅ |
 | 2026-11-11 | 5.13 | Anhänge im Chat: Knopf und Drag & Drop hängen Bilder und Textdateien an, Chips lassen sich entfernen, nur Modelle mit Bildverständnis bekommen den Knopf | ✅ |
 | 2026-11-11 | 5.14 | Bilder einfügen (Strg+V, Dateiauswahl, Drag & Drop) und als Vorschaubild in der Chat-Blase rendern, per Klick vergrößerbar | ✅ |
@@ -172,6 +173,13 @@
 ---
 
 ## Details
+
+### [2026-11-11] 5.10 – Adaptive Cards: tolerante Erkennung
+- **Status:** ✅
+- **Dateien:** `src/Core/Cards/AdaptiveCardParser.cs`, `tests/AvaloniaAgentWorkspace.Tests/AdaptiveCardParserTests.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1178/1178, davon 12 neue Parser-Tests)
+- **Entscheidungen:** `LooksLikeCard` (verlangte exakt `"type": "AdaptiveCard"`) ist durch `Normalize(json, requireContent)` ersetzt: Der Kopf wird **vor** dem Deserialisieren zurechtgebogen – `type` aus `AdaptiveCard`/`card`/`adaptivecard` (case-insensitive) wird auf `AdaptiveCard` gesetzt, ein fehlendes oder erfundenes `$schema` auf `http://adaptivecards.io/schemas/adaptive-card.json`, eine fehlende/leere `version` auf `1.5`. Unbekannte Top-Level-Felder (z. B. `title`) bleiben stehen und werden von der Bibliothek ignoriert. `Extract` arbeitet jetzt in **einem** sequenziellen Durchlauf: Freitext zwischen Fences wird als Region zusammen gescannt (`ExtractInlineCards` mit `FindObjectEnd`, klammerbilanziert und stringbewusst), damit eine Karte auch **ohne Fence im Fließtext** erkannt wird und Text und Karten in **Dokumentreihenfolge** bleiben. Für Objekte im Fließtext gilt zusätzlich `requireContent` (`body` oder `actions` muss vorhanden sein), damit `{ "type": "card" }` in normaler Prosa kein Fehltreffer wird.
+- **Gotchas:** Ein **nicht geschlossener** Fence darf nicht in die Inline-Erkennung rutschen – sonst „verschluckt" der Parser eine Karte, die bewusst als Codeblock gezeigt werden soll (`Extract_UnterminatedFence_KeepsLinesVerbatim`). Der Rest des Dokuments wird in diesem Fall verbatim übernommen. Ungültiges JSON bleibt als Codeblock sichtbar (kein stiller Verlust). Im `AdaptiveCards`-Paket heißt der Textblock `AdaptiveTextBlock`, nicht `TextBlock` (CS0234 in Tests).
 
 ### [2026-11-11] 5.4 – Tool-Ausführungs-Logs als Akkordeons
 - **Status:** ✅
