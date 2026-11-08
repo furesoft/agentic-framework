@@ -132,6 +132,29 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **Dialog:** `IToolApprovalPrompt` (Core-Interface) mit `NullToolApprovalPrompt` als `TryAddSingleton`-Fallback (lehnt ab); die App ersetzt das durch `PleasantToolApprovalPrompt` + `ToolApprovalDialogView` (Muster siehe *ContentDialog-Muster mit Ergebnis*).
 - **Auswahl-Binding:** `ToolApprovalOptions.All` ist deckungsgleich mit den Enum-Werten, Anzeige über `SelectedIndex` (nie `SelectedItem`) – dieselbe Regel wie bei der Reasoning-Stufe.
 
+## Benachrichtigungen & Entscheidungen (TN)
+
+- **Avalonias eigene Toasts:** `Avalonia.Controls.Notifications.WindowNotificationManager` (NICHT PleasantUI-`Snackbar`) – er funktioniert auch ohne PleasantUI-Fenster.
+- **Eigenes Host-`TopLevel`:** `NotificationHostWindow` bleibt am Leben und wird nur versteckt. Wird es zerstört, verliert der Manager seine Position; vor dem ersten `Show` muss das Fenster geladen sein. Der Manager ist **kein** DI-Dienst von Avalonia – in `App.axaml.cs` erzeugen und in `AvaloniaHostNotificationService` hineinreichen.
+- **Core-Naht:** `IHostNotificationService` mit `NullHostNotificationService` + `TryAddSingleton`; Anzeigefehler werden geloggt, nie geworfen, Timeout/`onClose` ohne Klick ⇒ `NotificationResult.None`.
+- **Fragen ohne Chat:** `IUserDecisionService` (`UserDecisionService`) ist die **einzige** Stelle, die Frage → Antwort macht; `SemaphoreSlim(1,1)` serialisiert, Timeout (5 min) liefert „keine Antwort" als Text statt Ausnahme. Genutzt von `NotifyPlugin` (`ask_user`, `notify_user`) **und** von der Trigger-Bestätigung.
+- **Thread:** Aufrufe aus beliebigem Thread über `Dispatcher.UIThread` marshallen.
+
+## Trigger & Scheduler (TR)
+
+- **Cron:** `NCrontab.Scheduler` 2.1.23 liefert `NCrontab.CrontabSchedule`; `Core/Models/CronExpression.cs` ist nur eine dünne Hülle. **Fünf Felder sind Pflicht** – NCrontab würde sechs Felder (mit Sekunden) akzeptieren, aus „jede Minute" würde still „jede Sekunde".
+- **Tick-Prinzip:** `TriggerScheduler` liest bei jedem Tick (20 s) die Einstellungen neu und feuert Fälliges. Änderungen wirken ohne Neustart und ohne Ereignis-Kette; Start-Trigger feuert genau einmal pro Prozess. Der Scheduler läuft **nicht** auf dem UI-Thread.
+- **Fehlkonfiguration sichtbar machen:** ungültiger Cron oder belegter Webhook-Port ⇒ Lauf-Eintrag, Trigger **nicht** still deaktivieren.
+- **`FileSystemWatcher`/`HttpListener` entsorgen**, sobald der Trigger geändert/entfernt wird – sonst bleibt der Port belegt.
+- **Ausführung:** `TriggerRunner` nutzt den normalen Chat-Pfad (`ISemanticKernelService.StreamAsync`), damit Rechte-Prüfung und Freigabestufe automatisch gelten. Trigger-Sitzung nur im Speicher (letzte 20 Nachrichten) – nie in die Chat-Historie der Chat-Seite schreiben. Überlappungsschutz per `ConcurrentDictionary`.
+
+## Globaler Systemprompt
+
+- **Feld:** `AppSettings.GlobalSystemPrompt` (Freitext, Einstellungen), gespeichert bei jeder Änderung wie das Datenverzeichnis; „Vorlage einfügen" setzt einen lokalisierten Beispieltext.
+- **Komposition:** `Core/Models/SystemPromptComposer` – `Compose(...)` liefert die Systemtexte in Reihenfolge (global zuerst), `ComposeSingle(...)` fügt sie mit Leerzeile zusammen. **Zwei getrennte Systemnachrichten**, nicht zusammengeklebt.
+- **Vorrang:** Bringt der Aufrufer bereits eine eigene Systemnachricht mit, tritt der **Agent-Prompt** zurück, der globale Text bleibt.
+- **In `SemanticKernelService.BuildChatHistory`** (Instanzmethode, nicht `static` – braucht `_settings`) werden die Blöcke **von hinten nach vorn** an Index 0 eingefügt. Leere Texte filtern, sonst 400 vom Provider.
+
 ## ContentDialog-Muster mit Ergebnis
 
 PleasantUIs `ContentDialog` hat **keinen** `Title` und **keine** Button-Properties, und `ShowAsync()` liefert nur `Task`:

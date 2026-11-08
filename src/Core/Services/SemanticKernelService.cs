@@ -464,7 +464,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
             : FunctionChoiceBehavior.Auto(functions, autoInvoke: true);
     }
 
-    private static ChatHistory BuildChatHistory(IEnumerable<ChatMessageModel> messages, AgentConfig? agent)
+    private ChatHistory BuildChatHistory(IEnumerable<ChatMessageModel> messages, AgentConfig? agent)
     {
         var history = new ChatHistory();
 
@@ -487,12 +487,20 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
             }
         }
 
-        // The agent's system prompt leads the conversation, but an explicitly supplied
-        // system message wins - it carries the user's own framing.
-        if (!string.IsNullOrWhiteSpace(agent?.SystemPrompt) &&
-            !history.Any(static message => message.Role == AuthorRole.System))
+        // The user's global instructions apply to every agent and therefore lead the conversation.
+        // An explicitly supplied system message keeps its role as the caller's own framing, which
+        // is why the agent prompt steps back in that case - the global block does not, it is not
+        // part of the agent.
+        var hasExplicitSystemMessage = history.Any(static message => message.Role == AuthorRole.System);
+
+        var prompts = SystemPromptComposer.Compose(
+            _settings.Current.GlobalSystemPrompt,
+            agent?.SystemPrompt,
+            hasExplicitSystemMessage);
+
+        for (var index = prompts.Count - 1; index >= 0; index--)
         {
-            history.Insert(0, new ChatMessageContent(AuthorRole.System, agent!.SystemPrompt));
+            history.Insert(0, new ChatMessageContent(AuthorRole.System, prompts[index]));
         }
 
         return history;

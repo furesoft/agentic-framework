@@ -11,6 +11,12 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-08 | Global-Prompt | Eigene Anweisungen für alle Agenten: ein Freitextfeld in den Einstellungen, das jedem Agenten zusätzlich vor dessen eigenem Systemprompt mitgegeben wird (Antwortsprache, Stil, dauerhafte Vorgaben), inkl. „Vorlage einfügen" | ✅ |
+| 2026-11-08 | TR.3 | Trigger-Verwaltung: Seite zum Anlegen, Bearbeiten, Aktivieren, Löschen und sofortigen Ausführen von Triggern mit Vorschau des nächsten Feuerns und Inline-Validierung | ✅ |
+| 2026-11-08 | TR.2 | Trigger-Ausführung: Läufe gehen durch den normalen Chat-/Tool-Pfad, im Modus *Bestätigen* fragt vorher ein Toast, Ablehnung/Timeout wird als „übersprungen" protokolliert | ✅ |
+| 2026-11-08 | TR.1 | Trigger-Modell + Scheduler: `AgentTrigger` in den Einstellungen, fällige Läufe per Cron, Start-Trigger einmalig, Überlappungsschutz, fehlerhafte Konfiguration als sichtbarer Lauf-Eintrag | ✅ |
+| 2026-11-08 | TN.2 | Agent fragt per Toast: eingebautes Kernel-Plugin `Notify` mit `ask_user`/`notify_user`, Entscheidungen laufen über eine serialisierte Warteschlange und enden nach Timeout mit „keine Antwort" statt mit einer Ausnahme | ✅ |
+| 2026-11-08 | TN.1 | Benachrichtigungsdienst: `IHostNotificationService` in Core, Avalonia-Umsetzung über `WindowNotificationManager` an einem eigenen, immer vorhandenen Host-Fenster, Fallback für Headless/Tests | ✅ |
 | 2026-11-08 | 5.12 | Berechtigungsstufe für Tool-Aufrufe: Auswahl *Automatisch* / *Jedes Mal fragen* / *Einmal fragen* unter dem Chatfenster, Stufe gehört zur Sitzung und wird gespeichert; im manuellen Modus fragt ein lokalisierter Dialog mit Funktionsname und Parametern, eine Ablehnung geht als Fehlerergebnis an das Modell statt die Antwort abzubrechen | ✅ |
 | 2026-11-08 | MP.11 | Reasoning-Stufe: `Default`/`Off`/`Low`/`Medium`/`High` pro Agent und pro Sitzung, Auswahl im Chat über der Eingabe und im Agent-Editor, lokalisierte Warnung wenn weder Modell noch Provider die Stufe kennen | ✅ |
 | 2026-11-08 | 3.10 | Eigene Plugin-Berechtigungen: Pakete deklarieren über `IPluginCustomPermissions` eigene Fähigkeiten, der Nutzer gibt sie in einem `ContentDialog` frei oder entzieht sie; Rechte fremder Pakete werden verworfen | ✅ |
@@ -104,6 +110,105 @@
 ---
 
 ## Details
+
+### [2026-11-08] Global-Prompt – Eigene Anweisungen für alle Agenten
+
+**Status:** ✅ (Build grün, 738 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien:** `src/Core/Settings/AppSettings.cs`, `src/Core/Models/SystemPromptComposer.cs` (neu), `src/Core/Services/SemanticKernelService.cs`, `src/App/ViewModels/SettingsViewModel.cs`, `src/App/Views/SettingsView.axaml`, `src/Core/Localization/Lang/de.json` + `en.json`, `tests/.../SystemPromptComposerTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (738/738) · `tools/Test-Localization.ps1` ✅ (ExitCode 0)
+- **Entscheidungen:**
+  - **Zwei Systemnachrichten statt einer zusammengeklebten:** Der globale Text und der Agent-Prompt bleiben getrennt. So ist im Verlauf erkennbar, was der Nutzer vorgegeben hat und was zum Agenten gehört; ein späterer Agent-Import überschreibt die Nutzer-Vorgabe nicht.
+  - **Globale Vorgabe gewinnt immer, der Agent-Prompt nicht:** Bringt der Aufrufer bereits eine eigene Systemnachricht mit, tritt der Agent-Prompt zurück (er würde mit der expliziten Rahmung konkurrieren), der globale Text bleibt. Diese Regel liegt in `SystemPromptComposer.Compose` und ist damit testbar, ohne einen Kernel zu bauen.
+  - **`ComposeSingle` für Pfade mit nur einer Systemnachricht:** Viele Provider akzeptieren genau eine Systemnachricht; die Hilfsmethode fügt die Blöcke mit einer Leerzeile zusammen.
+  - **Speichern bei jeder Änderung** wie beim Datenverzeichnis – kein Extra-Speichern-Knopf. Der Text ist reine Absicht des Nutzers, ein halb getippter Satz schadet nicht.
+  - **„Vorlage einfügen" statt starrer Voreinstellung:** Der Knopf setzt einen lokalisierten Beispieltext (Sprache, Knappheit, Fachbegriffe, Code) in das Feld. Er ist editierbar und wird danach wie eigener Text behandelt – die App prescht nicht mit einer unsichtbaren Vorgabe vor.
+- **Gotchas:**
+  - `BuildChatHistory` war `static`; für den Zugriff auf `_settings.Current.GlobalSystemPrompt` musste sie zur Instanzmethode werden (Aufrufer unverändert).
+  - Die Blöcke werden **von hinten nach vorn** an Index 0 eingefügt (`for (var index = prompts.Count - 1; ...)`), sonst steht die Reihenfolge auf dem Kopf.
+  - Leere Texte dürfen keine leere Systemnachricht erzeugen – einige Provider antworten darauf mit 400. `Compose` filtert deshalb per `IsNullOrWhiteSpace` und trimmt.
+
+### [2026-11-08] TR.3 – Trigger-Verwaltung (UI)
+
+**Status:** ✅ (Build grün, 738 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien:** `src/App/ViewModels/TriggersViewModel.cs` (neu), `src/App/ViewModels/TriggerItemViewModel.cs` (neu), `src/App/Views/TriggersView.axaml` + `.axaml.cs` (neu), `src/App/Views/MainWindow.axaml`, `src/App/ViewModels/MainViewModel.cs`, `src/App/App.axaml.cs`, `src/Core/Localization/Lang/de.json` + `en.json`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (738/738) · `tools/Test-Localization.ps1` ✅
+- **Entscheidungen:**
+  - **Eigene Navigationsseite** (`Nav.Triggers`) statt Bereich in den Einstellungen: Trigger sind ein eigenständiger Arbeitsbereich mit Liste und Editor, kein Schalter.
+  - **Änderungen sofort wirksam:** Das ViewModel schreibt über `ITriggerService` in die Einstellungen; der Scheduler liest bei jedem Tick neu. Kein Neustart, keine Ereignis-Kette.
+  - **Agent-Auswahl über `SelectedIndex`**, nicht `SelectedItem` – ein Sprachwechsel darf die Auswahl nicht verlieren.
+  - **„Jetzt ausführen" läuft durch denselben Weg wie ein regulärer Lauf**, inklusive Bestätigungsmodus. Ein Test-Knopf, der die Bestätigung überspringt, wäre eine Hintertür.
+  - **Vorschau des nächsten Feuerns** kommt aus `CronExpression.GetNextOccurrence`, nicht aus einer zweiten eigenen Rechnung.
+- **Gotchas:**
+  - Validierungsmeldungen werden **dynamisch** zusammengesetzt (`Trigger.Validation.*`) – der Lokalisierungs-Check meldet diese Keys als „defined but never referenced". Das ist erwartet und kein Fehler.
+  - `ComboBox` in Avalonia 12 verliert bei `SelectedItem`-Bindung plus Sprachwechsel die Auswahl; konsequent `SelectedIndex` verwenden.
+
+### [2026-11-08] TR.2 – Trigger-Ausführung mit Bestätigung per Toast
+
+**Status:** ✅ (Build grün, 738 Tests grün)
+
+- **Dateien:** `src/Core/Services/TriggerRunner.cs` (neu), `src/Core/Interfaces/ITriggerService.cs`, `src/Core/Models/TriggerRunRecord.cs`, `src/Core/Services/TriggerRunLog.cs`, `src/Core/Localization/Lang/de.json` + `en.json`, `tests/.../TriggerServiceTests.cs`
+- **Verifikation:** `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (738/738)
+- **Entscheidungen:**
+  - **Kein eigener Ausführungspfad:** `TriggerRunner` ruft `ISemanticKernelService.StreamAsync` mit einem `AgentConfig` auf. Damit gelten Rechte-Prüfung (3.9/3.10) und Freigabestufe (5.12) unverändert – Automatik ist kein Sonderweg an der Sicherheit vorbei.
+  - **Trigger-Sitzung nur im Speicher** (`ConcurrentDictionary`, letzte 20 Nachrichten): Eine Hintergrund-Automatik darf nicht in die Chat-Historie schreiben, die die Chat-Seite besitzt.
+  - **Drei Modi:** `Silent` (ohne Hinweis), `Notify` (führt aus, meldet das Ergebnis), `Confirm` (fragt vorher über `IUserDecisionService` mit *Ausführen* / *Überspringen*).
+  - **Ablehnung und Timeout sind ein regulärer Ausgang** („übersprungen"), kein Fehler – protokolliert mit Start, Ende, Dauer und Ausgang.
+  - **Überlappungsschutz** über ein `ConcurrentDictionary` laufender Trigger-IDs; ein zweiter Lauf desselben Triggers wird verworfen, nicht eingereiht.
+- **Gotchas:**
+  - Antworten werden als Stream konsumiert und zusammengesetzt; `SendAsync` wäre einfacher, verliert aber die Abbruchmeldung des Streams.
+  - Fehler im Lauf müssen als Toast **und** als Lauf-Eintrag landen, sonst bleibt eine kaputte Automatik unsichtbar.
+
+### [2026-11-08] TR.1 – Trigger-Modell + Scheduler (Core, UI-frei)
+
+**Status:** ✅ (Build grün, 738 Tests grün)
+
+- **Dateien:** `src/Core/Models/AgentTrigger.cs`, `CronExpression.cs`, `TriggerKind.cs`, `TriggerValidator.cs`, `TriggerValidationIssue.cs`, `TriggerRunRecord.cs` (alle neu), `src/Core/Interfaces/ITriggerScheduler.cs` + `ITriggerService.cs` + `ITriggerRunLog.cs` (neu), `src/Core/Services/TriggerScheduler.cs` + `TriggerService.cs` + `TriggerRunLog.cs` (neu), `src/Core/Settings/AppSettings.cs` (`Triggers`), `src/Core/AvaloniaAgentWorkspace.Core.csproj`, `tests/.../CronExpressionTests.cs`, `TriggerSchedulerTests.cs`, `TriggerServiceTests.cs`, `TriggerValidatorTests.cs` (neu)
+- **Verifikation:** `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (738/738)
+- **Entscheidungen:**
+  - **Neues NuGet-Paket mit Begründung:** `NCrontab.Scheduler` 2.1.23 (zieht `NCrontab`), weil ein handgeschriebener Cron-Parser Listen, Bereiche, Schritte, Monats-/Wochentagsnamen und die „eines von zwei Tagesfeldern"-Regel selbst nachbauen müsste. `CronExpression` ist nur eine dünne, testbare Hülle um `CrontabSchedule`.
+  - **Fünf Felder sind Pflicht:** NCrontab akzeptiert auch sechs Felder mit Sekunden; die App pinnt sich auf fünf, damit aus „jede Minute" nicht still „jede Sekunde" wird.
+  - **Tick statt Timer pro Trigger:** Der Scheduler liest bei jedem Tick (Standard 20 s) die Einstellungen neu und feuert, was fällig ist. Damit wirkt eine Änderung ohne Ereignis-Verkabelung, und der Scheduler bleibt ohne Uhr-Abstraktion testbar.
+  - **Start-Trigger genau einmal** pro Prozess (`_startupFired`-Set), nicht bei jedem Tick.
+  - **Fehlkonfiguration wird sichtbar:** Ungültiger Cron-Ausdruck oder ein nicht bindbarer Webhook-Port werden als Lauf-Eintrag protokolliert, der Trigger wird **nicht** still deaktiviert.
+  - **Datei-Trigger mit 2-Sekunden-Entprellung** – Editoren schreiben mehrfach, ein Lauf pro Speichervorgang genügt.
+- **Gotchas:**
+  - Der Scheduler läuft ohne UI-Thread; alles, was in die UI greift, muss über `Dispatcher.UIThread` gehen.
+  - `FileSystemWatcher` und `HttpListener` müssen beim Ändern/Entfernen eines Triggers **entsorgt** werden, sonst bleibt der Port belegt und ein erneutes Aktivieren scheitert.
+
+### [2026-11-08] TN.2 – Agent fragt per Toast (Entscheidung ohne Chat)
+
+**Status:** ✅ (Build grün, 738 Tests grün)
+
+- **Dateien:** `src/Core/Plugins/BuiltIn/NotifyPlugin.cs` (neu), `src/Core/Plugins/BuiltIn/BuiltInPlugins.cs`, `src/Core/Services/UserDecisionService.cs` (neu), `src/Core/Interfaces/IUserDecisionService.cs` (neu), `src/Core/Services/TriggerRunner.cs`, `src/Core/Localization/Lang/de.json` + `en.json`, `tests/.../NotificationTests.cs`
+- **Verifikation:** `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (738/738)
+- **Entscheidungen:**
+  - **Ein Dienst für beide Wege:** `UserDecisionService` bedient sowohl das `Notify`-Plugin als auch die Trigger-Bestätigung. Es gibt genau eine Stelle, die weiß, wie aus einer Frage eine Antwort wird.
+  - **Serialisierung über `SemaphoreSlim(1,1)`:** Es ist immer nur eine Entscheidung offen; eine zweite Frage wartet, statt einen konkurrierenden Toast zu zeigen.
+  - **Timeout (Standard 5 min) liefert einen Text, keine Ausnahme:** Das Modell bekommt „keine Antwort" und formuliert weiter – ein hängender Tool-Aufruf wäre für den Agenten nicht unterscheidbar von einem Absturz.
+  - **Jede Entscheidung wird protokolliert** (Zeitpunkt, Frage, Optionen, Antwort, Quelle) – das ist die Datenquelle für TN.3.
+  - **Leere Frage oder keine Optionen** ⇒ sofort „keine Antwort", ohne Toast.
+- **Gotchas:**
+  - Das Plugin braucht `ILocalizationService` auch in Core-Tests; der Fallback-Text darf nicht als Literal im Plugin stehen (i18n-Regel).
+  - `ask_user` blockiert den Tool-Aufruf; die `CancellationToken` des Aufrufs muss bis in `WaitAsync` durchgereicht werden, sonst bleibt ein abgebrochener Chat an der Frage hängen.
+
+### [2026-11-08] TN.1 – Benachrichtigungsdienst (Toasts ohne Chat)
+
+**Status:** ✅ (Build grün, 738 Tests grün)
+
+- **Dateien:** `src/Core/Interfaces/IHostNotificationService.cs`, `INotificationHistoryService.cs`, `IUserDecisionService.cs` (alle neu), `src/Core/Models/NotificationRequest.cs`, `NotificationResult.cs`, `NotificationSeverity.cs`, `NotificationHistoryEntry.cs` (neu), `src/Core/Services/NullHostNotificationService.cs`, `NotificationHistoryService.cs`, `UserDecisionService.cs` (neu), `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/App/Services/AvaloniaHostNotificationService.cs` (neu), `src/App/Views/NotificationHostWindow.axaml` + `.axaml.cs` (neu), `src/App/App.axaml.cs`, `src/Core/Localization/Lang/de.json` + `en.json`, `tests/.../NotificationTests.cs`
+- **Verifikation:** `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (738/738)
+- **Entscheidungen:**
+  - **Avalonias eigene Benachrichtigungen** (`WindowNotificationManager`), kein PleasantUI-`Snackbar` – der Toast muss auch dann erscheinen, wenn kein PleasantUI-Fenster offen ist.
+  - **Eigenes, immer vorhandenes Host-Fenster** (`NotificationHostWindow`) als `TopLevel`: Der Manager hängt daran, nicht am Hauptfenster. Damit funktionieren Toasts im Tray-Betrieb ohne sichtbares Fenster.
+  - **`NullHostNotificationService` + `TryAddSingleton`** als Fallback: Headless-Läufe und Tests scheitern nie an einer Benachrichtigung.
+  - **`NotificationResult` statt Ausnahme:** Timeout oder Schließen ohne Klick ⇒ `None`. Anzeigefehler werden geloggt, nie geworfen.
+  - **Thread-Marshalling im Dienst:** Aufrufe aus beliebigem Thread landen über `Dispatcher.UIThread` auf der UI.
+- **Gotchas:**
+  - `WindowNotificationManager` verliert seine Position, wenn das Host-Fenster zerstört wird; das Fenster bleibt deshalb am Leben und wird nur versteckt.
+  - Ein `TopLevel` muss vor dem ersten Toast vollständig geladen sein, sonst wirft der Manager beim ersten `Show`.
+  - Der Manager ist kein DI-Dienst von Avalonia – er wird in `App.axaml.cs` erzeugt und in `AvaloniaHostNotificationService` hineingereicht.
 
 ### [2026-11-08] 5.12 – Berechtigungsstufe für Tool-Aufrufe
 

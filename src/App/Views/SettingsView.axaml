@@ -207,6 +207,21 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
+                <TextBlock Text="{Binding GlobalSystemPromptLabel}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding GlobalSystemPromptHint}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+                <TextBox Text="{Binding GlobalSystemPrompt, Mode=TwoWay}"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         Height="120"
+                         PlaceholderText="{Binding GlobalSystemPromptPlaceholder}" />
+                <Button Content="{Binding InsertGlobalPromptTemplateLabel}"
+                        Command="{Binding InsertGlobalPromptTemplateCommand}"
+                        HorizontalAlignment="Left" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
                 <TextBlock Text="{Binding DataDirectoryLabel}" FontWeight="SemiBold" />
                 <TextBox Text="{Binding DataDirectory, Mode=TwoWay}"
                          PlaceholderText="{Binding EffectiveDataDirectory}" />

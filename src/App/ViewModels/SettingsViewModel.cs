@@ -81,6 +81,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         _theme = _settings.Current.Theme;
         _dataDirectory = _settings.Current.DataDirectory ?? string.Empty;
+        _globalSystemPrompt = _settings.Current.GlobalSystemPrompt ?? string.Empty;
 
         _isSystemTheme = _theme is not ("Light" or "Dark");
         _isLightTheme = _theme == "Light";
@@ -163,6 +164,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
     /// <summary>Configured data directory; empty means the default under <c>%APPDATA%</c>.</summary>
     [ObservableProperty]
     private string _dataDirectory;
+
+    /// <summary>
+    /// Instructions that apply to every agent, such as the answer language or the tone.
+    /// </summary>
+    [ObservableProperty]
+    private string _globalSystemPrompt;
 
     /// <summary>Gets or sets the outcome of the last connection test.</summary>
     [ObservableProperty]
@@ -332,6 +339,18 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     /// <summary>The version of the running build, as reported by the installer.</summary>
     public string CurrentVersionText => _updates.CurrentVersion;
+
+    /// <summary>Heading of the section with the instructions shared by all agents.</summary>
+    public string GlobalSystemPromptLabel => _localization["Settings.GlobalPrompt"];
+
+    /// <summary>Explains what the shared instructions are used for.</summary>
+    public string GlobalSystemPromptHint => _localization["Settings.GlobalPromptHint"];
+
+    /// <summary>Example text shown while the field is empty.</summary>
+    public string GlobalSystemPromptPlaceholder => _localization["Settings.GlobalPromptPlaceholder"];
+
+    /// <summary>Label of the button that inserts a ready-made instruction block.</summary>
+    public string InsertGlobalPromptTemplateLabel => _localization["Settings.GlobalPrompt.Insert"];
 
     /// <summary>
     /// The folder that is actually used: the configured one, or the default when the field is empty.
@@ -608,6 +627,21 @@ public sealed partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(EffectiveDataDirectory));
     }
 
+    partial void OnGlobalSystemPromptChanged(string value)
+    {
+        _settings.Current.GlobalSystemPrompt = value ?? string.Empty;
+        _settings.Save();
+    }
+
+    /// <summary>
+    /// Fills the field with a ready-made block that covers the two things users ask for most: the
+    /// answer language and the tone. It is a starting point, not a fixed preset - the text stays
+    /// editable and is stored as the user's own instruction.
+    /// </summary>
+    [RelayCommand]
+    private void InsertGlobalPromptTemplate() =>
+        GlobalSystemPrompt = _localization["Settings.GlobalPrompt.Template"];
+
     [RelayCommand]
     private async System.Threading.Tasks.Task BrowseDataDirectoryAsync()
     {
@@ -883,6 +917,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(BrowseLabel));
         OnPropertyChanged(nameof(ResetLabel));
         OnPropertyChanged(nameof(EffectiveDataDirectory));
+        OnPropertyChanged(nameof(GlobalSystemPromptLabel));
+        OnPropertyChanged(nameof(GlobalSystemPromptHint));
+        OnPropertyChanged(nameof(GlobalSystemPromptPlaceholder));
+        OnPropertyChanged(nameof(InsertGlobalPromptTemplateLabel));
         OnPropertyChanged(nameof(UpdatesLabel));
         OnPropertyChanged(nameof(CheckUpdatesLabel));
         OnPropertyChanged(nameof(UpdateCurrentVersionLabel));
