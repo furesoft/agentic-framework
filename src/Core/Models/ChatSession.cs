@@ -29,6 +29,12 @@ public sealed class ChatSession
     public string? ModelOverride { get; set; }
 
     /// <summary>
+    /// Gets or sets the reasoning effort that overrides the agent setting for this conversation
+    /// only. <see langword="null"/> means the agent decides.
+    /// </summary>
+    public ReasoningEffortLevel? ReasoningEffortOverride { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the title was set by the user. While this is
     /// <see langword="false"/> the title follows the first user message.
     /// </summary>
@@ -49,8 +55,12 @@ public sealed class ChatSession
     /// <summary>Creates an empty session with the given agent context.</summary>
     /// <param name="agentId">Identifier of the agent the session belongs to; may be <see langword="null"/>.</param>
     /// <param name="modelOverride">Per-session model override; may be <see langword="null"/>.</param>
+    /// <param name="reasoningEffortOverride">Per-session reasoning effort; may be <see langword="null"/>.</param>
     /// <returns>A new, empty session.</returns>
-    public static ChatSession CreateEmpty(string? agentId = null, string? modelOverride = null)
+    public static ChatSession CreateEmpty(
+        string? agentId = null,
+        string? modelOverride = null,
+        ReasoningEffortLevel? reasoningEffortOverride = null)
     {
         var now = DateTimeOffset.UtcNow;
 
@@ -59,6 +69,7 @@ public sealed class ChatSession
             Id = Guid.NewGuid().ToString("N"),
             AgentId = agentId,
             ModelOverride = modelOverride,
+            ReasoningEffortOverride = reasoningEffortOverride,
             CreatedAt = now,
             UpdatedAt = now,
         };

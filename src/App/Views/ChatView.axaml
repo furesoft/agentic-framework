@@ -458,6 +458,26 @@
                 </ComboBox>
             </Grid>
 
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding HasAgents}">
+                <TextBlock Text="{Binding ReasoningLabel}"
+                           Opacity="0.7"
+                           VerticalAlignment="Center" />
+
+                <ComboBox Grid.Column="1"
+                          ItemsSource="{Binding ReasoningOptions}"
+                          SelectedIndex="{Binding SelectedReasoningIndex, Mode=TwoWay}"
+                          IsEnabled="{Binding CanChangeReasoning}"
+                          HorizontalAlignment="Left"
+                          MinWidth="280"
+                          ToolTip.Tip="{Binding ReasoningHint}" />
+            </Grid>
+
+            <TextBlock Text="{Binding ReasoningWarning}"
+                       IsVisible="{Binding HasReasoningWarning}"
+                       FontSize="12"
+                       Opacity="0.8"
+                       TextWrapping="Wrap" />
+
             <pui:PleasantBorder IsVisible="{Binding IsServiceUnavailable}"
                                 BorderBrush="#C05B4D">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="12">

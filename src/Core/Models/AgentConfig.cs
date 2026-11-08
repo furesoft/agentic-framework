@@ -30,6 +30,13 @@ public sealed class AgentConfig
     /// <summary>Optional upper bound for the number of generated tokens.</summary>
     public int? MaxTokens { get; set; }
 
+    /// <summary>
+    /// How hard a reasoning model may think before it answers. The value travels to the provider
+    /// through <c>reasoning_effort</c> - see <see cref="ReasoningEffortPolicy"/>; a session may
+    /// override it without touching the agent.
+    /// </summary>
+    public ReasoningEffortLevel ReasoningEffort { get; set; } = ReasoningEffortLevel.Default;
+
     /// <summary>Names of the plugins exposed to this agent.</summary>
     public List<string> EnabledPlugins { get; set; } = [];
 

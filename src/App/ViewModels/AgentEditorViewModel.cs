@@ -59,11 +59,19 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
         BuiltInAgents = [.. BuiltInAgentCatalog.All.Select(definition => new BuiltInAgentOption(definition, _localization))];
         SelectedBuiltInAgent = BuiltInAgents.Count == 0 ? null : BuiltInAgents[0];
 
+        BuildReasoningOptions();
         LoadAgents();
     }
 
     /// <summary>Gets the available agent configurations.</summary>
     public ObservableCollection<AgentItemViewModel> Agents { get; }
+
+    /// <summary>
+    /// Gets the captions of the reasoning selector of the detail form. The index of an entry equals
+    /// the <see cref="ReasoningEffortLevel"/> it stands for, so the combo box binds to
+    /// <see cref="AgentItemViewModel.ReasoningEffortIndex"/>.
+    /// </summary>
+    public ObservableCollection<string> ReasoningOptions { get; } = [];
 
     /// <summary>Gets the built-in agents that can be added as an editable copy.</summary>
     public ObservableCollection<BuiltInAgentOption> BuiltInAgents { get; }
@@ -97,6 +105,12 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
 
     /// <summary>Gets the localized label of the token limit field.</summary>
     public string MaxTokensLabel => _localization["AgentEditor.MaxTokens"];
+
+    /// <summary>Gets the localized label of the reasoning level selector.</summary>
+    public string ReasoningLabel => _localization["AgentEditor.Reasoning"];
+
+    /// <summary>Gets the localized hint of the reasoning level selector.</summary>
+    public string ReasoningHint => _localization["AgentEditor.ReasoningHint"];
 
     /// <summary>Gets the localized label of the plugin field.</summary>
     public string PluginsLabel => _localization["AgentEditor.Plugins"];
@@ -481,6 +495,8 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
         OnPropertyChanged(nameof(ModelHint));
         OnPropertyChanged(nameof(TemperatureLabel));
         OnPropertyChanged(nameof(MaxTokensLabel));
+        OnPropertyChanged(nameof(ReasoningLabel));
+        OnPropertyChanged(nameof(ReasoningHint));
         OnPropertyChanged(nameof(PluginsLabel));
         OnPropertyChanged(nameof(PluginsHint));
         OnPropertyChanged(nameof(NewLabel));
@@ -496,6 +512,19 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
         foreach (var option in BuiltInAgents)
         {
             option.Refresh();
+        }
+
+        BuildReasoningOptions();
+    }
+
+    /// <summary>Fills the captions of the reasoning selector in the order of the enum.</summary>
+    private void BuildReasoningOptions()
+    {
+        ReasoningOptions.Clear();
+
+        foreach (var level in ReasoningEffortOptions.ForAgent)
+        {
+            ReasoningOptions.Add(_localization[ReasoningEffortOptions.CaptionKey(level)]);
         }
     }
 }

@@ -364,7 +364,51 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
             }
         }
 
+        ApplyReasoningEffort(executionSettings, agent?.ReasoningEffort ?? ReasoningEffortLevel.Default);
         return executionSettings;
+    }
+
+    /// <summary>
+    /// Puts the chosen reasoning effort on the request. The value is only sent when the active
+    /// provider forwards <c>reasoning_effort</c>; otherwise the request stays untouched and the
+    /// mismatch is logged, because a silently dropped setting would look like a working one.
+    /// </summary>
+    /// <param name="executionSettings">Settings that are about to be sent.</param>
+    /// <param name="level">Level chosen for the agent or its session.</param>
+    private void ApplyReasoningEffort(
+        OpenAIPromptExecutionSettings executionSettings,
+        ReasoningEffortLevel level)
+    {
+        var kind = _providers.ActiveProfile.Kind;
+
+        if (!ReasoningEffortPolicy.SendsValue(level))
+        {
+            // Default and Off both leave the field out; the provider decides what thinking means.
+            return;
+        }
+
+        if (ReasoningEffortPolicy.IsUnsupported(level, kind))
+        {
+            _logger?.LogWarning(
+                "Reasoning effort '{Level}' is not supported by provider '{Provider}'; the request is sent without reasoning_effort.",
+                level,
+                kind);
+
+            return;
+        }
+
+        var wireValue = ReasoningEffortPolicy.ResolveWireValue(level, kind);
+        if (wireValue is null)
+        {
+            return;
+        }
+
+        executionSettings.ReasoningEffort = wireValue;
+        _logger?.LogInformation(
+            "Request uses reasoning effort '{Level}' ('{WireValue}') for provider '{Provider}'.",
+            level,
+            wireValue,
+            kind);
     }
 
     /// <summary>

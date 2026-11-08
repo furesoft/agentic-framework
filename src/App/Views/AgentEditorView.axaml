@@ -124,6 +124,18 @@
                     </Grid>
 
                     <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding ReasoningLabel}" FontWeight="SemiBold" />
+                        <ComboBox ItemsSource="{Binding ReasoningOptions}"
+                                  SelectedIndex="{Binding SelectedAgent.ReasoningEffortIndex, Mode=TwoWay}"
+                                  HorizontalAlignment="Stretch"
+                                  ToolTip.Tip="{Binding ReasoningHint}" />
+                        <TextBlock Text="{Binding ReasoningHint}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="4">
                         <TextBlock Text="{Binding PluginsLabel}" FontWeight="SemiBold" />
                         <TextBox Text="{Binding SelectedAgent.PluginList, Mode=TwoWay}"
                                  PlaceholderText="{Binding PluginsHint}" />

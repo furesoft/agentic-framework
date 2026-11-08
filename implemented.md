@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-08 | MP.11 | Reasoning-Stufe: `Default`/`Off`/`Low`/`Medium`/`High` pro Agent und pro Sitzung, Auswahl im Chat über der Eingabe und im Agent-Editor, lokalisierte Warnung wenn weder Modell noch Provider die Stufe kennen | ✅ |
 | 2026-11-08 | 3.10 | Eigene Plugin-Berechtigungen: Pakete deklarieren über `IPluginCustomPermissions` eigene Fähigkeiten, der Nutzer gibt sie in einem `ContentDialog` frei oder entzieht sie; Rechte fremder Pakete werden verworfen | ✅ |
 | 2026-11-08 | Model-Metadata | Modellauswahlen zeigen Kontextfenster ("128K") und Referenzpreis pro 1 Mio. Tokens ("$3.00 / $15.00"); die Angaben kommen aus einem lokal zwischengespeicherten models.dev-Snapshot, nicht mehr aus dem Modellnamen | ✅ |
 | 2026-11-08 | Chat-Scroll | Schwebende Pfeil-Buttons im Chat springen an den Anfang bzw. ans Ende der Nachrichtenliste; die Auto-Scroll-Verfolgung pausiert, sobald man hochscrollt | ✅ |
@@ -102,6 +103,26 @@
 ---
 
 ## Details
+
+### [2026-11-08] MP.11 – Reasoning-Stufe pro Agent und pro Sitzung
+
+**Status:** ✅ (Build grün, 645 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien:** `src/Core/Models/ReasoningEffortLevel.cs` (neu), `src/Core/Models/ReasoningEffortLevelJsonConverter.cs` (neu), `src/Core/Models/ReasoningEffortPolicy.cs` (neu), `src/Core/Models/ReasoningEffortOptions.cs` (neu), `src/Core/Models/AgentConfig.cs`, `src/Core/Models/ChatSession.cs`, `src/Core/Services/SemanticKernelService.cs`, `src/App/ViewModels/ChatViewModel.cs`, `src/App/ViewModels/AgentItemViewModel.cs`, `src/App/ViewModels/AgentEditorViewModel.cs`, `src/App/Views/ChatView.axaml`, `src/App/Views/AgentEditorView.axaml`, `src/Core/Localization/Lang/de.json` + `en.json`, `tests/.../ReasoningEffortOptionsTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (645/645) · `tools/Test-Localization.ps1` ✅ (289 referenzierte Keys, 2 Kataloge à 400 Keys)
+- **Entscheidungen:**
+  - **Zwei Ebenen statt einer:** `AgentConfig.ReasoningEffort` ist der Agent-Standard, `ChatSession.ReasoningEffortOverride` (`null` = kein Override) die Sitzungswahl. Wie beim Modell wird der Agent-Wert als "kein Override" gespeichert, damit eine spätere Änderung im Agent-Editor die laufende Sitzung noch erreicht.
+  - **`Off` und `Default` senden beide nichts.** `ChatReasoningEffortLevel` kennt kein "aus"; `Off` ist deshalb nur die ***ausdrückliche*** Absage des Nutzers (sichtbar in UI und Log), kein erfundener Wire-Wert. `ReasoningEffortPolicy.ToWireValue` liefert `null` für beide.
+  - **Provider-Prüfung ohne neues Feld:** `AgentConfig` hat keine Profil-Id, deshalb entscheidet `IModelProviderCatalog.ActiveProfile.Kind` über `ReasoningEffortPolicy.IsSupportedBy`. OpenRouter/OpenAI-kompatibel bekommen die Stufe, LM Studio und Ollama nicht (die steuern das Nachdenken in ihren eigenen Modelleinstellungen). Der gespeicherte Wert wird nie umgeschrieben – mit einem anderen Provider wirkt er wieder.
+  - **Warnung statt Deaktivierung:** Erfüllt die Stufe keinen Empfänger, bleibt die Auswahl bedienbar und eine lokalisierte Zeile erklärt warum (`Reasoning.Unsupported` mit Stufe + Provider-Name, `Reasoning.ModelUnsupported` wenn der Katalog sagt, dass das Modell gar nicht denkt).
+  - **Auswahl-Logik in Core, Anzeige in App:** Nur `src/Core` wird von den Tests referenziert, deshalb kennt `ReasoningEffortOptions` die Reihenfolge und die Caption-***Keys***; `ChatViewModel`/`AgentEditorViewModel` setzen die lokalisierten Texte ein.
+  - **Binding über `SelectedIndex`, nicht `SelectedItem`:** Die Listenreihenfolge ist bewusst deckungsgleich mit den Enum-Werten (`Off`=1 … `High`=4), also gilt `Index == (int)Level` (0 = "Agent entscheidet" bzw. `Default`). Dadurch überlebt die Auswahl jeden Sprachwechsel, ohne dass Options-Objekte identisch sein müssen.
+  - `ResolveRequestAgent` kopiert den Agent jetzt auch dann, wenn **nur** die Reasoning-Stufe übersteuert ist, und setzt `ReasoningEffort` immer auf der Kopie – der gespeicherte Agent bleibt unberührt.
+- **Gotchas:**
+  - `OpenAIPromptExecutionSettings.ReasoningEffort` ist `object?` und kennt nur Low/Medium/High; `SemanticKernelService.ApplyReasoningEffort` bricht deshalb für `Default`/`Off` ab und protokolliert sonst die gesendete Stufe.
+  - Der JSON-Konverter liest tolerant: ein unbekannter Wert (z. B. `ExtraHigh` aus einer älteren/neueren Datei) wird zu `Default`, statt das Laden der Agenten oder Sessions zu sprengen.
+  - `ChatViewModel` hat einen neuen Konstruktor-Parameter (`IModelProviderCatalog`); er wird über die Core-DI aufgelöst, es gibt keine manuelle Instanziierung im Code.
+  - `AgentItemViewModel.ReasoningEffortIndex` ist der `int`-Brücke zum ComboBox und meldet sich per `[NotifyPropertyChangedFor]`, wenn sich die Stufe anders ändert.
 
 ### [2026-11-08] 3.10 – Eigene Plugin-Berechtigungen
 

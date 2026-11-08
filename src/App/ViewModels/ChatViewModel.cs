@@ -32,15 +32,20 @@ public sealed partial class ChatViewModel : ViewModelBase
     private readonly IClipboardWriter _clipboardWriter;
     private readonly IModelCatalogService _catalog;
     private readonly IModelMetadataSource _metadata;
+    private readonly IModelProviderCatalog _providers;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private readonly EventHandler _agentsChangedHandler;
     private readonly EventHandler<LlmAvailabilityChangedEventArgs> _availabilityHandler;
+    private readonly EventHandler<ModelProviderChangedEventArgs> _providerHandler;
 
     private CancellationTokenSource? _cancellation;
     private bool _isReloadingAgents;
 
     /// <summary>Guards the model selection while the chooser is rebuilt from code.</summary>
     private bool _isSyncingModelOption;
+
+    /// <summary>Guards the reasoning selection while the chooser is rebuilt from code.</summary>
+    private bool _isSyncingReasoningIndex;
 
     private IReadOnlyList<ModelCatalogEntry> _availableModels = [];
 
@@ -59,6 +64,10 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// Local snapshot of the public model database. It is refreshed at most once a day and fills
     /// in capabilities, context limits and prices the provider itself does not report.
     /// </param>
+    /// <param name="providers">
+    /// Supplies the active provider profile, which decides whether the reasoning level reaches the
+    /// wire at all (see <see cref="ReasoningEffortPolicy"/>).
+    /// </param>
     public ChatViewModel(
         ILocalizationService localization,
         ISemanticKernelService kernel,
@@ -67,7 +76,8 @@ public sealed partial class ChatViewModel : ViewModelBase
         IChatSessionStore sessionStore,
         IClipboardWriter clipboardWriter,
         IModelCatalogService catalog,
-        IModelMetadataSource metadata)
+        IModelMetadataSource metadata,
+        IModelProviderCatalog providers)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(kernel);
@@ -77,6 +87,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(clipboardWriter);
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(providers);
 
         _localization = localization;
         _kernel = kernel;
@@ -86,6 +97,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         _clipboardWriter = clipboardWriter;
         _catalog = catalog;
         _metadata = metadata;
+        _providers = providers;
 
         // The localization service keeps culture handlers in a weak-reference list,
         // so a plain lambda/method group would be collected. Holding the delegate here
@@ -98,6 +110,9 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         _availabilityHandler = OnAvailabilityChanged;
         _availability.AvailabilityChanged += _availabilityHandler;
+
+        _providerHandler = OnProviderChanged;
+        _providers.Changed += _providerHandler;
 
         Messages.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
         Agents.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasAgents));
@@ -122,11 +137,30 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// <summary>Gets the models offered above the input.</summary>
     public ObservableCollection<ChatModelOption> ModelOptions { get; } = [];
 
+    /// <summary>
+    /// Gets the captions of the reasoning selector above the input. Index 0 means "the agent
+    /// decides"; the concrete levels follow in their enum order, so the index of a level equals
+    /// <c>(int)level</c>.
+    /// </summary>
+    public ObservableCollection<string> ReasoningOptions { get; } = [];
+
     /// <summary>Gets a value indicating whether at least one agent exists.</summary>
     public bool HasAgents => Agents.Count > 0;
 
     /// <summary>Gets a value indicating whether the model can be changed right now.</summary>
     public bool CanChangeModel => !IsBusy;
+
+    /// <summary>Gets a value indicating whether the reasoning level can be changed right now.</summary>
+    public bool CanChangeReasoning => !IsBusy;
+
+    /// <summary>Gets a value indicating whether the reasoning warning line is visible.</summary>
+    public bool HasReasoningWarning => !string.IsNullOrEmpty(ReasoningWarning);
+
+    /// <summary>Gets the localized label in front of the reasoning selector.</summary>
+    public string ReasoningLabel => _localization["Reasoning.Label"];
+
+    /// <summary>Gets the localized explanation shown as tooltip of the reasoning selector.</summary>
+    public string ReasoningHint => _localization["Reasoning.Hint"];
 
     /// <summary>Gets the localized label in front of the model chooser.</summary>
     public string ModelLabel => _localization["Chat.Model.Label"];
@@ -232,6 +266,21 @@ public sealed partial class ChatViewModel : ViewModelBase
 
     [ObservableProperty]
     private ChatModelOption? _selectedModelOption;
+
+    /// <summary>
+    /// Selected entry of the reasoning selector: 0 leaves the choice to the agent, every other value
+    /// is a <see cref="ReasoningEffortLevel"/>.
+    /// </summary>
+    [ObservableProperty]
+    private int _selectedReasoningIndex;
+
+    /// <summary>
+    /// Localized explanation shown when the chosen level does not reach the active provider. Empty
+    /// while everything is consistent.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReasoningWarning))]
+    private string? _reasoningWarning;
 
     [ObservableProperty]
     private bool _isLoadingModels;
@@ -506,6 +555,8 @@ public sealed partial class ChatViewModel : ViewModelBase
         OnPropertyChanged(nameof(RetryConnectionLabel));
         OnPropertyChanged(nameof(ModelLabel));
         OnPropertyChanged(nameof(ModelPlaceholder));
+        OnPropertyChanged(nameof(ReasoningLabel));
+        OnPropertyChanged(nameof(ReasoningHint));
         OnPropertyChanged(nameof(SessionListTitle));
         OnPropertyChanged(nameof(NewSessionLabel));
         OnPropertyChanged(nameof(ToggleSessionListTooltip));
@@ -521,6 +572,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         }
 
         RebuildModelOptions();
+        RebuildReasoningOptions();
     }
 
     private void OnAgentsChanged(object? sender, EventArgs args) => ReloadAgents();
@@ -636,6 +688,7 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         // The agent default entry shows the agent's model, so the captions follow the switch.
         RebuildModelOptions();
+        RebuildReasoningOptions();
     }
 
     /// <summary>
@@ -713,6 +766,7 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         // The conversation carries its own model choice, so the chooser follows the session.
         SyncModelSelection();
+        SyncReasoningSelection();
         PersistSessions();
     }
 
@@ -797,7 +851,11 @@ public sealed partial class ChatViewModel : ViewModelBase
         }
     }
 
-    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanChangeModel));
+    partial void OnIsBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanChangeModel));
+        OnPropertyChanged(nameof(CanChangeReasoning));
+    }
 
     /// <summary>
     /// Stores the picked model with the active conversation. The agent's own model is stored as
@@ -829,7 +887,117 @@ public sealed partial class ChatViewModel : ViewModelBase
         session.ModelOverride = modelOverride;
         session.Touch();
         PersistSessions();
+
+        // Another model may think - or not - so the reasoning hint follows the choice.
+        UpdateReasoningWarning();
     }
+
+    /// <summary>
+    /// Stores the picked reasoning level with the active conversation. The level the agent already
+    /// uses is stored as "no override", so a later change in the agent editor still reaches this
+    /// conversation - the same rule the model chooser follows.
+    /// </summary>
+    /// <param name="value">Index of the selected entry, 0 for "the agent decides".</param>
+    partial void OnSelectedReasoningIndexChanged(int value)
+    {
+        if (_isSyncingReasoningIndex)
+        {
+            return;
+        }
+
+        var session = ActiveSession;
+
+        if (session is null)
+        {
+            return;
+        }
+
+        var level = ReasoningEffortOptions.SessionLevelAt(value);
+        var overrideLevel = level == SelectedAgent?.ReasoningEffort ? null : level;
+
+        if (session.ReasoningEffortOverride != overrideLevel)
+        {
+            session.ReasoningEffortOverride = overrideLevel;
+            session.Touch();
+            PersistSessions();
+        }
+
+        UpdateReasoningWarning();
+    }
+
+    /// <summary>Rebuilds the captions of the reasoning selector and re-points it at the conversation.</summary>
+    private void RebuildReasoningOptions()
+    {
+        _isSyncingReasoningIndex = true;
+
+        try
+        {
+            ReasoningOptions.Clear();
+
+            foreach (var level in ReasoningEffortOptions.ForSession)
+            {
+                ReasoningOptions.Add(_localization[ReasoningEffortOptions.CaptionKey(level)]);
+            }
+        }
+        finally
+        {
+            _isSyncingReasoningIndex = false;
+        }
+
+        SyncReasoningSelection();
+    }
+
+    /// <summary>Points the reasoning selector at the override of the active conversation.</summary>
+    private void SyncReasoningSelection()
+    {
+        _isSyncingReasoningIndex = true;
+
+        try
+        {
+            SelectedReasoningIndex = ReasoningEffortOptions.SessionIndexOf(ActiveSession?.ReasoningEffortOverride);
+        }
+        finally
+        {
+            _isSyncingReasoningIndex = false;
+        }
+
+        UpdateReasoningWarning();
+    }
+
+    /// <summary>Gets the level the next request uses: the session override, else the agent's choice.</summary>
+    private ReasoningEffortLevel CurrentReasoningLevel
+        => ActiveSession?.ReasoningEffortOverride ?? SelectedAgent?.ReasoningEffort ?? ReasoningEffortLevel.Default;
+
+    /// <summary>
+    /// Recomputes the warning line. The value only reaches a provider that forwards
+    /// <c>reasoning_effort</c>; LM Studio and Ollama control thinking in their own model settings.
+    /// The stored level is never rewritten - it becomes effective again with another provider.
+    /// </summary>
+    private void UpdateReasoningWarning()
+    {
+        // The catalog knows the model and says it does not think at all - then no level helps.
+        if (!AcceptsReasoningOutput())
+        {
+            ReasoningWarning = _localization["Reasoning.ModelUnsupported"];
+            return;
+        }
+
+        var level = CurrentReasoningLevel;
+        var profile = _providers.ActiveProfile;
+        var providerName = string.IsNullOrWhiteSpace(profile.DisplayName)
+            ? profile.Kind.ToString()
+            : profile.DisplayName;
+
+        ReasoningWarning = ReasoningEffortPolicy.IsUnsupported(level, profile.Kind)
+            ? _localization.Get(
+                "Reasoning.Unsupported",
+                _localization[ReasoningEffortOptions.CaptionKey(level)],
+                providerName)
+            : null;
+    }
+
+    /// <summary>Re-evaluates the warning line after the active provider changed.</summary>
+    private void OnProviderChanged(object? sender, ModelProviderChangedEventArgs args) => UpdateReasoningWarning();
 
     /// <summary>Reloads the selectable models from the configured provider.</summary>
     /// <returns>A task representing the asynchronous operation.</returns>
@@ -962,17 +1130,30 @@ public sealed partial class ChatViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Returns the agent used for the next request: the selected agent, with its model replaced when
-    /// the conversation overrides it. <see cref="AgentConfig.Model"/> itself is never changed.
+    /// Returns the agent used for the next request: the selected agent, with its model and its
+    /// reasoning level replaced when the conversation overrides them.
+    /// <see cref="AgentConfig.Model"/> and <see cref="AgentConfig.ReasoningEffort"/> themselves are
+    /// never changed.
     /// </summary>
     private AgentConfig? ResolveRequestAgent()
     {
         var agent = SelectedAgent;
-        var modelOverride = ActiveSession?.ModelOverride;
 
-        if (agent is null
-            || string.IsNullOrEmpty(modelOverride)
-            || string.Equals(agent.Model, modelOverride, StringComparison.Ordinal))
+        if (agent is null)
+        {
+            return null;
+        }
+
+        var modelOverride = ActiveSession?.ModelOverride;
+        var reasoningOverride = ActiveSession?.ReasoningEffortOverride;
+
+        var hasModelOverride = !string.IsNullOrEmpty(modelOverride)
+            && !string.Equals(agent.Model, modelOverride, StringComparison.Ordinal);
+
+        var hasReasoningOverride = reasoningOverride is not null
+            && reasoningOverride != agent.ReasoningEffort;
+
+        if (!hasModelOverride && !hasReasoningOverride)
         {
             return agent;
         }
@@ -983,9 +1164,10 @@ public sealed partial class ChatViewModel : ViewModelBase
             Name = agent.Name,
             Description = agent.Description,
             SystemPrompt = agent.SystemPrompt,
-            Model = modelOverride,
+            Model = hasModelOverride ? modelOverride! : agent.Model,
             Temperature = agent.Temperature,
             MaxTokens = agent.MaxTokens,
+            ReasoningEffort = reasoningOverride ?? agent.ReasoningEffort,
             EnabledPlugins = [.. agent.EnabledPlugins],
             CreatedAt = agent.CreatedAt,
             UpdatedAt = agent.UpdatedAt,
