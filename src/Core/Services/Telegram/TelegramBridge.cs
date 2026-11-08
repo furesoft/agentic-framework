@@ -189,8 +189,10 @@ public sealed class TelegramBridge : ITelegramBridge
 
             if (channel.AllowedChatIds.Count == 0)
             {
-                SetStateLocked(TelegramBridgeState.Failed, _localization.Get("Telegram.Error.NoAllowList"));
-                return Task.CompletedTask;
+                // Discovery mode: nobody is allowed, but every chat learns its own id from the
+                // refusal, so the allow-list can be filled without a second tool.
+                _logger.LogInformation(
+                    "Der Telegram-Kanal startet ohne Allow-List. Eingehende Chats erhalten nur ihre Chat-Id.");
             }
 
             _identity = null;

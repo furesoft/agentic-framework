@@ -244,7 +244,7 @@ public sealed class TelegramSupportTests : IDisposable
     }
 
     [Fact]
-    public void IsReadyNeedsTokenAllowListAndEnabled()
+    public void IsReadyNeedsTokenAndEnabled()
     {
         var protector = new ReversingProtector();
         var settings = new TelegramChannelSettings();
@@ -252,11 +252,23 @@ public sealed class TelegramSupportTests : IDisposable
 
         Assert.False(settings.IsReady);
 
-        settings.AllowedChatIds.Add("1");
-        Assert.False(settings.IsReady);
-
         settings.Enabled = true;
         Assert.True(settings.IsReady);
+    }
+
+    [Fact]
+    public void EmptyAllowListTurnsOnDiscoveryMode()
+    {
+        var protector = new ReversingProtector();
+        var settings = new TelegramChannelSettings { Enabled = true };
+        settings.SetBotToken("123:abc", protector);
+
+        Assert.True(settings.IsDiscoveryMode);
+        Assert.False(settings.IsAllowed(42));
+
+        settings.AllowedChatIds.Add("42");
+        Assert.False(settings.IsDiscoveryMode);
+        Assert.True(settings.IsAllowed(42));
     }
 
     private sealed class ReversingProtector : ISecretProtector

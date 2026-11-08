@@ -264,6 +264,15 @@ public sealed partial class TelegramViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether an error is shown.</summary>
     public bool HasLastError => !string.IsNullOrWhiteSpace(_bridge.LastError);
 
+    /// <summary>
+    /// Gets a value indicating whether the channel runs without an allow-list and therefore only
+    /// answers unknown chats with their id.
+    /// </summary>
+    public bool IsDiscoveryMode => _settings.Current.Telegram.IsDiscoveryMode;
+
+    /// <summary>Gets the explanation shown while the channel runs in discovery mode.</summary>
+    public string DiscoveryHint => _localization["Telegram.Hint.Discovery"];
+
     /// <summary>Gets or sets the short feedback line under the buttons.</summary>
     public string StatusMessage
     {
@@ -454,6 +463,8 @@ public sealed partial class TelegramViewModel : ViewModelBase
         OnPropertyChanged(nameof(MessagesText));
         OnPropertyChanged(nameof(LastErrorText));
         OnPropertyChanged(nameof(HasLastError));
+        OnPropertyChanged(nameof(IsDiscoveryMode));
+        OnPropertyChanged(nameof(DiscoveryHint));
         OnPropertyChanged(nameof(Enabled));
     }
 

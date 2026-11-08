@@ -14,6 +14,7 @@
 | 2026-11-09 | UI-Nav | Telegram-Seite hängt jetzt als Unterpunkt unter *Einstellungen*; der Eintrag *Einstellungen* ist ein reiner Container mit den Kindern *Allgemein* und *Telegram* | ✅ |
 | 2026-11-09 | BUG-Start | Startblocker behoben: zirkuläre DI-Abhängigkeit `ISemanticKernelService` ↔ `ITriggerRunner` ließ die App ohne Fenster hängen | ✅ |
 | 2026-11-09 | TG.1–TG.7 | Telegram-Bot: Long-Polling-API, Chat-Brücke mit Befehlen und Streaming, Werkzeug-Freigabe im Chat, Sprache ein/aus, Bild-Anhänge mit Vision-Gate, Einstellungsseite und Kanal-Hinweis im Systemprompt | ✅ |
+| 2026-11-09 | TG-Discovery | Telegram-Kanal startet auch mit leerer Allow-List (Discovery-Modus); jeder fremde Chat bekommt genau einmal seine eigene Chat-ID als Absage, damit die Freigabe ohne Fremdwerkzeug eingetragen werden kann | ✅ |
 | 2026-11-08 | TZ.1–TZ.4 | Zeitpläne in natürlicher Sprache: Parser, Baustein-Editor, Cron-Feld und eingebautes Plugin `Scheduling` | ✅ |
 | 2026-11-08 | TN.3 | Benachrichtigungszentrum: Verlauf im Tray-Menü und als Seite | ✅ |
 | 2026-11-08 | Global-Prompt | Eigene Anweisungen für alle Agenten: ein Freitextfeld in den Einstellungen, das jedem Agenten zusätzlich vor dessen eigenem Systemprompt mitgegeben wird (Antwortsprache, Stil, dauerhafte Vorgaben), inkl. „Vorlage einfügen" | ✅ |
@@ -127,7 +128,7 @@
 - **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ 0 Fehler · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ 832/832 · `powershell -NoProfile -File tools/Test-Localization.ps1` ✅ (648/648 Keys, Exit 0)
 - **Entscheidungen:**
   - **Long Polling statt Webhook** – die App ist eine Desktop-Anwendung ohne öffentliche HTTPS-Adresse; Polling funktioniert hinter NAT, ohne Zertifikat und ohne offenen Port.
-  - **Allow-List ist Pflicht.** Der Bot hängt am lokalen Rechner und an Werkzeugen mit Dateisystem-Rechten; nicht freigegebene Chat-Ids bekommen eine lokalisierte Absage. Ohne Token oder ohne Allow-List startet der Poller gar nicht (`Telegram.Error.NoToken`/`NoAllowList`).
+  - **Allow-List ist Pflicht.** Der Bot hängt am lokalen Rechner und an Werkzeugen mit Dateisystem-Rechten; nicht freigegebene Chat-Ids bekommen eine lokalisierte Absage. Ohne Token startet der Poller gar nicht (`Telegram.Error.NoToken`). *Nachtrag TG-Discovery:* eine **leere** Allow-List startet den Kanal im Discovery-Modus (siehe unten).
   - **Bot = Transport, kein eigener Agent.** Eine Telegram-Chat-Id gehört zu genau einer normalen `ChatSession` (`TelegramChatId`); Agenten, Werkzeuge, Rechte und Freigabestufen sind dieselben wie im Desktop-Chat.
   - **Freigabe per Router, nicht per Registrierung:** Core registriert `IToolApprovalPrompt` → `ToolApprovalPromptRouter`; die App registriert **nur** `IModalToolApprovalPrompt`. Ein Telegram-Lauf setzt per `TelegramApprovalChannel` (AsyncLocal) einen Kanal, der Router schickt die Rückfrage dorthin und öffnet **keinen** Dialog – sonst würde ein unsichtbarer modaler Dialog den Lauf blockieren.
   - **Timeout ⇒ Ablehnung.** Ohne Antwort nach 2 Minuten geht ein Ablehnungsergebnis an das Modell (Antwort bricht nicht ab) und die Chat-Warteschlange gibt wieder frei.
@@ -140,6 +141,23 @@
   - `ChatViewModel` bekommt `IChatAttachmentStore` als **optionalen** letzten Parameter – so bleiben Test-Konstruktionen ohne Anhangsspeicher gültig, und MS.DI füllt ihn, wenn der Dienst registriert ist.
   - Die App muss `IModalToolApprovalPrompt` registrieren und **nicht** `IToolApprovalPrompt`; eine zweite Registrierung auf `IToolApprovalPrompt` würde den Router überschreiben.
   - `TelegramMarkupConverter.Convert` erzeugt `<code>`/`<b>` (kein `<pre>`), Zitatzeilen und Links; Split-Grenze ist `MaxMessageLength = 4096` an Zeilengrenzen mit geschlossenem Codeblock je Teil.
+
+### [2026-11-09] TG-Discovery – Chat-ID ohne Allow-List ermitteln
+
+**Status:** ✅ (Solution-Build 0 Fehler, 833 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien (Core):** `src/Core/Models/TelegramChannelSettings.cs` (`IsReady` ohne Allow-List, neu `IsDiscoveryMode`) · `src/Core/Services/Telegram/TelegramBridge.cs` (Start ohne Allow-List erlaubt, Info-Log statt Fehler)
+- **Dateien (App):** `src/App/ViewModels/TelegramViewModel.cs` (`IsDiscoveryMode`, `DiscoveryHint`) · `src/App/Views/TelegramView.axaml` (Hinweistext im Status-Kasten)
+- **Dateien (i18n):** `de.json`/`en.json` – `Telegram.Error.NoAllowList` entfernt, `Telegram.AllowedChats.Hint` umformuliert, neu `Telegram.Hint.Discovery`
+- **Dateien (Tests):** `tests/AvaloniaAgentWorkspace.Tests/TelegramSupportTests.cs` (`IsReadyNeedsTokenAndEnabled`, neu `EmptyAllowListTurnsOnDiscoveryMode`)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ 0 Fehler · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ 833/833 · `tools/Test-Localization.ps1` ✅ Exit 0
+- **Entscheidungen:**
+  - **Discovery-Modus statt Pflicht-Platzhalter:** eine leere Allow-List blockiert den Start nicht mehr, sondern schaltet den Kanal in einen Modus, in dem er ausschließlich die eigene Chat-ID zurückschickt.
+  - **Sicherheit unverändert:** `IsAllowed` bleibt für alle fremden Chats `false`, Nachrichten werden nie an den Agenten weitergeleitet; die Absage ist nur Text.
+  - **Verwaisten Key entfernt:** `Telegram.Error.NoAllowList` wurde gelöscht statt ungenutzt zu bleiben (i18n-Regel).
+- **Gotchas:**
+  - `IsDiscoveryMode` leitet sich aus `IsReady` ab – ohne Token oder bei `Enabled = false` ist es ebenfalls `false`, die UI zeigt den Hinweis dann korrekt nicht an.
+  - Die Absage ist über `_rejectedChats` auf **eine** Nachricht pro Chat und Prozesslauf gedrosselt; bei wiederholten Versuchen kommt keine zweite Antwort.
 
 ### [2026-11-08] TZ.1–TZ.4 – Zeitpläne in natürlicher Sprache (Parser, Bausteine, Cron, Plugin)
 

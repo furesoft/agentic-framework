@@ -8,8 +8,13 @@ namespace AvaloniaAgentWorkspace.Core.Models;
 /// </summary>
 /// <remarks>
 /// The allow-list is a security boundary, not a convenience filter: a bot token is a public address,
-/// so anybody who guesses the bot can write to it. An empty list therefore allows nobody, and the
-/// channel refuses to start without at least one entry.
+/// so anybody who guesses the bot can write to it. An empty list therefore allows nobody.
+/// <para>
+/// An empty list does not keep the channel from starting: it runs in discovery mode instead. The
+/// poller is active, every chat still gets the refusal that names its own id, but nothing is
+/// forwarded to the agent. That way a new installation finds its chat id by simply writing to the
+/// bot instead of leaving the app to read the id from somewhere else.
+/// </para>
 /// </remarks>
 public sealed class TelegramChannelSettings
 {
@@ -61,8 +66,16 @@ public sealed class TelegramChannelSettings
         !string.IsNullOrWhiteSpace(BotToken) || !string.IsNullOrWhiteSpace(BotTokenProtected);
 
     /// <summary>Gets a value indicating whether the channel may be started.</summary>
+    /// <remarks>An empty allow-list is allowed; the channel then runs in discovery mode.</remarks>
     [JsonIgnore]
-    public bool IsReady => Enabled && HasToken && AllowedChatIds.Count > 0;
+    public bool IsReady => Enabled && HasToken;
+
+    /// <summary>
+    /// Gets a value indicating whether the channel runs without an allow-list, i.e. only answers
+    /// unknown chats with the refusal that names their id.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsDiscoveryMode => IsReady && AllowedChatIds.Count == 0;
 
     /// <summary>
     /// Stores a token, encrypting it when the host offers protection. A <see langword="null"/> result

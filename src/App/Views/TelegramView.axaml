@@ -136,6 +136,10 @@
                                    IsVisible="{Binding HasLastError}"
                                    TextWrapping="Wrap"
                                    Foreground="#E5534B" />
+                        <TextBlock Text="{Binding DiscoveryHint}"
+                                   IsVisible="{Binding IsDiscoveryMode}"
+                                   TextWrapping="Wrap"
+                                   Opacity="0.75" />
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Spacing="12">
