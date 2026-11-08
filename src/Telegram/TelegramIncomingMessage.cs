@@ -83,6 +83,13 @@ public sealed class TelegramIncomingMessage
     /// <summary>Gets or sets the payload of the pressed inline button.</summary>
     public string? CallbackData { get; set; }
 
+    /// <summary>
+    /// Gets or sets the id of the message that carried the pressed button; <c>0</c> when Telegram did
+    /// not report one (an inline-mode result, for example). The channel rewrites that message with
+    /// the outcome of the press.
+    /// </summary>
+    public long CallbackMessageId { get; set; }
+
     /// <summary>Gets a value indicating whether the update is an inline button press.</summary>
     public bool IsCallbackQuery => !string.IsNullOrEmpty(CallbackQueryId);
 

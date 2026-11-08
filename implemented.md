@@ -11,6 +11,8 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-10 | TG-Model-Click | Der Klick auf einen Modell-Knopf im Telegram-Chat wechselt jetzt wirklich das Modell und meldet sich sichtbar zurück (Toast + umgeschriebene Liste ohne Tasten + Antwortnachricht) | ✅ |
+| 2026-11-10 | BUG-AVLN5001 | `NotificationHostWindow` nutzt `WindowDecorations` statt des in Avalonia 12 veralteten `SystemDecorations` – Warnung AVLN5001 weg | ✅ |
 | 2026-11-09 | UI-Nav | Telegram-Seite hängt jetzt als Unterpunkt unter *Einstellungen*; der Eintrag *Einstellungen* ist ein reiner Container mit den Kindern *Allgemein* und *Telegram* | ✅ |
 | 2026-11-09 | BUG-Start | Startblocker behoben: zirkuläre DI-Abhängigkeit `ISemanticKernelService` ↔ `ITriggerRunner` ließ die App ohne Fenster hängen | ✅ |
 | 2026-11-09 | TG.1–TG.7 | Telegram-Bot: Long-Polling-API, Chat-Brücke mit Befehlen und Streaming, Werkzeug-Freigabe im Chat, Sprache ein/aus, Bild-Anhänge mit Vision-Gate, Einstellungsseite und Kanal-Hinweis im Systemprompt | ✅ |
@@ -182,6 +184,34 @@
   - PleasantUI-`ContentDialog` (5.3.1) hat **kein** `Title`-Property – die Überschrift ist ein `TextBlock` im `Content`-StackPanel; Buttons müssen **nach** dem Dialog erzeugt werden, weil sie `dialog.CloseAsync(result)` referenzieren.
   - `Dispatcher.UIThread.InvokeAsync(() => ShowAsync(...))` liefert bereits `Task<bool>` (der Dispatcher entpackt), ein zweites `await` würde auf `bool` laufen – genau der Compilerfehler CS1929.
   - Das Label des Entzugs-Buttons kommt als `RevokeLabel` aus dem Listeneintrag; eine `$parent[UserControl]`-Bindung auf das ViewModel wäre unnötig fragil.
+
+### [2026-11-10] TG-Model-Click – Modellwechsel per Knopf mit sichtbarer Rückmeldung
+
+**Status:** ✅ (844 Tests grün, Build 0 Fehler, Lokalisierungs-Check grün)
+
+- **Dateien:**
+  - `src/Telegram/TelegramIncomingMessage.cs` (neue Eigenschaft `CallbackMessageId`)
+  - `src/Telegram/TelegramUpdateParser.cs` (liest `callback_query.message.message_id`)
+  - `src/Telegram/TelegramBridge.cs` (`ConfirmModelChoiceAsync`, `HandleModelCallbackAsync`, `ShowModelListAsync`)
+  - `tests/…/TelegramSupportTests.cs` (`CallbackMessageId`-Tests)
+- **Verifikation:** `dotnet test` ✅ 844/844 · `dotnet build` ✅ 0 Fehler · `tools/Test-Localization.ps1` ✅ Exit 0
+- **Entscheidungen:**
+  - **Rückmeldung dreifach.** Erst der Toast über `answerCallbackQuery` (sofort am Finger), dann wird die Modellliste **editiert** und die Tasten werden entfernt (kein zweiter Klick auf eine tote Liste), zuletzt eine normale Chat-Antwort `Telegram.Text.ModelSelected` mit dem neuen Modellnamen – die ist auch dann noch da, wenn der Toast verpasst wurde.
+  - **Ziel-Nachricht kommt aus dem Callback.** `ConfirmModelChoiceAsync` nimmt `CallbackMessageId` aus dem Update; nur wenn Telegram keine mitliefert (Inline-Ergebnisse), greift der alte Pro-Chat-Merker `_modelListMessages`. Damit wird die *gedrückte* Liste umgeschrieben und nicht die zuletzt gesendete.
+  - **Veraltete Auswahl.** Ist der Index nicht mehr in `_modelChoices` (Bot neu gestartet, Liste älter), antwortet der Bot mit `Telegram.Text.ModelStale` statt zu schweigen.
+- **Gotchas:**
+  - `callback_data` bleibt bei 64 Byte – weiterhin nur `mdl:{index}` / `mdl:reset`, nie die Modell-ID.
+  - Das Entfernen der Tasten (`EditMessageTextAsync` mit leerer Buttonliste) klappt nur, solange die Nachricht editierbar ist; `TryEditAsync` schluckt Fehler, der Chat-Text kommt trotzdem.
+  - Ohne `allowed_updates = ["message","callback_query"]` liefert `getUpdates` keine Knopf-Drücke – bleibt so gesetzt.
+
+### [2026-11-10] BUG-AVLN5001 – `SystemDecorations` ist in Avalonia 12 veraltet
+
+**Status:** ✅ (App-Build 0 Fehler, keine AVLN5001-Warnung mehr)
+
+- **Dateien:** `src/App/Views/NotificationHostWindow.axaml`
+- **Verifikation:** `dotnet build src/App/… -p:BaseOutputPath=artifacts/verifybuild/` ✅ 0 Fehler, AVLN5001 nicht mehr in der Ausgabe
+- **Entscheidungen:** In Avalonia 12 heißt die Eigenschaft `WindowDecorations`; `SystemDecorations` bleibt nur als veralteter Alias. Das Host-Fenster ist unsichtbar, `None` bleibt inhaltlich unverändert.
+- **Gotchas:** Läuft die App unter dem Debugger, schlägt der Solution-Build mit MSB3021/MSB3027 fehl (gesperrte DLLs in `src/App/bin`) – dann die App stoppen oder mit `-p:BaseOutputPath=…` in ein separates Verzeichnis bauen.
 
 ### [2026-11-10] TG-Projekt – Telegram als eigenes csproj + `/model` mit Modellauswahl
 

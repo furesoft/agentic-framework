@@ -85,6 +85,30 @@ public sealed class TelegramSupportTests : IDisposable
         Assert.Equal("cb-1", message.CallbackQueryId);
         Assert.Equal("ta:abc:once", message.CallbackData);
         Assert.Equal(42, message.ChatId);
+        Assert.Equal(8, message.CallbackMessageId);
+    }
+
+    [Fact]
+    public void ParseUpdateReadsModelChoiceCallback()
+    {
+        using var document = JsonDocument.Parse("""
+        {
+          "update_id": 6,
+          "callback_query": {
+            "id": "cb-2",
+            "data": "mdl:3",
+            "from": { "id": 7, "first_name": "Ada" },
+            "message": { "chat": { "id": 42 }, "message_id": 12 }
+          }
+        }
+        """);
+
+        var message = TelegramUpdateParser.ParseUpdate(document.RootElement);
+
+        Assert.NotNull(message);
+        Assert.True(message!.IsCallbackQuery);
+        Assert.Equal("mdl:3", message.CallbackData);
+        Assert.Equal(12, message.CallbackMessageId);
     }
 
     [Fact]

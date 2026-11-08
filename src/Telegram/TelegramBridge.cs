@@ -75,6 +75,13 @@ public sealed class TelegramBridge : ITelegramBridge
     /// </summary>
     private readonly ConcurrentDictionary<long, IReadOnlyList<string>> _modelChoices = new();
 
+    /// <summary>
+    /// Message id of the last <c>/model</c> list per chat. A press on one of its buttons replaces the
+    /// list with its result, so the chat shows the outcome right where the choice was made and the
+    /// buttons disappear.
+    /// </summary>
+    private readonly ConcurrentDictionary<long, long> _modelListMessages = new();
+
     private readonly List<Task> _inFlight = [];
 
     private CancellationTokenSource? _loopCts;
@@ -942,7 +949,12 @@ public sealed class TelegramBridge : ITelegramBridge
         }
 
         var result = await api
-            .SendMessageAsync(message.ChatId, html, cancellationToken, null, buttons)
+            .SendMessageAsync(
+                message.ChatId,
+                html,
+                cancellationToken,
+                id => _modelListMessages[message.ChatId] = id,
+                buttons)
             .ConfigureAwait(false);
 
         if (!result.Ok)
@@ -1406,6 +1418,11 @@ public sealed class TelegramBridge : ITelegramBridge
     {
         var data = message.CallbackData;
 
+        _logger.LogDebug(
+            "Der Telegram-Chat {ChatId} hat einen Knopf mit der Nutzlast {Data} gedrückt.",
+            message.ChatId,
+            data ?? "-");
+
         if (data?.StartsWith("mdl:", StringComparison.Ordinal) == true)
         {
             await HandleModelCallbackAsync(api, message, data[4..], cancellationToken).ConfigureAwait(false);
@@ -1457,42 +1474,109 @@ public sealed class TelegramBridge : ITelegramBridge
         string payload,
         CancellationToken cancellationToken)
     {
-        if (string.Equals(payload, "reset", StringComparison.OrdinalIgnoreCase))
-        {
-            var reset = MutateSession(message.ChatId, message.UserName, current => current.ModelOverride = null);
-
-            await api.AnswerCallbackQueryAsync(
-                message.CallbackQueryId!,
-                _localization.Get("Telegram.Text.ModelReset", DescribeDefaultModel(reset.AgentId)),
-                cancellationToken).ConfigureAwait(false);
-            return;
-        }
-
-        if (!_modelChoices.TryGetValue(message.ChatId, out var choices)
-            || !int.TryParse(payload, CultureInfo.InvariantCulture, out var index)
-            || index < 0
-            || index >= choices.Count)
-        {
-            await api.AnswerCallbackQueryAsync(
-                message.CallbackQueryId!,
-                _localization.Get("Telegram.Text.ModelStale"),
-                cancellationToken).ConfigureAwait(false);
-            return;
-        }
-
-        var modelId = choices[index];
-        var updated = MutateSession(message.ChatId, message.UserName, current => current.ModelOverride = modelId);
-
-        await api.AnswerCallbackQueryAsync(
-            message.CallbackQueryId!,
-            _localization.Get("Telegram.Text.ModelSelected", modelId),
-            cancellationToken).ConfigureAwait(false);
-
-        _logger.LogInformation(
-            "Der Telegram-Chat {ChatId} nutzt jetzt das Modell {Model} in Sitzung {Session}.",
+        _logger.LogDebug(
+            "Der Telegram-Chat {ChatId} hat die Modellauswahl {Payload} gedrückt.",
             message.ChatId,
-            modelId,
-            updated.Id);
+            payload);
+
+        try
+        {
+            if (string.Equals(payload, "reset", StringComparison.OrdinalIgnoreCase))
+            {
+                var reset = MutateSession(message.ChatId, message.UserName, current => current.ModelOverride = null);
+                var resetText = _localization.Get("Telegram.Text.ModelReset", DescribeDefaultModel(reset.AgentId));
+
+                await ConfirmModelChoiceAsync(api, message, resetText, cancellationToken).ConfigureAwait(false);
+
+                _logger.LogInformation(
+                    "Der Telegram-Chat {ChatId} nutzt wieder das Standardmodell in Sitzung {Session}.",
+                    message.ChatId,
+                    reset.Id);
+                return;
+            }
+
+            if (!_modelChoices.TryGetValue(message.ChatId, out var choices)
+                || !int.TryParse(payload, CultureInfo.InvariantCulture, out var index)
+                || index < 0
+                || index >= choices.Count)
+            {
+                var stale = _localization.Get("Telegram.Text.ModelStale");
+
+                await ConfirmModelChoiceAsync(api, message, stale, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            var modelId = choices[index];
+            var updated = MutateSession(message.ChatId, message.UserName, current => current.ModelOverride = modelId);
+            var selectedText = _localization.Get("Telegram.Text.ModelSelected", TelegramMarkupConverter.Escape(modelId));
+
+            await ConfirmModelChoiceAsync(api, message, selectedText, cancellationToken).ConfigureAwait(false);
+
+            _logger.LogInformation(
+                "Der Telegram-Chat {ChatId} nutzt jetzt das Modell {Model} in Sitzung {Session}.",
+                message.ChatId,
+                modelId,
+                updated.Id);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // A press must never disappear without a trace: the log carries the reason and the
+            // toast tells the user that the choice did not stick.
+            _logger.LogError(ex, "Die Modellauswahl im Telegram-Chat {ChatId} ist fehlgeschlagen.", message.ChatId);
+
+            await api.AnswerCallbackQueryAsync(
+                message.CallbackQueryId!,
+                _localization.Get("Telegram.Text.ModelFailed"),
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Reports the result of a model button press three times over: as a toast on the button, inside
+    /// the replaced list message and as a normal chat message.
+    /// </summary>
+    /// <remarks>
+    /// A toast alone is easy to miss and the chat would show no sign of the change, so the list is
+    /// rewritten with the outcome (and loses its keyboard, which also prevents a stale second press).
+    /// </remarks>
+    /// <param name="api">Bot API client.</param>
+    /// <param name="message">The callback query.</param>
+    /// <param name="text">Plain-text confirmation, already localized.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    private async Task ConfirmModelChoiceAsync(
+        ITelegramBotApi api,
+        TelegramIncomingMessage message,
+        string text,
+        CancellationToken cancellationToken)
+    {
+        await api.AnswerCallbackQueryAsync(message.CallbackQueryId!, text, cancellationToken)
+            .ConfigureAwait(false);
+
+        // The pressed button knows its own message, so an older list is rewritten and not the newest
+        // one. Without that id (inline results) the channel falls back to the last list it sent.
+        var listMessageId = message.CallbackMessageId;
+
+        if (listMessageId <= 0 && _modelListMessages.TryRemove(message.ChatId, out var remembered))
+        {
+            listMessageId = remembered;
+        }
+
+        if (listMessageId > 0)
+        {
+            await TryEditAsync(
+                api,
+                message.ChatId,
+                listMessageId,
+                $"<i>{TelegramMarkupConverter.Escape(text)}</i>",
+                [],
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        await ReplyAsync(api, message.ChatId, text, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Sends a markdown answer, split into as many messages as the length limit requires.</summary>

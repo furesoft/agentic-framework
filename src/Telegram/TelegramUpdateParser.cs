@@ -68,6 +68,7 @@ public static class TelegramUpdateParser
             {
                 message.ChatId = ReadLong(callbackChat, "id") ?? 0;
                 message.ChatTitle = ReadString(callbackChat, "title");
+                message.CallbackMessageId = ReadLong(callbackMessage, "message_id") ?? 0;
             }
 
             return string.IsNullOrEmpty(message.CallbackQueryId) ? null : message;
