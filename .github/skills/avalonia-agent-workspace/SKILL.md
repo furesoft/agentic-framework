@@ -281,6 +281,19 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **Kanal-Hinweis:** statt einer eigenen Systemnachricht übergibt die Brücke `_localization.Get("Telegram.SystemPrompt.Hint")` als neuen optionalen Parameter `systemHint` an `SendAsync`/`StreamAsync`. `BuildChatHistory` hängt ihn **hinten** an, damit globaler Prompt und Agent-Prompt unverändert bleiben.
 - **Geheimnisse:** Bot-Token und Transkriptionsschlüssel liegen nur **verschlüsselt** in den Einstellungen (`ISecretProtector`; App: `DpapiSecretProtector` via `CryptProtectData`, Core-Fallback `NullSecretProtector` für Headless/Tests).
 
+## QR-Codes erkennen und auslesen
+
+- **Dreiteilung:** `IBarcodeService` (`Core/Interfaces`, Fallback `NullBarcodeService` mit `IsSupported == false`) dekodiert; `BarcodeContent` parst den Rohtext zu `BarcodePayload`; `BarcodeTextFormatter` macht daraus den Text, den das Modell sieht. `QrCodePlugin` (Werkzeug `read_qr_code`) und `SemanticKernelService` benutzen **denselben** Formatter – eine Änderung an der Ausgabe wirkt an beiden Stellen.
+- **`ZXing.Net` gehört nur ins `App`-Projekt.** Core/Tests müssen auf `ubuntu-latest` bauen; `WindowsBarcodeService` (App) holt die Pixel über `BitmapDecoder`/`DetachPixelData` → `RGBLuminanceSource(..., BGRA32)` → `BarcodeReaderGeneric.DecodeMultiple` mit `TryHarder`. `DecodingOptions.PossibleFormats` ist `IList<BarcodeFormat>` – ein `IReadOnlyList<BarcodeFormat>`-Feld ergibt **CS0266**, deshalb `BarcodeFormat[]`.
+- **Automatik bei jedem Bild:** `SemanticKernelService.AddUserMessageAsync` ruft `TryReadQrCodesAsync` und hängt bei Treffer `Chat.Attachment.QrCode` an (`[{Datei} – enthaltener QR-Code]\n{Inhalt}`), **bevor** über Vision/OCR entschieden wird. Ein Vision-Modell erkennt die Pixel, aber keine Module – ohne den Textblock weiß es nicht, was drinsteht.
+- **Grenzen:** 20 MB Bild, 2 000 Zeichen (`BarcodeTextFormatter.MaxCharacters`), danach Kürzungshinweis. Unterstützte Endungen siehe `ResolveImageMimeType` (png/jpg/jpeg/gif/webp/bmp/tif/tiff).
+- **Gotchas:**
+  - **OTP-Seed dreifach maskieren:** `FromOtpAuth` maskiert das Feld, `MaskSecret` den rohen `Text`, `FieldValue` erneut beim Ausgeben. Jeder Pfad allein würde das Credential leaken (`•••`).
+  - **Zwei Roots:** Anhänge liegen außerhalb des Plugin-Arbeitsbereichs. `ResolvePath` prüft **alle** Roots und nimmt den ersten **existierenden** Treffer – sonst gewinnt der Arbeitsbereich mit einem fehlenden Pfad und ein gültiger Anhang meldet „keine Datei".
+  - Kleine Codes scheitern bei `MaxEdge = 1600`; `WindowsBarcodeService` wiederholt den Lauf mit doppelter Kantenlänge.
+  - `BitmapTransform` muss `RespectExifOrientation` setzen, sonst scheitert ein gedrehtes Foto.
+  - Neue Plugins: Eintrag in `BuiltInPlugins.Create` **und** `KnownNames`, sonst findet der Plugin-Manager sie nicht; `BuiltInPluginTests.Create_ReturnsAllExpectedPluginNames` prüft die Anzahl hart.
+
 ## Globaler Systemprompt
 
 - **Feld:** `AppSettings.GlobalSystemPrompt` (Freitext, Einstellungen), gespeichert bei jeder Änderung wie das Datenverzeichnis; „Vorlage einfügen" setzt einen lokalisierten Beispieltext.

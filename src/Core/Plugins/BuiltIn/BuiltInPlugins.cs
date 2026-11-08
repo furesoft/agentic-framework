@@ -29,6 +29,7 @@ public static class BuiltInPlugins
     public const string WindowPluginName = WindowContextPlugin.PluginName;
     public const string TasksPluginName = TasksPlugin.PluginName;
     public const string OcrPluginName = OcrPlugin.PluginName;
+    public const string QrCodePluginName = QrCodePlugin.PluginName;
     public const string ArchivePluginName = ArchivePlugin.PluginName;
     public const string EnvironmentPluginName = EnvironmentPlugin.PluginName;
 
@@ -56,6 +57,7 @@ public static class BuiltInPlugins
         ArchivePluginName,
         EnvironmentPluginName,
         OcrPluginName,
+        QrCodePluginName,
         UtcpBridgePluginName,
     ];
 
@@ -83,7 +85,8 @@ public static class BuiltInPlugins
         IWindowEnumerator? windows = null,
         IScreenCaptureService? screenCapture = null,
         IOcrService? ocr = null,
-        Func<bool>? supportsVision = null)
+        Func<bool>? supportsVision = null,
+        IBarcodeService? barcode = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -122,6 +125,11 @@ public static class BuiltInPlugins
                 screenCapture,
                 windows,
                 localization)),
+            (QrCodePluginName, new QrCodePlugin(
+                workspace,
+                barcode,
+                localization,
+                ResolveAttachmentDirectory(settings))),
         };
 
         if (decisions is not null && localization is not null)
@@ -150,6 +158,19 @@ public static class BuiltInPlugins
         return System.IO.Path.Combine(
             AppSettingsPaths.ResolveDataDirectory(settings.Current),
             "workspace");
+    }
+
+    /// <summary>
+    /// Folder the chat stores sent pictures in (<c>{data directory}/attachments</c>). The QR tool
+    /// searches it as well, because a picture the user just sent does not live in the workspace.
+    /// </summary>
+    public static string ResolveAttachmentDirectory(IAppSettingsService settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return System.IO.Path.Combine(
+            AppSettingsPaths.ResolveDataDirectory(settings.Current),
+            "attachments");
     }
 
     /// <summary>Path of the note store (<c>{data directory}/notes.json</c>).</summary>

@@ -172,6 +172,11 @@ public partial class App : Application
         // after the core, so this registration wins over the core no-op engine.
         services.AddSingleton<IOcrService, WindowsOcrService>();
 
+        // QR codes need the imaging projection for the pixels plus the decoder package, which the
+        // core must not carry (the CI builds it on Linux). Registered after the core no-op, so this
+        // one wins.
+        services.AddSingleton<IBarcodeService, WindowsBarcodeService>();
+
         // Speaking answers uses the same projection and needs no package either; registered after
         // the core no-op, so the Windows engine is the one the chat page receives.
         services.AddSingleton<ISpeechSynthesisService>(sp =>

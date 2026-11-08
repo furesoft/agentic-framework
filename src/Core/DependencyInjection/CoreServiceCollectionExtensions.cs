@@ -127,6 +127,10 @@ public static class CoreServiceCollectionExtensions
         // a real implementation. TryAdd keeps an already registered one intact.
         services.TryAddSingleton<IOcrService>(NullOcrService.Instance);
 
+        // Decoding QR codes. Same reason as the text recognition: the decoder is a package the core
+        // does not carry, so the host replaces this no-op with the real one after the core ran.
+        services.TryAddSingleton<IBarcodeService>(NullBarcodeService.Instance);
+
         // Executes one trigger through the normal chat path, including the permission check.
         // The kernel resolves the trigger service (its scheduling plugin), so the runner must not
         // resolve the kernel eagerly - that would be a dependency cycle.
@@ -168,7 +172,8 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<IModelMetadataSource>(),
                 sp.GetRequiredService<IChatAttachmentStore>(),
                 sp.GetService<ILocalizationService>(),
-                sp.GetService<IOcrService>());
+                sp.GetService<IOcrService>(),
+                sp.GetService<IBarcodeService>());
 
             foreach (var (name, plugin) in BuiltInPlugins.Create(
                 settingsService,
@@ -185,6 +190,7 @@ public static class CoreServiceCollectionExtensions
                 windows: sp.GetService<IWindowEnumerator>(),
                 screenCapture: sp.GetService<IScreenCaptureService>(),
                 ocr: sp.GetService<IOcrService>(),
+                barcode: sp.GetService<IBarcodeService>(),
                 supportsVision: () =>
                 {
                     var metadata = sp.GetService<IModelMetadataSource>();

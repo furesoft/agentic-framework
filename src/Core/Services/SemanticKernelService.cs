@@ -47,6 +47,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     private readonly IChatAttachmentStore? _attachments;
     private readonly ILocalizationService? _localization;
     private readonly IOcrService? _ocr;
+    private readonly IBarcodeService? _barcode;
+    private readonly BarcodeTextFormatter _barcodeFormatter;
     private readonly List<KernelPlugin> _plugins = [];
     private readonly Lock _sync = new();
 
@@ -90,6 +92,10 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     /// Optional text recognition. Lets a model without vision answer questions about a sent picture
     /// without the host knowing any engine of its own.
     /// </param>
+    /// <param name="barcode">
+    /// Optional barcode decoder. A QR code on a sent picture is decoded and appended as text for
+    /// every model, because reading the modules of a code is not something a vision model does.
+    /// </param>
     public SemanticKernelService(
         IAppSettingsService settings,
         IModelProviderCatalog providers,
@@ -98,7 +104,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         IModelMetadataSource? metadata = null,
         IChatAttachmentStore? attachments = null,
         ILocalizationService? localization = null,
-        IOcrService? ocr = null)
+        IOcrService? ocr = null,
+        IBarcodeService? barcode = null)
     {
         _settings = settings;
         _providers = providers;
@@ -108,6 +115,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         _attachments = attachments;
         _localization = localization;
         _ocr = ocr;
+        _barcode = barcode;
+        _barcodeFormatter = new BarcodeTextFormatter(localization);
 
         // A profile switch must not be hidden behind a stale kernel, and the service cannot know
         // whether the fingerprint changed without being told.
@@ -765,6 +774,15 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                 items.Add(new ImageContent(data, image.MimeType));
             }
 
+            // A code is decoded for every model: a vision model sees the pixels of a QR code but
+            // does not read its modules, so the payload is the answer - not a shortcut.
+            var codes = await TryReadQrCodesAsync(image, data, cancellationToken).ConfigureAwait(false);
+
+            if (codes is not null)
+            {
+                items.Add(new TextContent(DescribeQrCodes(image, codes)));
+            }
+
             if (supportsVision && !alwaysOcr)
             {
                 continue;
@@ -868,6 +886,49 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     private string DescribeImage(ChatAttachment attachment)
         => _localization?.Get("Chat.Attachment.ImageNotSupported", attachment.FileName)
            ?? $"[{attachment.FileName}]";
+
+    /// <summary>Decodes the QR codes of a picture with the decoder of the host, when there is one.</summary>
+    /// <param name="attachment">Stored picture.</param>
+    /// <param name="data">Already read bytes, or <see langword="null"/> to read them here.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The decoded content, or <see langword="null"/> when there is none.</returns>
+    private async Task<string?> TryReadQrCodesAsync(
+        ChatAttachment attachment,
+        byte[]? data,
+        CancellationToken cancellationToken)
+    {
+        if (_barcode is null || !_barcode.IsSupported)
+        {
+            return null;
+        }
+
+        data ??= TryReadImage(attachment);
+
+        if (data is null or { Length: 0 })
+        {
+            return null;
+        }
+
+        try
+        {
+            var payloads = await _barcode.ReadAsync(data, cancellationToken).ConfigureAwait(false);
+
+            return _barcodeFormatter.Format(payloads);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogDebug(ex, "Die QR-Codes in {File} konnten nicht gelesen werden.", attachment.FileName);
+            return null;
+        }
+    }
+
+    /// <summary>Labels decoded content so the model can tell it apart from the user's own words.</summary>
+    /// <param name="attachment">Picture the codes were found on.</param>
+    /// <param name="text">The decoded content.</param>
+    /// <returns>The labelled text block.</returns>
+    private string DescribeQrCodes(ChatAttachment attachment, string text)
+        => _localization?.Get("Chat.Attachment.QrCode", attachment.FileName, text)
+           ?? $"[{attachment.FileName} - QR code]{Environment.NewLine}{text}";
 
     /// <summary>Wraps recognized text so the model can tell it apart from the user's own words.</summary>
     /// <param name="attachment">Picture the text belongs to.</param>
