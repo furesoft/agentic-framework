@@ -180,6 +180,9 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         using var todoScope = TodoScope.Begin(todoList);
         using var imageScope = ToolImageScope.Begin(toolImages);
 
+        // Tools must know what the answering model can do, not what the profile model can do.
+        using var visionScope = ModelVisionScope.Begin(SupportsVision(ResolveAnswerModel(agent)));
+
         var response = await chatService
             .GetChatMessageContentAsync(chat, executionSettings, kernel, cancellationToken)
             .ConfigureAwait(false);
@@ -218,6 +221,9 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                 using var todoScope = TodoScope.Begin(todoList);
 
                 using var imageScope = ToolImageScope.Begin(toolImages);
+
+                // Tools must know what the answering model can do, not what the profile model can do.
+                using var visionScope = ModelVisionScope.Begin(SupportsVision(ResolveAnswerModel(agent)));
 
                 using var scope = ReasoningSinkScope.Begin(
                     fragment => channel.Writer.TryWrite(new ChatStreamFragment(Reasoning: fragment)));

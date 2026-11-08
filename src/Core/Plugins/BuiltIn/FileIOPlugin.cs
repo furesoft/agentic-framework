@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
+using AvaloniaAgentWorkspace.Core.Services;
 using Microsoft.SemanticKernel;
 
 namespace AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
@@ -25,6 +26,9 @@ public sealed class FileIOPlugin
 
     /// <summary>Files larger than this are not searched, they are almost never source text.</summary>
     public const long MaxSearchFileBytes = 1024 * 1024;
+
+    /// <summary>Pictures larger than this are not sent to the user; 20 MB is plenty for a screenshot.</summary>
+    public const long MaxImageBytes = 20 * 1024 * 1024;
 
     private readonly string _root;
     private readonly StringComparison _pathComparison;
@@ -269,6 +273,62 @@ public sealed class FileIOPlugin
 
         return builder.ToString().TrimEnd();
     }
+
+    /// <summary>Sends a picture from the workspace to the user.</summary>
+    /// <param name="relativePath">Path of the picture relative to the workspace root.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A localized sentence telling whether the picture reached the user.</returns>
+    [KernelFunction("send_image")]
+    [Description("Sends a picture file from the workspace to the user. Use it after creating or finding an image, for example a chart or a screenshot saved to disk. Works with every model, including models that cannot read images.")]
+    public async Task<string> SendImageAsync(
+        [Description("Path of the picture relative to the workspace root, e.g. 'artifacts/chart.png'.")] string relativePath,
+        CancellationToken cancellationToken = default)
+    {
+        var fullPath = ResolvePath(relativePath);
+
+        if (!File.Exists(fullPath))
+        {
+            return _localization?.Get("Plugin.BuiltIn.FileIO.ImageNotFound", relativePath)
+                ?? $"No picture found at '{relativePath}'.";
+        }
+
+        var mimeType = ResolveImageMimeType(fullPath);
+
+        if (mimeType is null)
+        {
+            return _localization?.Get("Plugin.BuiltIn.FileIO.NotAnImage", relativePath)
+                ?? $"'{relativePath}' is not a picture this plugin can send. Supported: png, jpg, gif, webp, bmp.";
+        }
+
+        if (new FileInfo(fullPath).Length > MaxImageBytes)
+        {
+            return _localization?.Get("Plugin.BuiltIn.FileIO.ImageTooLarge", relativePath, MaxImageBytes / (1024 * 1024))
+                ?? $"'{relativePath}' is too large to send; the limit is {MaxImageBytes / (1024 * 1024)} MB.";
+        }
+
+        var data = await File.ReadAllBytesAsync(fullPath, cancellationToken).ConfigureAwait(false);
+
+        if (!ToolImageScope.Publish(data, mimeType, Path.GetFileName(fullPath)))
+        {
+            return _localization?.Get("Plugin.BuiltIn.FileIO.ImageDeliveryUnavailable", relativePath)
+                ?? $"This channel cannot deliver pictures, so '{relativePath}' could not be sent.";
+        }
+
+        return _localization?.Get("Plugin.BuiltIn.FileIO.ImageSent", relativePath)
+            ?? $"The picture '{relativePath}' was sent to the user. Do not describe its content; just confirm it arrived.";
+    }
+
+    private static string? ResolveImageMimeType(string fullPath) => Path
+        .GetExtension(fullPath)
+        .ToLowerInvariant() switch
+    {
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".gif" => "image/gif",
+        ".webp" => "image/webp",
+        ".bmp" => "image/bmp",
+        _ => null,
+    };
 
     private IEnumerable<string> EnumerateSearchableFiles(string? glob)
     {

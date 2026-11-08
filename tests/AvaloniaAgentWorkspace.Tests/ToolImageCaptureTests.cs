@@ -99,6 +99,52 @@ public sealed class ToolImageCaptureTests
     public void CaptureReturnsFalseWithoutScope()
         => Assert.False(ToolImageScope.Capture(new ImageContent(PngBytes, "image/png")));
 
+    [Fact]
+    public void PublishAddsImageToSink()
+    {
+        var images = new List<ToolImage>();
+
+        using (ToolImageScope.Begin(images))
+        {
+            Assert.True(ToolImageScope.Publish(PngBytes, "image/gif", "chart.gif"));
+        }
+
+        var image = Assert.Single(images);
+        Assert.Equal(PngBytes, image.Data);
+        Assert.Equal("image/gif", image.MimeType);
+        Assert.Equal("chart.gif", image.FileName);
+    }
+
+    [Fact]
+    public void PublishDerivesFileNameAndMimeType()
+    {
+        var images = new List<ToolImage>();
+
+        using (ToolImageScope.Begin(images))
+        {
+            Assert.True(ToolImageScope.Publish(PngBytes));
+        }
+
+        var image = Assert.Single(images);
+        Assert.Equal(ToolImageScope.DefaultMimeType, image.MimeType);
+        Assert.Equal("image.png", image.FileName);
+    }
+
+    [Fact]
+    public void PublishWithoutScopeOrDataReturnsFalse()
+    {
+        Assert.False(ToolImageScope.Publish(PngBytes));
+
+        var images = new List<ToolImage>();
+
+        using (ToolImageScope.Begin(images))
+        {
+            Assert.False(ToolImageScope.Publish([]));
+        }
+
+        Assert.Empty(images);
+    }
+
     private static Kernel CreateKernel(params IFunctionInvocationFilter[] filters)
     {
         var builder = Kernel.CreateBuilder();

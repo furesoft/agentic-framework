@@ -18,10 +18,12 @@ namespace AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
 /// </summary>
 /// <remarks>
 /// The three functions climb a cost ladder and should be used in that order: title (cheap), window
-/// text through UI Automation (medium), screenshot (expensive and only possible with a vision
-/// model). A screenshot is additionally gated: in <see cref="ToolApprovalMode.Autopilot"/> the
-/// plugin refuses, because a picture of the whole screen can contain anything and nobody is asked
-/// before it is sent. All limits and refusals are returned as localized text, never as exceptions.
+/// text through UI Automation (medium), screenshot (expensive). A screenshot is additionally gated:
+/// in <see cref="ToolApprovalMode.Autopilot"/> the plugin refuses, because a picture of the whole
+/// screen can contain anything and nobody is asked before it is sent. What happens to the picture
+/// depends on the model: a vision model receives it as content, any other model only passes it on
+/// to the user and gets a sentence it can read. All limits and refusals are returned as localized
+/// text, never as exceptions.
 /// </remarks>
 public sealed class WindowContextPlugin : IPluginPermissions
 {
@@ -35,7 +37,8 @@ public sealed class WindowContextPlugin : IPluginPermissions
     public const int MaxImageEdge = 1_600;
 
     private const string DefaultNotSupported = "This host cannot inspect windows.";
-    private const string DefaultVisionRequired = "The active model cannot read images. Switch to a vision capable model or use the window text instead.";
+    private const string DefaultSentToUser = "The screenshot was taken and handed to the user. You cannot read images, so do not describe its content - say that it was sent, and offer to read the window text instead.";
+    private const string DefaultDeliveryUnavailable = "The screenshot was taken, but this channel cannot deliver images to the user.";
     private const string DefaultApprovalRequired = "Taking a screenshot is not allowed in autopilot mode. Ask the user to confirm the step or switch the approval mode.";
     private const string DefaultNotFound = "No window matched that title.";
     private const string DefaultCaptureFailed = "The screen could not be captured.";
@@ -48,7 +51,7 @@ public sealed class WindowContextPlugin : IPluginPermissions
     /// <summary>Initializes a new instance of the <see cref="WindowContextPlugin"/> class.</summary>
     /// <param name="windows">Window source; optional for hosts without a desktop.</param>
     /// <param name="capture">Screenshot source; optional.</param>
-    /// <param name="supportsVision">Tells whether the active model can read images; optional.</param>
+    /// <param name="supportsVision">Tells whether the active model can read images; used when no request scope is active.</param>
     /// <param name="localization">Source of the localized texts; optional.</param>
     public WindowContextPlugin(
         IWindowEnumerator? windows = null,
@@ -135,12 +138,12 @@ public sealed class WindowContextPlugin : IPluginPermissions
         return trimmed[..MaxTextCharacters] + Environment.NewLine + notice;
     }
 
-    /// <summary>Captures a monitor as an image for a vision model.</summary>
+    /// <summary>Captures a monitor and hands the picture to the user.</summary>
     /// <param name="monitor">Zero based monitor index.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The screenshot as an image, or a localized hint when it is not allowed or possible.</returns>
     [KernelFunction("screenshot")]
-    [Description("Takes a screenshot of a monitor and returns it as an image. Expensive: only use it when the window text is not enough, and the model must be able to read images.")]
+    [Description("Takes a screenshot of a monitor and sends it to the user. Expensive: only use it when the window text is not enough.")]
     public Task<KernelContent> ScreenshotAsync(
         [Description("Zero based monitor index; 0 is the main monitor.")] int monitor = 0,
         CancellationToken cancellationToken = default)
@@ -148,12 +151,12 @@ public sealed class WindowContextPlugin : IPluginPermissions
             maximum => _capture!.CaptureMonitorAsync(Math.Max(0, monitor), maximum, cancellationToken),
             cancellationToken);
 
-    /// <summary>Captures a single window as an image for a vision model.</summary>
+    /// <summary>Captures a single window and hands the picture to the user.</summary>
     /// <param name="titlePart">Part of the window title.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The screenshot as an image, or a localized hint when it is not allowed or possible.</returns>
     [KernelFunction("screenshot_window")]
-    [Description("Takes a screenshot of one window and returns it as an image. Preferred over a full monitor screenshot because it shows less private content. Expensive and needs a vision capable model.")]
+    [Description("Takes a screenshot of one window and sends it to the user. Preferred over a full monitor screenshot because it shows less private content. Expensive.")]
     public Task<KernelContent> ScreenshotWindowAsync(
         [Description("Part of the window title, e.g. 'Error'.")] string titlePart,
         CancellationToken cancellationToken = default)
@@ -190,11 +193,6 @@ public sealed class WindowContextPlugin : IPluginPermissions
             return TextContent(Text("Plugin.BuiltIn.Window.ApprovalRequired", DefaultApprovalRequired));
         }
 
-        if (_supportsVision is not null && !_supportsVision())
-        {
-            return TextContent(Text("Plugin.BuiltIn.Window.VisionRequired", DefaultVisionRequired));
-        }
-
         var data = await capture(MaxImageEdge).ConfigureAwait(false);
 
         if (data is null or { Length: 0 })
@@ -203,6 +201,16 @@ public sealed class WindowContextPlugin : IPluginPermissions
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+
+        // A model without vision cannot read the picture, and providers that do not support images
+        // reject the request once one is in the conversation. Such a model still gets to take the
+        // screenshot - it is handed to the user and the model receives a sentence instead.
+        if (!SupportsVision())
+        {
+            return ToolImageScope.Publish(data, "image/png")
+                ? TextContent(Text("Plugin.BuiltIn.Window.SentToUser", DefaultSentToUser))
+                : TextContent(Text("Plugin.BuiltIn.Window.DeliveryUnavailable", DefaultDeliveryUnavailable));
+        }
 
         return new ImageContent(data, "image/png");
     }
@@ -231,6 +239,13 @@ public sealed class WindowContextPlugin : IPluginPermissions
     }
 
     private string NotSupported() => Text("Plugin.BuiltIn.Window.NotSupported", DefaultNotSupported);
+
+    /// <summary>
+    /// Whether the answering model can read images. The request scope wins, because a session may
+    /// answer with a different model than the active profile.
+    /// </summary>
+    private bool SupportsVision() => ModelVisionScope.Current ?? _supportsVision?.Invoke() ?? true;
+
 
     private string NotFound(string titlePart)
         => _localization?.Get("Plugin.BuiltIn.Window.NotFound", titlePart) ?? DefaultNotFound;

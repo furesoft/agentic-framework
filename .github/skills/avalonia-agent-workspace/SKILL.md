@@ -134,7 +134,7 @@ Entscheidungskette bei „der Agent soll etwas über den Rechner wissen“ – *
 |-------|----------|--------|------|
 | 1 | `get_active_window` | ~20 Tokens | nur welches Fenster/Programm aktiv ist |
 | 2 | `get_window_text` | ~200–1 000 Tokens | sichtbarer Text eines Dialogs/Logs (Win32 `GetWindowText`, 4 000 Zeichen Deckel) |
-| 3 | `screenshot` / `screenshot_window` | ~1 000–2 000 Tokens | nur wenn Text nicht reicht **und** das Modell Vision hat |
+| 3 | `screenshot` / `screenshot_window` | ~1 000–2 000 Tokens | nur wenn Text nicht reicht; ohne Vision geht das Bild per `Publish` an den Benutzer, das Modell zahlt dann fast nichts |
 
 Alle Built-ins liegen in `src/Core/Plugins/BuiltIn/`, sind UI-frei und werden in `BuiltInPlugins.Create` registriert; **`UtcpBridgePlugin` muss der letzte Eintrag bleiben**, sonst werden dessen MCP-Funktionen nicht mehr angehängt.
 
@@ -153,7 +153,7 @@ Alle Built-ins liegen in `src/Core/Plugins/BuiltIn/`, sind UI-frei und werden in
 
 **Regeln, die für jedes dieser Plugins gelten:**
 - Jede Obergrenze wird **im Plugin** durchgesetzt (Treffer, Zeichen, Zeilen, Bildkante) und mit lokalisiertem Hinweis gemeldet – nie stillschweigend abgeschnitten.
-- Fehlende Voraussetzungen (kein Recht, kein Windows, kein Vision-Modell, `Autopilot` beim Screenshot, Tool fehlt) liefern einen **lokalisierten Text**, niemals eine Exception.
+- Fehlende Voraussetzungen (kein Recht, kein Windows, kein Bildkanal, `Autopilot` beim Screenshot, Tool fehlt) liefern einen **lokalisierten Text**, niemals eine Exception. Ein fehlendes Vision-Modell ist **kein** Hindernis mehr – das Bild geht dann per `ToolImageScope.Publish` direkt an den Benutzer.
 - Host-Abhängigkeiten sind optionale Konstruktor-Parameter (`null` ⇒ lokalisierter Fehlertext). Das gilt auch für `IWindowEnumerator`/`IScreenCaptureService`: Core registriert dafür **keine** Fallbacks, die Plugins vertragen `null`.
 - UI-Thread-Pflichten (Clipboard, Bild-Encoding) laufen über `IUiThreadDispatcher` (Core: `ImmediateUiThreadDispatcher`, App: `AvaloniaUiThreadDispatcher`) – Core darf Avalonia nie direkt kennen.
 
@@ -293,7 +293,9 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **Anzeige Desktop:** `ChatMessageItemViewModel.Images` (Liste aus `ChatMessageImage(Attachment, FullPath)`) + `HasImages`; `ChatView.axaml` rendert ein `ItemsControl` mit `Image`, dessen `Source` über `App/Converters/ChatImageConverter` aus dem Pfad geladen wird. Das ViewModel bleibt Avalonia-frei – fehlende Datei ergibt `null`, keine Ausnahme.
 - **Zustellung Telegram:** `SendPhotoAsync(chatId, stream, fileName, caption, ct)` nach der Textantwort; die gespeicherten `ChatAttachment`s landen zusätzlich in der Assistenten-Nachricht der Sitzung.
 - **Bilder des Benutzers:** `AddUserMessage` schickt ein Bild als `ImageContent` nur, wenn `SupportsVision(answerModel)` es erlaubt; sonst ersetzt der Platzhalter `Chat.Attachment.ImageNotSupported` das Bild. Das Gate muss das **antwortende** Modell fragen (`ResolveAnswerModel(agent)`: Agent-Modell bzw. Sitzungs-Override aus dem Modellwähler, sonst Profil-Modell) – fragt es nur `ActiveProfile.Model`, wirft der Chat das Bild weg, obwohl die Modellliste ein Vision-Abzeichen zeigt.
-- **Gotchas:** `FunctionResult` hat kein `Value` – nur `GetValue<T>()` (ohne Typargument: CS0411). `ToolImageScope.Capture` erwartet `object?`; der Filter ruft `result.GetValue<object>()`.
+- **Versand ohne Vision (`ToolImageScope.Publish`):** Ein Werkzeug darf ein Bild direkt in den Sink legen (`Publish(data, mimeType, fileName)`), statt es zurückzugeben – dann bleibt der Modellkontext text-only und der Benutzer sieht das Bild trotzdem. Genau das macht `WindowContextPlugin` ohne Vision (`Publish` + `Window.SentToUser`) und `FileIOPlugin.send_image` (jedes Modell). `Publish` gibt `false` zurück, wenn kein Sink aktiv ist (MCP-Adapter) – dann meldet das Werkzeug `…DeliveryUnavailable`.
+- **Vision-Fähigkeit im Werkzeug:** `ModelVisionScope` (AsyncLocal, gesetzt in `SendAsync`/`StreamAsync` aus `ResolveAnswerModel`) sagt dem Werkzeug, ob das **antwortende** Modell Bilder lesen kann. Reihenfolge im Plugin: `ModelVisionScope.Current` → DI-Callback (Profil-Modell) → `true`. Nie nur den Profil-Snapshot fragen.
+- **Gotchas:** `FunctionResult` hat kein `Value` – nur `GetValue<T>()` (ohne Typargument: CS0411). `ToolImageScope.Capture` erwartet `object?`; der Filter ruft `result.GetValue<object>()`. Ein `AsyncLocal`-Scope muss den Wert im `Begin` **setzen**, nicht nur im `IDisposable` zurückgeben. `Publish` und Capture-Filter nie doppelt nutzen: entweder `ImageContent` zurückgeben oder `Publish` aufrufen, nicht beides.
 
 ## ContentDialog-Muster mit Ergebnis
 

@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 using AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
+using AvaloniaAgentWorkspace.Core.Services;
 using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.SemanticKernel;
 using Xunit;
@@ -261,12 +263,50 @@ public sealed class BuiltInPluginTests : IDisposable
         Assert.False(plugin.DeleteFile("temp.txt"));
     }
 
+    [Fact]
+    public async Task FileIOPlugin_SendImage_PublishesPictureAndReturnsText()
+    {
+        var plugin = new FileIOPlugin(_tempRoot);
+        Directory.CreateDirectory(_tempRoot);
+        await File.WriteAllBytesAsync(Path.Combine(_tempRoot, "chart.png"), [0x89, 0x50, 0x4E, 0x47]);
+        var images = new List<ToolImage>();
+
+        string result;
+        using (ToolImageScope.Begin(images))
+        {
+            result = await plugin.SendImageAsync("chart.png");
+        }
+
+        var image = Assert.Single(images);
+        Assert.Equal("image/png", image.MimeType);
+        Assert.Equal("chart.png", image.FileName);
+        Assert.Contains("chart.png", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FileIOPlugin_SendImage_RejectsNonImagesAndMissingFiles()
+    {
+        var plugin = new FileIOPlugin(_tempRoot);
+        await plugin.WriteTextAsync("notes.txt", "text");
+        var images = new List<ToolImage>();
+
+        using (ToolImageScope.Begin(images))
+        {
+            var notAnImage = await plugin.SendImageAsync("notes.txt");
+            var missing = await plugin.SendImageAsync("missing.png");
+
+            Assert.Contains("notes.txt", notAnImage, StringComparison.Ordinal);
+            Assert.Contains("missing.png", missing, StringComparison.Ordinal);
+        }
+
+        Assert.Empty(images);
+    }
+
     [Theory]
     [InlineData("not-a-url")]
     [InlineData("file:///c:/windows/win.ini")]
     [InlineData("ftp://example.com/file")]
-    public async Task HttpPlugin_RejectsUnsupportedUrls(string url)
-    {
+    public async Task HttpPlugin_RejectsUnsupportedUrls(string url)    {
         using var plugin = new HttpPlugin();
 
         await Assert.ThrowsAsync<ArgumentException>(() => plugin.HttpGetAsync(url));

@@ -314,15 +314,57 @@ public sealed class BuiltInContextPluginTests : IDisposable
     }
 
     [Fact]
-    public async Task WindowPlugin_RequiresVisionCapability()
+    public async Task WindowPlugin_SendsScreenshotToUserWithoutVision()
+    {
+        var capture = new FakeScreenCaptureService();
+        var plugin = new WindowContextPlugin(null, capture, () => false);
+        var images = new List<ToolImage>();
+
+        KernelContent content;
+        using (ToolImageScope.Begin(images))
+        {
+            content = await plugin.ScreenshotAsync();
+        }
+
+        // The model cannot read the picture, so it only gets a sentence - the user gets the image.
+        Assert.IsType<TextContent>(content);
+        Assert.NotNull(capture.MonitorCalls);
+        var image = Assert.Single(images);
+        Assert.Equal("image/png", image.MimeType);
+        Assert.NotEmpty(image.Data);
+    }
+
+    [Fact]
+    public async Task WindowPlugin_ReportsUndeliverableScreenshotWithoutSink()
     {
         var capture = new FakeScreenCaptureService();
         var plugin = new WindowContextPlugin(null, capture, () => false);
 
         var content = await plugin.ScreenshotAsync();
 
-        Assert.IsType<TextContent>(content);
-        Assert.Null(capture.MonitorCalls);
+        var text = Assert.IsType<TextContent>(content);
+        Assert.NotNull(capture.MonitorCalls);
+        Assert.DoesNotContain("cannot read images", text.Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task WindowPlugin_PrefersRequestVisionScope()
+    {
+        var capture = new FakeScreenCaptureService();
+
+        // The profile model has no vision, but this request answers with a vision model.
+        var plugin = new WindowContextPlugin(null, capture, () => false);
+        var images = new List<ToolImage>();
+
+        KernelContent content;
+        using (ModelVisionScope.Begin(true))
+        using (ToolImageScope.Begin(images))
+        {
+            content = await plugin.ScreenshotAsync();
+        }
+
+        Assert.IsType<ImageContent>(content);
+        Assert.Empty(images);
     }
 
     [Fact]

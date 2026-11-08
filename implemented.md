@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | IMG-NOVISION | Bilder gehen auch ohne Vision-Modell an den Benutzer: Werkzeuge können Bilder direkt in den Sink legen, `send_image` verschickt Dateien, der Screenshot-Guard verweigert nicht mehr | ✅ |
 | 2026-11-11 | FIX-VISIONGATE | Bilder aus dem Chat gehen jetzt an das Modell, das wirklich antwortet – Vision-Prüfung folgt dem Agent-/Sitzungs-Modell statt nur dem Profil | ✅ |
 | 2026-11-11 | TOOL-IMG | Bilder aus Werkzeug-Ergebnissen erreichen den Benutzer: Screenshot als Bild in der Chat-Blase und als Foto im Telegram-Chat | ✅ |
 | 2026-11-11 | PLUGIN-DESC | Jedes eingebaute Plugin hat eine lokalisierte Beschreibung im Plugin-Manager | ✅ |
@@ -153,6 +154,26 @@
 ---
 
 ## Details
+
+### [2026-11-11] IMG-NOVISION – Bilder ohne Vision-Modell an den Benutzer
+
+**Status:** ✅ (Build 0 Fehler, 974 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** Ein Modell ohne Bildverständnis konnte bisher keine Bilder liefern – der Screenshot-Guard verweigerte den Dienst komplett. Verlangt war: das Modell darf Bilder an den Benutzer schicken, auch wenn es sie selbst nicht lesen kann.
+
+**Geänderte Dateien:** `src/Core/Services/ToolImageScope.cs`, `src/Core/Services/ModelVisionScope.cs` (neu), `src/Core/Services/SemanticKernelService.cs`, `src/Core/Plugins/BuiltIn/WindowContextPlugin.cs`, `src/Core/Plugins/BuiltIn/FileIOPlugin.cs`, `src/Core/Localization/Lang/{de,en}.json`, `tests/…/ToolImageCaptureTests.cs`, `tests/…/BuiltInContextPluginTests.cs`, `tests/…/BuiltInPluginTests.cs`.
+
+**Entscheidungen:**
+- **Direkter Versandweg:** `ToolImageScope.Publish(byte[], mimeType, fileName)` legt ein `ToolImage` in den Sink des laufenden Requests – unabhängig davon, was die Kernel-Funktion zurückgibt. Fehlt der Sink (z. B. MCP-Aufruf), liefert die Methode `false` und das Werkzeug kann das melden.
+- **Screenshot ohne Vision:** `WindowContextPlugin.GuardedCaptureAsync` nimmt erst auf und entscheidet dann: mit Vision wie bisher `ImageContent` (Filter sammelt es ein), ohne Vision `Publish` + reiner Text („an den Benutzer gesendet, beschreibe den Inhalt nicht“). Der Text statt Bild ist wichtig, weil Provider ohne Bildunterstützung die Anfrage sonst ablehnen.
+- **Antwortendes Modell statt Profil:** Neuer Request-Scope `ModelVisionScope` (AsyncLocal) wird in `SendAsync`/`StreamAsync` aus `ResolveAnswerModel(agent)` gesetzt. Das Plugin fragt zuerst diesen Scope, dann den DI-Callback (Profil-Modell), zuletzt `true`. Damit sind Werkzeug und Chat-Bildpfad derselben Regel unterworfen.
+- **`send_image` im `FileIO`-Plugin:** schickt eine Bilddatei aus dem Arbeitsverzeichnis (PNG/JPG/GIF/WEBP/BMP, max. 20 MB) an den Benutzer und funktioniert mit jedem Modell. Deckt „schick mir das Diagramm“ ab, ohne dass ein Vision-Modell nötig ist.
+- **Schlüssel `Plugin.BuiltIn.Window.VisionRequired` entfernt:** ersetzt durch `Window.SentToUser` und `Window.DeliveryUnavailable`; neue FileIO-Schlüssel `ImageSent`, `ImageNotFound`, `NotAnImage`, `ImageTooLarge`, `ImageDeliveryUnavailable` (de + en).
+
+**Gotchas:**
+- `AsyncLocal`-Werte müssen im `Begin` **gesetzt** werden – ein `Scope`-Konstruktor, der nur den vorherigen Wert merkt, läuft still ins Leere (Test schlug mit `Current == null` fehl).
+- `Publish` und der Capture-Filter dürfen nicht beide greifen: bei Vision wird nur `ImageContent` zurückgegeben, ohne Vision nur `Publish`.
+- Ohne Sink (MCP-Adapter) ist ein Bild nicht zustellbar; das Werkzeug antwortet dann mit `…DeliveryUnavailable` statt zu werfen.
 
 ### [2026-11-11] FIX-VISIONGATE – Bilder gehen an das Modell, das antwortet
 

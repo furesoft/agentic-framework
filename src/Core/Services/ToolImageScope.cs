@@ -41,6 +41,37 @@ public static class ToolImageScope
     }
 
     /// <summary>
+    /// Hand a picture to the current request's sink without it being the tool's return value.
+    /// </summary>
+    /// <remarks>
+    /// This is the way a tool delivers an image to the user when the model itself must not receive
+    /// it: a model without vision cannot read a <see cref="ImageContent"/> and some providers reject
+    /// the request outright. The tool then returns plain text and calls this method, so the picture
+    /// reaches the user while the conversation stays text only.
+    /// </remarks>
+    /// <param name="data">Raw bytes of the picture.</param>
+    /// <param name="mimeType">Mime type, or <see langword="null"/> for <see cref="DefaultMimeType"/>.</param>
+    /// <param name="fileName">Optional file name; a name matching the mime type is derived otherwise.</param>
+    /// <returns><see langword="true"/> when a sink took the picture.</returns>
+    public static bool Publish(byte[]? data, string? mimeType = null, string? fileName = null)
+    {
+        var sink = CurrentSink.Value;
+
+        if (sink is null || data is null || data.Length == 0)
+        {
+            return false;
+        }
+
+        var resolvedMimeType = string.IsNullOrWhiteSpace(mimeType) ? DefaultMimeType : mimeType;
+        var resolvedFileName = string.IsNullOrWhiteSpace(fileName)
+            ? SuggestFileName(resolvedMimeType)
+            : fileName;
+
+        sink.Add(new ToolImage([.. data], resolvedMimeType, resolvedFileName));
+        return true;
+    }
+
+    /// <summary>
     /// Collects the images of a kernel function result into the current sink.
     /// </summary>
     /// <param name="value">The value of <c>FunctionInvocationContext.Result</c>; anything else is ignored.</param>
