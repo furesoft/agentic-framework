@@ -162,8 +162,16 @@ public sealed class PluginPermissionServiceTests
     [InlineData(null, PluginPermission.None)]
     [InlineData("7", PluginPermission.FileSystem | PluginPermission.Network | PluginPermission.System)]
     [InlineData("8", PluginPermission.Scheduling)]
-    [InlineData("15", PluginPermission.All)]
-    [InlineData("16", PluginPermission.None)]
+    [InlineData(
+        "15",
+        PluginPermission.FileSystem | PluginPermission.Network | PluginPermission.System | PluginPermission.Scheduling)]
+    [InlineData("16", PluginPermission.Clipboard)]
+    [InlineData("32", PluginPermission.Screen)]
+    [InlineData("64", PluginPermission.Processes)]
+    [InlineData("127", PluginPermission.All)]
+
+    // 128 is not a defined flag, so a hand-edited file cannot grant it.
+    [InlineData("128", PluginPermission.None)]
     public void Parse_AcceptsFlagStringsAndFallsBackToNone(string? value, PluginPermission expected)
     {
         Assert.Equal(expected, PluginPermissions.Parse(value));
@@ -187,6 +195,9 @@ public sealed class PluginPermissionServiceTests
                 PluginPermission.Network,
                 PluginPermission.System,
                 PluginPermission.Scheduling,
+                PluginPermission.Clipboard,
+                PluginPermission.Screen,
+                PluginPermission.Processes,
             ],
             PluginPermissions.Split(PluginPermission.All));
 

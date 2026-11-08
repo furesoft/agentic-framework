@@ -137,6 +137,14 @@ public partial class App : Application
         services.AddSingleton<IClipboardReader, AvaloniaClipboardReader>();
         services.AddSingleton<IClipboardWriter, AvaloniaClipboardWriter>();
 
+        // Clipboard and bitmap work must run on the UI thread; the core only knows the abstraction.
+        services.AddSingleton<IUiThreadDispatcher, AvaloniaUiThreadDispatcher>();
+
+        // Window titles and screenshots come from the operating system, so the plugins can read the
+        // context the user is looking at instead of guessing it.
+        services.AddSingleton<IWindowEnumerator, Win32WindowEnumerator>();
+        services.AddSingleton<IScreenCaptureService, Win32ScreenCaptureService>();
+
         // File dialogs need the main window, so the core no-op picker is replaced here.
         services.AddSingleton<IFilePickerService, AvaloniaFilePickerService>();
 

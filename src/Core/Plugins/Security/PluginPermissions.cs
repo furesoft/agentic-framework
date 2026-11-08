@@ -20,6 +20,9 @@ public static class PluginPermissions
         PluginPermission.Network,
         PluginPermission.System,
         PluginPermission.Scheduling,
+        PluginPermission.Clipboard,
+        PluginPermission.Screen,
+        PluginPermission.Processes,
     ];
 
     /// <summary>

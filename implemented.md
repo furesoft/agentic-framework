@@ -11,6 +11,14 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | BP.8 | Doku & Entscheidungshilfe für die neuen Built-ins: `implemented.md`-Einträge und `SKILL.md`-Abschnitt „welches Plugin wofür, welche Tokens“ | ✅ |
+| 2026-11-11 | BP.7 | Eingebautes Plugin `Notes` (`remember`/`recall`) auf `notes.json`, atomar geschrieben, user-weit statt sitzungsgebunden | ✅ |
+| 2026-11-11 | BP.6 | Eingebautes Plugin `Processes`: `list_processes`/`get_process_info`, rein lesend, Rechte `Processes` | ✅ |
+| 2026-11-11 | BP.5 | Eingebautes Plugin `WindowContext`: aktives Fenster, Fenstertext, Screenshot (Win32, Vision- und Freigabe-Guard, Skalierung auf 1600 px) | ✅ |
+| 2026-11-11 | BP.4 | Eingebautes Plugin `Git` (read-only): `git_status`, `git_diff`, `git_log`, `git_show` mit Timeout und Zeichen-/Zeilenkappung | ✅ |
+| 2026-11-11 | BP.3 | `FileIO` erweitert: `search_files` (Regex, Glob, Limits) und `read_file_range` gegen Datei-Raten | ✅ |
+| 2026-11-11 | BP.2 | Eingebautes Plugin `Clipboard`: `read_clipboard`/`write_clipboard` über `IClipboardReader`/`IClipboardWriter`, UI-Thread-Marshalling | ✅ |
+| 2026-11-11 | BP.1 | Rechte-Modell um `Clipboard`, `Screen`, `Processes` erweitert (Werte 16/32/64, da 8 bereits `Scheduling` ist) | ✅ |
 | 2026-11-11 | BUG-DialogCancel | „Abbrechen“ im Automations-Dialog schloss nichts und warf eine Thread-`InvalidOperationException`: expliziter `Click`-Handler + Schließen über den Dispatcher, `ConfigureAwait(false)` vor UI-Updates entfernt | ✅ |
 | 2026-11-11 | TR-EditorDialog | Automations-Seite nur noch Liste: „+“-Button öffnet den Editor als PleasantUI-`ContentDialog` (Anlegen und Bearbeiten) | ✅ |
 | 2026-11-11 | BUG-TriggerThread | Start-`InvalidOperationException` (`The calling thread cannot access this object…`): Automationen und der Verfügbarkeits-Check aktualisieren ihre gebundenen Sammlungen jetzt über den Dispatcher | ✅ |
@@ -132,6 +140,51 @@
 ---
 
 ## Details
+
+### [2026-11-11] BP.1–BP.8 – Erweiterte Built-in-Plugins (Kontext aus dem Host)
+
+**Status:** ✅ (915 Tests grün, Build 0 Fehler, `Test-Localization.ps1` grün)
+
+**Ziel:** Die eingebauten Plugins um die Werkzeuge erweitern, die im Alltag am meisten Tokens sparen: Zwischenablage, Dateisuche statt Datei-Raten, Git-Delta statt Repo-Lesen, Fenster-Kontext (Text → Screenshot), Prozess-Sicht und ein kleines Notiz-Gedächtnis. Alles read-only mit Ausnahme von `write_clipboard` und `remember`.
+
+**Neue Plugins (alle in `src/Core/Plugins/BuiltIn/`, UI-frei, in `BuiltInPlugins.Create` registriert, `UtcpBridgePlugin` bleibt letzter Eintrag):**
+
+| Plugin | Funktionen | Rechte | Kern-Grenzen |
+|--------|-----------|--------|--------------|
+| `Clipboard` | `read_clipboard`, `write_clipboard` | `Clipboard` | 8 000 Zeichen, Kürzungshinweis |
+| `FileIO` (erweitert) | `search_files`, `read_file_range` | `FileSystem` | 20 Treffer, 400 Zeichen/Treffer, 1 MB/Datei, 2 s Regex-Timeout |
+| `Git` | `git_status`, `git_diff`, `git_log`, `git_show` | `FileSystem` | 8 000 Zeichen, 400 Diff-Zeilen, 10 s Timeout |
+| `WindowContext` | `get_active_window`, `get_window_text`, `screenshot`, `screenshot_window` | `Screen` | 4 000 Zeichen, Bildkante 1 600 px |
+| `Processes` | `list_processes`, `get_process_info` | `Processes` | 20 Zeilen |
+| `Notes` | `remember`, `recall` | `FileSystem` | 10 Einträge, 400 Zeichen, 4 000 Zeichen Speicher |
+
+**Neue Dateien:**
+- `src/Core/Plugins/BuiltIn/{ClipboardPlugin,GitPlugin,ProcessesPlugin,NotesPlugin,WindowContextPlugin}.cs`
+- `src/Core/Interfaces/IUiThreadDispatcher.cs`, `IProcessSnapshotProvider.cs`, `IWindowEnumerator.cs` (enthält auch `IScreenCaptureService`)
+- `src/Core/Services/ImmediateUiThreadDispatcher.cs`, `SystemProcessSnapshotProvider.cs`
+- `src/App/Services/AvaloniaUiThreadDispatcher.cs`, `Win32WindowEnumerator.cs`, `Win32ScreenCaptureService.cs`
+- `tests/AvaloniaAgentWorkspace.Tests/BuiltInContextPluginTests.cs` (26 Tests, alle Host-Zugriffe gefälscht)
+
+**Geänderte Dateien:** `PluginPermission.cs`, `PluginPermissions.cs`, `BuiltInPlugins.cs`, `FileIOPlugin.cs`, `CoreServiceCollectionExtensions.cs`, `App.axaml.cs`, `de.json`, `en.json`, `BuiltInPluginTests.cs`, `PluginPermissionServiceTests.cs`.
+
+**Entscheidungen & Abweichungen vom Plan:**
+- **Rechte-Werte verschoben:** Der Plan wollte `Clipboard = 8`, `Screen = 16`, `Processes = 32` – `8` ist aber bereits `Scheduling`. Neue Werte: `Clipboard = 16`, `Screen = 32`, `Processes = 64` (`All = 127`). Bereits gespeicherte Freigaben behalten dadurch ihre Bedeutung; `"15"` bleibt FileSystem|Network|System|Scheduling.
+- **Kein UI Automation:** `get_window_text` liest über `GetWindowText` (Win32) statt über den Control-Baum. UI Automation hätte ein NuGet-Paket (`UIAutomationClient`, COM) gebraucht und im Test nicht fälschbar gewesen. Für Standard-Dialoge reicht `GetWindowText`; der Control-Baum bleibt ein möglicher Folgetask.
+- **Core kennt kein Avalonia:** Für Clipboard/Screenshot-Pflichten des UI-Threads wurde `IUiThreadDispatcher` eingeführt (Core: `ImmediateUiThreadDispatcher`, App: `AvaloniaUiThreadDispatcher`). Plugin-Aufrufe werden dadurch nie aus dem Thread-Pool auf Avalonia-Objekte losgelassen.
+- **`IWindowEnumerator`/`IScreenCaptureService` sind plattformgebunden:** Core registriert bewusst *keine* Fallbacks; die Plugins nehmen `null` an und antworten lokalisiert („not available"), statt zu werfen. `GetService<>()` liefert also ggf. `null` – das ist der Vertrag.
+- **`ProcessesPlugin` liefert weniger als geplant:** Startzeit, Threadzahl und Pfad fehlen, weil `IProcessSnapshotProvider` nur Id/Name/Arbeitsspeicher/CPU-Zeit führt. Rechte-/Zugriffsfehler werden pro Prozess übersprungen, nie als Abbruch geworfen.
+- **`NotesPlugin` ist user-weit, nicht agent-spezifisch:** keine Agent-Id im Eintrag (der Plan erlaubte sie optional). Ablage: `{data dir}/notes.json`, aufgelöst in `BuiltInPlugins.ResolveNotesPath`.
+- **Plugin-Manager zeigt die Built-ins weiterhin nicht:** die Lokalisierungs-Keys `Plugin.BuiltIn.*.Name`/`.Description` sind vorhanden und übersetzt, werden aber (noch) von keiner View gelesen – `Test-Localization.ps1` meldet sie folgerichtig als „defined but never referenced" (INFO, kein Fehler). Ein Built-in-Katalog in der Plugin-Seite ist offener Folgetask.
+- **Screenshot-Eskalation im Host:** `WindowContextPlugin` prüft in dieser Reihenfolge – nicht unterstützt → `Autopilot` (via `ToolApprovalScope.Current`) → fehlendes Vision-Modell → Aufnahme. Alle drei Fälle sind lokalisierte Texte, keine Ausnahmen.
+
+**Gotchas:**
+- **`CS0111`:** Ein P/Invoke namens `GetForegroundWindow` kollidiert mit der Interface-Methode gleichen Namens → Import mit `EntryPoint = "GetForegroundWindow"` als `GetForegroundWindowNative()` deklarieren.
+- **`CS0029` bei `Dispatcher.UIThread.InvokeAsync<T>`:** Die Überladungsauflösung scheitert an `Func<Task<T>>` → explizit `TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously)` verwenden, gefüllt im `InvokeAsync`-Lambda.
+- **Avalonia-`Rect` hat kein `FromLTRB`:** Bild-/Monitor-Geometrie in `Win32ScreenCaptureService` intern mit `int x, y, width, height` rechnen und erst am Rand in Avalonia-Typen übersetzen.
+- **`PrintWindow` mit `PW_RENDERFULLCONTENT = 2`:** nur so liefern GPU-beschleunigte Fenster (Chromium, Electron) echten Inhalt; `BitBlt` bleibt Fallback, `IsIconic` verhindert leere Aufnahmen.
+- **Tests dürfen keinen echten Desktop anfassen:** alle sechs Host-Abhängigkeiten sind Interfaces mit Fake-Implementierungen; die Tests laufen damit auch headless in CI.
+
+---
 
 ### [2026-11-11] TR-EditorDialog – Automations-Editor als ContentDialog
 

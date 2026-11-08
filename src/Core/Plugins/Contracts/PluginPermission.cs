@@ -33,6 +33,18 @@ public enum PluginPermission
     /// </summary>
     Scheduling = 8,
 
+    /// <summary>The plugin reads or writes the system clipboard.</summary>
+    Clipboard = 16,
+
+    /// <summary>
+    /// The plugin inspects the desktop: window titles, window text and screenshots. The most
+    /// invasive capability of the set, because a picture of the screen can contain anything.
+    /// </summary>
+    Screen = 32,
+
+    /// <summary>The plugin enumerates running processes and reads their metadata.</summary>
+    Processes = 64,
+
     /// <summary>Every capability currently defined; used by plugins that cannot enumerate their needs.</summary>
-    All = FileSystem | Network | System | Scheduling,
+    All = FileSystem | Network | System | Scheduling | Clipboard | Screen | Processes,
 }
