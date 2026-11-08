@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>example.calculator</PackageId>
+    <Description>Example plugin that adds arithmetic functions and its own page.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Host-shared: compile against them, never ship them. -->
+    <ProjectReference Include="..\..\Core\AvaloniaAgentWorkspace.Core.csproj"
+                      PrivateAssets="all"
+                      ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.SemanticKernel" Version="1.82.0"
+                      PrivateAssets="all"
+                      ExcludeAssets="runtime" />
+    <PackageReference Include="Avalonia" Version="12.1.5"
+                      PrivateAssets="all"
+                      ExcludeAssets="runtime" />
+
+    <!-- Not shared with the host: copied into the plugin folder and into the package. -->
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+</Project>

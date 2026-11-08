@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Example.Calculator.ViewModels"
+             x:Class="Example.Calculator.Views.CalculatorView"
+             x:CompileBindings="True"
+             x:DataType="vm:CalculatorViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="24" Spacing="10" MaxWidth="560" HorizontalAlignment="Left">
+      <TextBlock Text="{Binding ExpressionLabel}" FontWeight="SemiBold" />
+      <TextBox Text="{Binding Expression}" Watermark="2 + 2 * (3 - 1)" />
+      <Button Content="{Binding CalculateLabel}"
+              Command="{Binding CalculateCommand}"
+              HorizontalAlignment="Left" />
+      <TextBlock Text="{Binding ResultLabel}" FontWeight="SemiBold" Margin="0,8,0,0" />
+      <TextBlock Text="{Binding Result}" FontSize="20" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding Hint}" Opacity="0.7" TextWrapping="Wrap" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

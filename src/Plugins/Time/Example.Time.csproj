@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>example.time</PackageId>
+    <Description>Example plugin that adds clock functions to the agent.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      Contracts and Semantic Kernel attributes come from the host: compile against them, never
+      ship them. ExcludeAssets="runtime" keeps the files out of the plugin folder, PrivateAssets
+      keeps the reference out of packed dependencies.
+    -->
+    <ProjectReference Include="..\..\Core\AvaloniaAgentWorkspace.Core.csproj"
+                      PrivateAssets="all"
+                      ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.SemanticKernel" Version="1.82.0"
+                      PrivateAssets="all"
+                      ExcludeAssets="runtime" />
+  </ItemGroup>
+
+</Project>

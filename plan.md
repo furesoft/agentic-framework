@@ -192,20 +192,6 @@ AvaloniaAgentWorkspace/
 
 ---
 
-## 🆕 Phase PB: Beispiel-Plugins (`src/Plugins/`)
-
-| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
-|---|------|--------|----------|--------------|---------------------|
-| PB.1 | Grundgerüst `src/Plugins/`: gemeinsame Build-Einstellungen, Deploy-Target in den Plugin-Ordner, Solution-Einträge | ☐ | P1 | - | `src/Plugins/` enthält alle nötigen Projektdateien · drei Beispielprojekte sind in `AvaloniaAgentWorkspace.slnx` eingetragen · ein Build legt das jeweilige Plugin unter `%APPDATA%\AvaloniaAgentWorkspace\plugins\{id}\{version}` ab (Ordner-ID kleingeschrieben, Version als gültige NuGet-Version) · im Plugin-Ordner liegt **keine** vom Host geteilte Assembly |
-| PB.2 | Beispiel-Plugin „Uhrzeit" (nur Agent-Funktionen) | ☐ | P1 | PB.1 | Nach Aktivierung im Plugin-Manager sind die Uhrzeit-Funktionen als Kernel-Plugin registriert und werden im Chat aufgerufen · benötigt keine Rechte-Freigabe |
-| PB.3 | Beispiel-Plugin „Rechner" (Agent-Funktionen + eigene UI-Seite) | ☐ | P1 | PB.1 | Rechenfunktionen im Chat nutzbar · eigene Navigationsseite erscheint nach Aktivierung mit lokalisiertem Titel, Icon und Sortierung und rechnet korrekt · Deaktivieren entfernt Seite und Funktionen |
-| PB.4 | Beispiel-Plugin „Notizen" (UI-Seite + `FileSystem`-Freigabe) | ☐ | P1 | PB.1 | Plugin fordert `FileSystem` an · Aktivieren ohne Freigabe wird mit Rechte-Fehler abgelehnt · nach Freigabe speichert die Seite Notizen dauerhaft unter `%APPDATA%` und die Agent-Funktionen lesen sie |
-| PB.5 | Doku und manuelle Verifikation nachziehen | ☐ | P2 | PB.2, PB.3, PB.4 | `implemented.md`-Eintrag mit Datum, Dateien, Verifikation, Entscheidungen und Gotchas · `SKILL.md` um Plugin-Autoren-Wissen erweitert · manueller Prüfablauf dokumentiert und durchgeführt (Build, Tests, Aktivieren/Deaktivieren) |
-
-> **Festgelegte Entscheidungen:** Beispiel-Plugins liegen in `src/Plugins/` (eigene Projekte, **kein** Teil des App-/Core-Builds) · Auslieferung über ein Build-Target direkt in den Plugin-Ordner, geladen wird ausschließlich über den bestehenden Plugin-Manager (kein Auto-Load im Host) · Beispiele: Uhrzeit (Agent), Rechner (Agent + UI), Notizen (UI + Rechte-Demo) · **keine** automatisierten Tests, nur manuelle Verifikation.
-
----
-
 
 ## 🔁 Querschnittsanforderungen (gelten für JEDEN UI-Task)
 

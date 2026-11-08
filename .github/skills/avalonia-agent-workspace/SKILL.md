@@ -157,6 +157,42 @@ Alle Built-ins liegen in `src/Core/Plugins/BuiltIn/`, sind UI-frei und werden in
 - Host-Abhängigkeiten sind optionale Konstruktor-Parameter (`null` ⇒ lokalisierter Fehlertext). Das gilt auch für `IWindowEnumerator`/`IScreenCaptureService`: Core registriert dafür **keine** Fallbacks, die Plugins vertragen `null`.
 - UI-Thread-Pflichten (Clipboard, Bild-Encoding) laufen über `IUiThreadDispatcher` (Core: `ImmediateUiThreadDispatcher`, App: `AvaloniaUiThreadDispatcher`) – Core darf Avalonia nie direkt kennen.
 
+## Eigenes Plugin schreiben (Beispiele in `src/Plugins/`)
+
+Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funktionen), `Calculator` (Agent + UI-Seite), `Notes` (UI + `FileSystem`-Rechte-Demo). Ein neues Plugin = Ordner kopieren + `PackageId` ändern.
+
+**Projektdatei (Minimum):**
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>example.myplugin</PackageId>   <!-- = Ordner-ID, kleingeschrieben -->
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\AvaloniaAgentWorkspace.Core.csproj"
+                      PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.SemanticKernel" Version="1.82.0"
+                      PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>
+```
+
+**Was `src/Plugins/Directory.Build.props` liefert:** `net10.0`, Nullable, `IsPackable`, `GeneratePackageOnBuild`, `PackageOutputPath=artifacts/packages`, `SuppressDependenciesWhenPacking` (+`NoWarn=NU5128`), `CopyLocalLockFileAssemblies=true`.
+**Was `src/Plugins/Directory.Build.targets` liefert:** `_ClassifyPluginOutputs` (shared vs. Plugin-eigene DLLs), `DeployPluginToHostFolder` (`{APPDATA}\AvaloniaAgentWorkspace\plugins\{id}\{version}`) und `AddPluginRuntimeAssetsToPackage` (bündelt die DLLs in `lib/net10.0`).
+
+**Regeln & Gotchas:**
+- **Referenz-Assets:** Host-geteilte Pakete immer `PrivateAssets="all" ExcludeAssets="runtime"`. Alles andere (z. B. `CommunityToolkit.Mvvm`) **muss** gebündelt werden – es steht nicht in `HostSharedAssemblies.SharedPrefixes` und wird sonst zur Laufzeit nicht gefunden.
+- **`CopyLocalLockFileAssemblies=true` ist Pflicht:** Klassenbibliotheken kopieren NuGet-Runtime-Assets nicht von selbst; ohne die Property fehlen sie im Output *und* im `.nupkg`.
+- **`BuildOutputInPackage` nur über `TargetsForTfmSpecificBuildOutput`** – sonst landet die gebündelte DLL nicht im Paket.
+- **`partial` nicht vergessen:** `[ObservableProperty]`/`[RelayCommand]` erzeugen Teilklassen (`CS0260`).
+- **Exporte:** `[Export(typeof(IAgentWorkspacePlugin))]` immer, dazu je nach Fähigkeit `IAgentPlugin` (`AgentFunctions => this` mit `[KernelFunction]`), `IUiPlugin` (`Views`), `IPluginPermissions` (`Permissions`).
+- **Keine `{loc:Localize}` in Plugin-AXAML** (die Extension lebt nur in der App) → eigener `Localization.Get(key, fallback)`-Helper über `LocalizationLocator.Current`; Keys im Schema `Plugins.Example.<Plugin>.<Key>` in `de.json`/`en.json`.
+- **`Title`/`IconKey`/`SortOrder` der Seite sind ein Snapshot zum Ladezeitpunkt** – Sprachwechsel zur Laufzeit ändert den Navigations-Titel nicht.
+- **`x:CompileBindings="True"` braucht `x:DataType`;** für Model-Typen im Plugin einen eigenen `xmlns` setzen (`xmlns:notes="using:Example.Notes"`), weil die ViewModels in `.ViewModels` liegen.
+- **View-Namensschema:** `PluginViewFactory` ersetzt in `...ViewModels.FooViewModel` das Segment `ViewModels`→`Views` und `ViewModel`→`View`. Abweichende Namen werden nicht gefunden.
+- **Versionsermittlung:** `GitVersion_NuGetVersion` per Regex auf `major.minor.patch[-pre]` gekürzt; Build-Metadaten taugen nicht als Ordnername.
+- **`MSB4186`:** `$([System.Environment]::GetFolderPath('ApplicationData'))` funktioniert nicht – `$([System.Environment]::GetEnvironmentVariable('APPDATA'))` verwenden.
+- **Kein Auto-Load:** Plugins werden ausschließlich über den Plugin-Manager aktiviert; ein bloßer Build deployt nur die Dateien.
+
 ## Tool-Freigabestufe (5.12)
 
 - **Drei Stufen:** `ToolApprovalMode` = `Autopilot` (nie fragen) · `Manual` (jeder Aufruf fragt) · `AllowForSession` (einmal fragen, dann still erlaubt). Gespeichert an `ChatSession.ToolApprovalMode` (JSON-Konverter `ToolApprovalModeJsonConverter`, unbekannte Werte → `Autopilot`).

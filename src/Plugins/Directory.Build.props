@@ -1,0 +1,45 @@
+<Project>
+
+  <!--
+    MSBuild imports only the nearest Directory.Build.props, so the repository-wide settings
+    (GitVersion) have to be pulled in explicitly before adding the plugin defaults.
+  -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPluginProject>true</IsPluginProject>
+
+    <!--
+      Class libraries do not copy NuGet runtime assets to the output by default. A plugin has to
+      be self-contained for everything the host does not share, so the copies are forced here and
+      the deploy target below drops the shared ones again.
+    -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+
+    <!-- Plugins are shipped as NuGet packages and installed by the plugin manager. -->
+    <IsPackable>true</IsPackable>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\artifacts\packages\</PackageOutputPath>
+    <!-- A plain build already produces the installable package next to the deployed folder. -->
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+
+    <!--
+      The host already ships the shared assemblies (contracts, Semantic Kernel, Avalonia,
+      PleasantUI). A package that declared them as dependencies would download a second copy,
+      so dependency generation is switched off and every plugin references them as private
+      build-time assets instead.
+    -->
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- Without dependency groups the package has no TFM-matching group; that is intended. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <IncludeSymbols>false</IncludeSymbols>
+
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>avalonia-agent-workspace;plugin</PackageTags>
+    <RepositoryType>git</RepositoryType>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+  </PropertyGroup>
+
+</Project>
