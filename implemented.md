@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | BUG-ChatScroll | Eine geöffnete Sitzung startet jetzt immer bei der neuesten Nachricht – Wachstum des Inhalts hebt das „am Ende folgen"-Flag nicht mehr auf | ✅ |
 | 2026-11-10 | TR-Delivery | Trigger-Ergebnisse lassen sich zusätzlich an einen freigegebenen Telegram-Chat zustellen – ohne dass Core die Telegram-Welt kennt | ✅ |
 | 2026-11-08 | TG-Send-Direct | `send_telegram_message` funktioniert jetzt auch aus dem Desktop-Chat: der Agent nennt einen freigegebenen Chat (Name oder Id), die Allow-List bleibt die Grenze | ✅ |
 | 2026-11-10 | TG-Model-Click | Der Klick auf einen Modell-Knopf im Telegram-Chat wechselt jetzt wirklich das Modell und meldet sich sichtbar zurück (Toast + umgeschriebene Liste ohne Tasten + Antwortnachricht) | ✅ |
@@ -209,6 +210,23 @@
 - Die Prüfreihenfolge ist Text → Empfänger → Token → Allow-List; ein leerer Text muss vor dem Empfänger geprüft werden, sonst ändert sich die Antwort für bestehende Aufrufer.
 - `EchoLocalizationService.Get` hängt Argumente mit `:` an den Key – Tests prüfen daher `"Telegram.Plugin.UnknownRecipient:Fremder,Chris"` (die Auswahlliste wird mit `", "` verbunden).
 - `chatId` als `long?` erzeugte CS8629 bei `chatId.Value`; eine lokale `long chatId` (Zuweisung in beiden Zweigen) hält die Nullable-Analyse sauber.
+
+### [2026-11-11] BUG-ChatScroll – Geöffnete Sitzung startet bei der neuesten Nachricht
+
+**Status:** ✅ (868 Tests grün, Build 0 Fehler)
+
+**Problem:** Nach dem Öffnen/Wechseln einer Sitzung stand die Liste ganz oben statt bei der letzten Nachricht – besonders bei langen Verläufen und wenn in der vorherigen Sitzung hochgescrollt wurde.
+
+**Ursache:** `ChatView.OnMessageScrollChanged` setzte `_followTail = IsNearBottom()` bei **jedem** `ScrollChanged`. Beim Sessionswechsel wächst zuerst der `Extent` (neue Bubbles), während der `Offset` noch der alte ist → `IsNearBottom()` war `false`, also unterblieb der geplante `ScrollToEnd()`.
+
+**Lösung:** `_followTail` fällt nur noch bei echtem Scrollen (`e.OffsetDelta.Y != 0`); ein wachsender `Extent` zieht bei gesetztem Flag aktiv nach. Zusätzlich hängt `ChatView` jetzt an `ChatViewModel.PropertyChanged`: bei `ActiveSession` wird `_followTail = true` gesetzt und zweistufig ans Ende gescrollt (`DispatcherPriority.Loaded`, dann `Background`), weil der erste Durchlauf noch den Extent der alten Sitzung sieht.
+
+**Dateien:**
+- `src/App/Views/ChatView.axaml.cs` – `OnViewModelChanged`, `ScrollToEndAfterSessionChange`, neue Logik in `OnMessageScrollChanged`
+
+**Entscheidungen:**
+- **Nutzer-Scroll als einziges Signal zum Lösen:** `ExtentDelta` sagt nichts über die Absicht des Nutzers, nur `OffsetDelta`.
+- **Zweiter Scroll-Durchlauf ist Pflicht:** Ein einzelner `ScrollToEnd()` läuft gegen den alten Extent, weil das Layout der neuen Bubbles einen Render-Zyklus braucht.
 
 ### [2026-11-10] TR-Delivery – Trigger-Ergebnisse an einen Telegram-Chat zustellen
 

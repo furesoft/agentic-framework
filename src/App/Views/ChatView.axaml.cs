@@ -47,11 +47,16 @@ public partial class ChatView : UserControl
         }
 
         _viewModel.Messages.CollectionChanged += OnMessagesChanged;
+        _viewModel.PropertyChanged += OnViewModelChanged;
 
         foreach (var message in _viewModel.Messages)
         {
             message.PropertyChanged += OnMessageChanged;
         }
+
+        // A session that is already active when the view appears (startup, tray overlay) has to
+        // start at its newest message as well.
+        ScrollToEndAfterSessionChange();
     }
 
     private void Detach()
@@ -62,6 +67,7 @@ public partial class ChatView : UserControl
         }
 
         _viewModel.Messages.CollectionChanged -= OnMessagesChanged;
+        _viewModel.PropertyChanged -= OnViewModelChanged;
 
         foreach (var message in _viewModel.Messages)
         {
@@ -88,6 +94,45 @@ public partial class ChatView : UserControl
     }
 
     private void OnMessageChanged(object? sender, PropertyChangedEventArgs e) => ScrollToEnd();
+
+    /// <summary>
+    /// Switching the conversation replaces every bubble, so the list has to be re-pinned to the
+    /// bottom. Without this a scroll-up in the previous session would keep the new one at its top.
+    /// </summary>
+    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ChatViewModel.ActiveSession))
+        {
+            ScrollToEndAfterSessionChange();
+        }
+    }
+
+    /// <summary>
+    /// Scrolls to the newest message once the rebuilt bubbles have been measured. The first pass
+    /// still sees the extent of the previous conversation, hence the second try after a full
+    /// render/layout cycle.
+    /// </summary>
+    private void ScrollToEndAfterSessionChange()
+    {
+        _followTail = true;
+
+        Dispatcher.UIThread.Post(
+            () =>
+            {
+                MessageScroller.ScrollToEnd();
+
+                Dispatcher.UIThread.Post(
+                    () =>
+                    {
+                        if (_followTail)
+                        {
+                            MessageScroller.ScrollToEnd();
+                        }
+                    },
+                    DispatcherPriority.Background);
+            },
+            DispatcherPriority.Loaded);
+    }
 
     /// <summary>
     /// Keeps the reasoning block pinned to its newest line while the model is still thinking. Only a
@@ -129,9 +174,20 @@ public partial class ChatView : UserControl
     /// </summary>
     private void OnMessageScrollChanged(object? sender, ScrollChangedEventArgs e)
     {
-        _followTail = IsNearBottom();
+        if (e.OffsetDelta.Y != 0)
+        {
+            // Only a real scroll may unpin the list. A growing extent (new bubbles, a measured
+            // reasoning block) happens while the offset is still at the old value, and treating
+            // that as "the user scrolled away" is what left a freshly opened session at the top.
+            _followTail = IsNearBottom();
+        }
+        else if (e.ExtentDelta.Y > 0 && _followTail)
+        {
+            MessageScroller.ScrollToEnd();
+        }
+
         ScrollToTopButton.IsVisible = MessageScroller.Offset.Y > 0.5;
-        ScrollToBottomButton.IsVisible = !_followTail;
+        ScrollToBottomButton.IsVisible = !IsNearBottom();
     }
 
     private bool IsNearBottom()
