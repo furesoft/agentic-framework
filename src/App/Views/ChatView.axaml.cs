@@ -5,6 +5,7 @@ using System.Diagnostics;
 using AdaptiveCards;
 using AdaptiveCards.Rendering.Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using AvaloniaAgentWorkspace.App.ViewModels;
 
@@ -17,7 +18,16 @@ namespace AvaloniaAgentWorkspace.App.Views;
 /// </summary>
 public partial class ChatView : UserControl
 {
+    /// <summary>Distance from the bottom at which the list still counts as pinned to the newest entry.</summary>
+    private const double FollowTailThreshold = 32;
+
     private ChatViewModel? _viewModel;
+
+    /// <summary>
+    /// Whether new messages should pull the list down. Cleared as soon as the user scrolls away from
+    /// the bottom, so reading older messages is not fought back by an arriving answer.
+    /// </summary>
+    private bool _followTail = true;
 
     public ChatView()
     {
@@ -90,6 +100,43 @@ public partial class ChatView : UserControl
         }
     }
 
-    private void ScrollToEnd() =>
+    private void ScrollToEnd()
+    {
+        if (!_followTail)
+        {
+            return;
+        }
+
         Dispatcher.UIThread.Post(() => MessageScroller.ScrollToEnd(), DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// Tracks whether the list is still pinned to the bottom and shows the jump buttons only when
+    /// the list can actually be scrolled in that direction.
+    /// </summary>
+    private void OnMessageScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        _followTail = IsNearBottom();
+        ScrollToTopButton.IsVisible = MessageScroller.Offset.Y > 0.5;
+        ScrollToBottomButton.IsVisible = !_followTail;
+    }
+
+    private bool IsNearBottom()
+    {
+        var distanceToBottom = MessageScroller.Extent.Height - MessageScroller.Offset.Y - MessageScroller.Viewport.Height;
+
+        return distanceToBottom <= FollowTailThreshold;
+    }
+
+    private void OnScrollToTopClick(object? sender, RoutedEventArgs e)
+    {
+        _followTail = false;
+        MessageScroller.Offset = MessageScroller.Offset.WithY(0);
+    }
+
+    private void OnScrollToBottomClick(object? sender, RoutedEventArgs e)
+    {
+        _followTail = true;
+        MessageScroller.ScrollToEnd();
+    }
 }

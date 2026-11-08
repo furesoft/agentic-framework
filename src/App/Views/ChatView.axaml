@@ -130,6 +130,17 @@
             <Setter Property="Height" Value="24" />
             <Setter Property="Padding" Value="2" />
         </Style>
+
+        <!-- Floating jump buttons of the message list; visibility is toggled in the code-behind. -->
+        <Style Selector="Button.scrollJump">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Opacity" Value="0.85" />
+        </Style>
     </UserControl.Styles>
 
     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" Margin="24,24,24,16">
@@ -255,7 +266,10 @@
             <Button Grid.Column="4" Content="{Binding ClearLabel}" Command="{Binding ClearCommand}" />
         </Grid>
 
-        <ScrollViewer Grid.Row="1" Name="MessageScroller" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="1"
+                      Name="MessageScroller"
+                      VerticalScrollBarVisibility="Auto"
+                      ScrollChanged="OnMessageScrollChanged">
             <StackPanel Spacing="4">
                 <TextBlock Text="{Binding EmptyState}"
                            IsVisible="{Binding IsEmpty}"
@@ -362,6 +376,30 @@
                 </ItemsControl>
             </StackPanel>
         </ScrollViewer>
+
+        <!-- Overlays the message list; the code-behind shows each button only when the list can be scrolled there. -->
+        <StackPanel Grid.Row="1"
+                    Orientation="Horizontal"
+                    Spacing="6"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,28,12">
+            <Button Name="ScrollToTopButton"
+                    Classes="scrollJump"
+                    IsVisible="False"
+                    Click="OnScrollToTopClick"
+                    ToolTip.Tip="{loc:Localize Chat.Scroll.Top}">
+                <PathIcon Data="{x:Static puiicons:MaterialIcons.ChevronUp}" Width="14" Height="14" />
+            </Button>
+
+            <Button Name="ScrollToBottomButton"
+                    Classes="scrollJump"
+                    IsVisible="False"
+                    Click="OnScrollToBottomClick"
+                    ToolTip.Tip="{loc:Localize Chat.Scroll.Bottom}">
+                <PathIcon Data="{x:Static puiicons:MaterialIcons.ChevronDown}" Width="14" Height="14" />
+            </Button>
+        </StackPanel>
 
         <StackPanel Grid.Row="2" Spacing="8">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding HasAgents}">

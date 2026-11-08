@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-08 | Chat-Scroll | Schwebende Pfeil-Buttons im Chat springen an den Anfang bzw. ans Ende der Nachrichtenliste; die Auto-Scroll-Verfolgung pausiert, sobald man hochscrollt | ✅ |
 | 2026-11-08 | 8.5 | Autostart: „Mit Windows starten“ (HKCU-Run-Eintrag) und „Minimiert starten“ (nur Infobereich, kein Hauptfenster) in den Einstellungen | ✅ |
 | 2026-11-08 | 2.7 | MCP-Server-Seite: Server per Befehl (stdio) oder URL (SSE) hinzufügen, Werkzeuge werden beim Verbinden erkannt und als Semantic-Kernel-Plugin registriert | ✅ |
 | 2026-11-07 | 5.11-Modellfähigkeiten | Modelle zeigen ihre Fähigkeiten (Vision, Reasoning, Tools) als Icons in beiden Modellauswahlen; der Denk-Block erscheint nur noch bei Modellen, die laut Katalog nachdenken können | ✅ |
@@ -99,6 +100,23 @@
 ---
 
 ## Details
+
+### [2026-11-08] Chat-Scroll – Sprung-Buttons für die Nachrichtenliste
+
+**Status:** ✅ (Build grün, 564 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien:** `src/App/Views/ChatView.axaml`, `src/App/Views/ChatView.axaml.cs`, `src/Core/Localization/Lang/de.json` + `en.json`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (564/564) · `tools/Test-Localization.ps1` ✅ (de/en je 371 Keys) · App startet fehlerfrei
+- **Entscheidungen:**
+  - Die Buttons liegen als **Overlay** in derselben Grid-Zeile wie der `MessageScroller` (später im Baum = weiter oben im Z-Index), nicht in einem zusätzlichen Wrapper: kein Re-Indent des kompletten Nachrichtenblocks, keine Änderung an der Grid-Struktur.
+  - Die Sichtbarkeit ist an die Scrollposition gekoppelt statt an die Nachrichtenzahl: oben-unten nur, wenn `Offset.Y > 0.5`, unten-unten nur, wenn der Abstand zum Ende größer als `FollowTailThreshold` (32 px) ist. Bei kurzen Verläufen erscheint also gar kein Button.
+  - `ChatView` merkt sich mit `_followTail`, ob die Liste noch am Ende klebt. `ScrollToEnd()` scrollt nur noch dann nach, wenn das Flag gesetzt ist – vorher riss jede eintreffende Antwort den Nutzer aus dem Lesen älterer Nachrichten heraus. Das war die eigentliche Voraussetzung dafür, dass ein „nach unten“-Button überhaupt Sinn ergibt.
+  - Scrollen an den Anfang setzt `_followTail = false`; ein Klick auf „nach unten“ setzt es wieder auf `true`.
+  - Tooltips laufen über `{loc:Localize Chat.Scroll.Top}` / `.Bottom` und wechseln damit live die Sprache – kein VM-Property nötig, weil die Buttons reine Darstellungslogik im Code-Behind sind.
+- **Gotchas:**
+  - `Click`-Handler im Code-Behind brauchen `Avalonia.Interactivity.RoutedEventArgs` – `Avalonia.Controls` allein reicht nicht (`CS0246`).
+  - `ScrollChangedEventArgs` feuert auch, wenn nur das `Viewport` wächst (Fenster vergrößern); die Berechnung ist deshalb rein distanzbasiert und nicht an `e.ExtentDelta` gebunden.
+  - `MaterialIcons.ChevronUp`/`ChevronDown` lösen sich beim **XAML-Compile** auf – fehlt ein Icon-Name, schlägt der Build fehl statt zur Laufzeit zu rendern.
 
 ### [2026-11-08] 8.5 – Autostart mit minimiertem Start
 

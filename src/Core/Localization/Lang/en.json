@@ -39,6 +39,8 @@
   "Chat.CopyText": "Copy text",
   "Chat.CopyMarkdown": "Copy Markdown",
   "Chat.CopyFailed": "Copy failed: {0}",
+  "Chat.Scroll.Top": "Scroll to top",
+  "Chat.Scroll.Bottom": "Scroll to bottom",
   "Chat.ReasoningInProgress": "Thinking …",
   "Chat.ReasoningFinished": "Thought for {0} s",
   "Chat.ReasoningFinishedUnknown": "Thought",
