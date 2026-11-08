@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -44,6 +46,7 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     /// <param name="reasoning">Reasoning a restored message carries, if any.</param>
     /// <param name="usage">Token usage a restored answer carries, if any.</param>
     /// <param name="estimatedCost">Estimated cost a restored answer carries, if any.</param>
+    /// <param name="images">Images a restored message carries, if any.</param>
     public ChatMessageItemViewModel(
         ILocalizationService localization,
         IClipboardWriter clipboardWriter,
@@ -51,7 +54,8 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         string content = "",
         string? reasoning = null,
         ChatTokenUsage? usage = null,
-        decimal? estimatedCost = null)
+        decimal? estimatedCost = null,
+        IEnumerable<ChatMessageImage>? images = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(clipboardWriter);
@@ -68,6 +72,11 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
 
         ApplyAdaptiveCards();
         SetUsage(usage, estimatedCost);
+
+        foreach (var image in images ?? [])
+        {
+            Images.Add(image);
+        }
     }
 
     /// <summary>
@@ -78,6 +87,24 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
 
     /// <summary>Gets the cost estimated for this answer, or <see langword="null"/>.</summary>
     public decimal? EstimatedCost => _estimatedCost;
+
+    /// <summary>Gets the images of this message, for example a screenshot a tool returned.</summary>
+    public ObservableCollection<ChatMessageImage> Images { get; } = [];
+
+    /// <summary>Gets a value indicating whether the bubble has to show image content.</summary>
+    public bool HasImages => Images.Count > 0;
+
+    /// <summary>Adds an image to the bubble and raises the visibility notification.</summary>
+    /// <param name="attachment">The stored attachment.</param>
+    /// <param name="fullPath">The absolute path of the stored file.</param>
+    public void AddImage(ChatAttachment attachment, string fullPath)
+    {
+        ArgumentNullException.ThrowIfNull(attachment);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+
+        Images.Add(new ChatMessageImage(attachment, fullPath));
+        OnPropertyChanged(nameof(HasImages));
+    }
 
     /// <summary>Gets the role of the message.</summary>
     public ChatRole Role { get; }
@@ -344,6 +371,7 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         PromptTokens = _usage?.PromptTokens,
         CompletionTokens = _usage?.CompletionTokens,
         EstimatedCost = _estimatedCost,
+        Attachments = Images.Count == 0 ? null : Images.Select(static image => image.Attachment).ToList(),
     };
 
     /// <summary>Copies the visible text of the message to the clipboard.</summary>

@@ -640,6 +640,10 @@ public sealed partial class ChatViewModel : ViewModelBase
         ChatTokenUsage? usage = null;
         var pricing = ResolveRequestPricing();
 
+        // Tools may return pictures (a screenshot); the kernel hands them to this sink because the
+        // model only ever reads them and would otherwise answer with a bare "done".
+        var toolImages = new List<ToolImage>();
+
         try
         {
             await foreach (var fragment in _kernel.StreamAsync(
@@ -647,7 +651,8 @@ public sealed partial class ChatViewModel : ViewModelBase
                 ResolveRequestAgent(),
                 cancellation.Token,
                 CreateToolApprovalContext(),
-                todoList: ActiveSession?.Todos))
+                todoList: ActiveSession?.Todos,
+                toolImages: toolImages))
             {
                 if (fragment.Usage is { } reportedUsage)
                 {
@@ -688,6 +693,8 @@ public sealed partial class ChatViewModel : ViewModelBase
             // The price is estimated from the numbers the provider reported and the reference
             // price of the chosen model. Either side missing keeps the cost hidden.
             answer.SetUsage(usage, usage?.EstimateCost(pricing));
+
+            await AttachToolImagesAsync(answer, toolImages, session, cancellation.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -732,6 +739,49 @@ public sealed partial class ChatViewModel : ViewModelBase
     }
 
     private bool CanSend() => !IsBusy && _availability.IsAvailable && !string.IsNullOrWhiteSpace(Input);
+
+    /// <summary>
+    /// Stores the images a tool returned and shows them in the answer bubble, so a screenshot
+    /// becomes visible instead of existing only for the model.
+    /// </summary>
+    /// <param name="target">The bubble of the answer.</param>
+    /// <param name="images">The images the tools of this request returned.</param>
+    /// <param name="session">The conversation the answer belongs to.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    private async Task AttachToolImagesAsync(
+        ChatMessageItemViewModel target,
+        IReadOnlyList<ToolImage> images,
+        ChatSession? session,
+        CancellationToken cancellationToken)
+    {
+        if (images.Count == 0 || _attachments is null || session is null)
+        {
+            return;
+        }
+
+        foreach (var image in images)
+        {
+            await using var stream = new MemoryStream(image.Data, writable: false);
+
+            var attachment = await _attachments
+                .SaveAsync(
+                    stream,
+                    image.FileName ?? "image.png",
+                    image.MimeType,
+                    ChatAttachmentKind.Image,
+                    session.Id,
+                    cancellationToken)
+                .ConfigureAwait(true);
+
+            if (attachment is null)
+            {
+                // A lost attachment must not lose the answer; the text already stands.
+                continue;
+            }
+
+            target.AddImage(attachment, _attachments.GetFullPath(attachment));
+        }
+    }
 
     /// <summary>Repeats the reachability check after the service came back.</summary>
     /// <returns>A task representing the asynchronous operation.</returns>
@@ -991,6 +1041,34 @@ public sealed partial class ChatViewModel : ViewModelBase
     private ChatSessionItemViewModel CreateSessionItem(ChatSession session) =>
         new(session, _localization, ActivateSession, DeleteSession, RenameSession);
 
+    /// <summary>
+    /// Resolves the images a restored message carries into bubble-ready entries. A file that is gone
+    /// (deleted data directory, cleared attachments) is skipped instead of producing a broken image.
+    /// </summary>
+    /// <param name="message">The stored message.</param>
+    /// <returns>The images whose file still exists.</returns>
+    private List<ChatMessageImage> ResolveStoredImages(ChatMessageModel message)
+    {
+        if (_attachments is null || message.Attachments is not { Count: > 0 } attachments)
+        {
+            return [];
+        }
+
+        var images = new List<ChatMessageImage>(attachments.Count);
+
+        foreach (var attachment in attachments)
+        {
+            if (!_attachments.Exists(attachment))
+            {
+                continue;
+            }
+
+            images.Add(new ChatMessageImage(attachment, _attachments.GetFullPath(attachment)));
+        }
+
+        return images;
+    }
+
     /// <summary>Activates the conversation the user picked in the session list.</summary>
     private void ActivateSession(ChatSessionItemViewModel item) => ActiveSession = item.Session;
 
@@ -1019,7 +1097,8 @@ public sealed partial class ChatViewModel : ViewModelBase
                 message.Content,
                 message.Reasoning,
                 message.Usage,
-                message.EstimatedCost));
+                message.EstimatedCost,
+                ResolveStoredImages(message)));
         }
 
         foreach (var item in SessionItems)

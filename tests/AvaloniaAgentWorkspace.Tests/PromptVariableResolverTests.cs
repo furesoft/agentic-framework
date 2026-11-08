@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
@@ -152,7 +152,8 @@ public sealed class PromptVariableResolverTests
             CancellationToken cancellationToken = default,
             ToolApprovalContext? approvalContext = null,
             string? systemHint = null,
-            TodoList? todoList = null)
+            TodoList? todoList = null,
+            ICollection<ToolImage>? toolImages = null)
             => throw new NotSupportedException();
 
         public IAsyncEnumerable<ChatStreamFragment> StreamAsync(
@@ -161,7 +162,8 @@ public sealed class PromptVariableResolverTests
             CancellationToken cancellationToken = default,
             ToolApprovalContext? approvalContext = null,
             string? systemHint = null,
-            TodoList? todoList = null)
+            TodoList? todoList = null,
+            ICollection<ToolImage>? toolImages = null)
             => throw new NotSupportedException();
 
         public Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default)

@@ -6,6 +6,7 @@
              xmlns:acards="using:AdaptiveCards"
              xmlns:ac="using:AdaptiveCards.Rendering.Avalonia"
              xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
+             xmlns:conv="using:AvaloniaAgentWorkspace.App.Converters"
              xmlns:pui="using:PleasantUI.Controls"
              xmlns:puiicons="using:PleasantUI"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -13,6 +14,10 @@
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="AvaloniaAgentWorkspace.App.Views.ChatView"
              x:DataType="vm:ChatViewModel">
+
+    <UserControl.Resources>
+        <conv:ChatImageConverter x:Key="ChatImage" />
+    </UserControl.Resources>
 
     <UserControl.Styles>
         <Style Selector="Ellipse.typingDot">
@@ -373,11 +378,37 @@
                                     <ItemsControl ItemsSource="{Binding Cards}"
                                                   IsVisible="{Binding HasCards}"
                                                   Margin="0,8,0,0">
+<ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Spacing="6" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="acards:AdaptiveCard">
+                                                    <ac:AdaptiveCardView Card="{Binding}"
+                                                                         Action="OnAdaptiveCardAction"
+                                                                         Margin="0,0,0,8" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                    <!-- Images a tool returned (for example a screenshot) are shown as
+                                         a picture; the model's answer usually only says "done". -->
+                                    <ItemsControl ItemsSource="{Binding Images}"
+                                                  IsVisible="{Binding HasImages}"
+                                                  Margin="0,8,0,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Spacing="6" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="acards:AdaptiveCard">
-                                                <ac:AdaptiveCardView Card="{Binding}"
-                                                                     Action="OnAdaptiveCardAction"
-                                                                     Margin="0,0,0,8" />
+                                            <DataTemplate x:DataType="vm:ChatMessageImage">
+                                                <Image Source="{Binding Converter={StaticResource ChatImage}}"
+                                                       Stretch="Uniform"
+                                                       HorizontalAlignment="Left"
+                                                       MaxWidth="420"
+                                                       MaxHeight="320" />
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>

@@ -285,6 +285,15 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **Sichtbarkeit:** `HasTasks` = Liste nicht leer; Klappzustand `IsTaskListExpanded` lebt nur im ViewModel (nicht persistiert). Kopfzeile `Tasks.Header` = `"{0}/{1}"` mit erledigt/gesamt.
 - **Systemprompt:** `BuildChatHistory` hängt `Tasks.SystemHint` nur an, wenn `RegisteredPlugins` den Namen `Tasks` enthält – sonst würde das Modell ein Werkzeug suchen, das nicht registriert ist.
 
+## Bilder aus Werkzeug-Ergebnissen (Screenshots)
+
+- **Problem:** Ein Werkzeug wie `WindowContextPlugin.screenshot` gibt `ImageContent` zurück – das sieht **nur** das Modell. Der Benutzer bekommt „done“. Deshalb hängt sich ein `IFunctionInvocationFilter` (`Core/Services/ToolImageCaptureFilter.cs`) an, prüft nach jedem Aufruf `context.Result` und sammelt die Bilder in `ToolImageScope` (AsyncLocal-Sink, gleiches Muster wie `TodoScope`). Ohne `ToolImageScope.Begin(list)` passiert nichts.
+- **Sink durchreichen:** `ISemanticKernelService.SendAsync`/`StreamAsync` haben den optionalen letzten Parameter `toolImages`. Wer Bilder will, legt `new List<ToolImage>()` an, übergibt sie und wertet sie nach dem Stream aus (Desktop-Chat: `ChatViewModel.AttachToolImagesAsync`, Telegram: `TelegramBridge.SendToolImagesAsync`).
+- **Filter-Reihenfolge:** Mehrere `IFunctionInvocationFilter` werden in Registrierungsreihenfolge verkettet (Test `ToolImageCaptureTests.CaptureRunsBehindAnotherFilter`). Freigabe-Filter zuerst registrieren, Bildfilter danach – so sieht er das fertige Ergebnis.
+- **Anzeige Desktop:** `ChatMessageItemViewModel.Images` (Liste aus `ChatMessageImage(Attachment, FullPath)`) + `HasImages`; `ChatView.axaml` rendert ein `ItemsControl` mit `Image`, dessen `Source` über `App/Converters/ChatImageConverter` aus dem Pfad geladen wird. Das ViewModel bleibt Avalonia-frei – fehlende Datei ergibt `null`, keine Ausnahme.
+- **Zustellung Telegram:** `SendPhotoAsync(chatId, stream, fileName, caption, ct)` nach der Textantwort; die gespeicherten `ChatAttachment`s landen zusätzlich in der Assistenten-Nachricht der Sitzung.
+- **Gotchas:** `FunctionResult` hat kein `Value` – nur `GetValue<T>()` (ohne Typargument: CS0411). `ToolImageScope.Capture` erwartet `object?`; der Filter ruft `result.GetValue<object>()`.
+
 ## ContentDialog-Muster mit Ergebnis
 
 PleasantUIs `ContentDialog` hat **keinen** `Title` und **keine** Button-Properties, und `ShowAsync()` liefert nur `Task`:

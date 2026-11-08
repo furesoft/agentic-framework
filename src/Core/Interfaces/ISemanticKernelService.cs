@@ -33,13 +33,18 @@ public interface ISemanticKernelService
     /// Optional task list of the calling conversation. While set, the <c>todo_write</c> tool of the
     /// <c>Tasks</c> plugin writes into it; without it the tool reports that there is no list.
     /// </param>
+    /// <param name="toolImages">
+    /// Optional sink for the images the called tools return (for example a screenshot). Without it
+    /// those images only reach the model, exactly as before.
+    /// </param>
     Task<string> SendAsync(
         IEnumerable<ChatMessageModel> history,
         AgentConfig? agent = null,
         CancellationToken cancellationToken = default,
         ToolApprovalContext? approvalContext = null,
         string? systemHint = null,
-        TodoList? todoList = null);
+        TodoList? todoList = null,
+        ICollection<ToolImage>? toolImages = null);
 
     /// <summary>
     /// Sends the history as a stream and yields the fragments of the answer, including the separate
@@ -63,6 +68,10 @@ public interface ISemanticKernelService
     /// Optional task list of the calling conversation. While set, the <c>todo_write</c> tool of the
     /// <c>Tasks</c> plugin writes into it; without it the tool reports that there is no list.
     /// </param>
+    /// <param name="toolImages">
+    /// Optional sink for the images the called tools return (for example a screenshot). Without it
+    /// those images only reach the model, exactly as before.
+    /// </param>
     /// <returns>
     /// Fragments in arrival order; a fragment carries either answer text or reasoning, never both.
     /// </returns>
@@ -72,7 +81,8 @@ public interface ISemanticKernelService
         CancellationToken cancellationToken = default,
         ToolApprovalContext? approvalContext = null,
         string? systemHint = null,
-        TodoList? todoList = null);
+        TodoList? todoList = null,
+        ICollection<ToolImage>? toolImages = null);
 
     /// <summary>Checks whether the configured endpoint is reachable.</summary>
     Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default);

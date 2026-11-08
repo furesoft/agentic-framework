@@ -11,6 +11,8 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | TOOL-IMG | Bilder aus Werkzeug-Ergebnissen erreichen den Benutzer: Screenshot als Bild in der Chat-Blase und als Foto im Telegram-Chat | ✅ |
+| 2026-11-11 | PLUGIN-DESC | Jedes eingebaute Plugin hat eine lokalisierte Beschreibung im Plugin-Manager | ✅ |
 | 2026-11-11 | TD.1–TD.4 | Aufgabenübersicht im Chat: `TodoList` je Sitzung, Werkzeug `todo_write` (Plugin `Tasks`), einklappbare Karte über dem Eingabefeld, Systemprompt-Hinweis | ✅ |
 | 2026-11-11 | MP.10 | Token-Zahlen pro Antwort und je Sitzung inklusive geschätzter Kosten, Preise pro 1 Mio. Tokens in der Modellliste | ✅ |
 | 2026-11-11 | TR-Lifecycle-Silent | Start- und Beenden-Trigger melden ihr Ergebnis nicht mehr (weder Benachrichtigung noch Kanal-Zustellung), Bestätigungsoptionen im Editor entfallen für diese Arten | ✅ |
@@ -150,6 +152,39 @@
 ---
 
 ## Details
+
+### [2026-11-11] TOOL-IMG – Bilder aus Werkzeug-Ergebnissen beim Benutzer anzeigen
+
+**Status:** ✅ (Build 0 Fehler, 967 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** Sagt der Benutzer „mache ein Screenshot“, antwortet das Modell nur mit „done“ – das Bild blieb im Modellkontext. Jetzt landet es sichtbar beim Benutzer: als Bild in der Antwort-Blase und als Foto im Telegram-Chat.
+
+**Geänderte Dateien:** `src/Core/Models/ToolImage.cs` (neu), `src/Core/Services/ToolImageScope.cs` (neu), `src/Core/Services/ToolImageCaptureFilter.cs` (neu), `src/Core/Interfaces/ISemanticKernelService.cs`, `src/Core/Services/SemanticKernelService.cs`, `src/App/ViewModels/ChatMessageImage.cs` (neu), `src/App/ViewModels/ChatMessageItemViewModel.cs`, `src/App/ViewModels/ChatViewModel.cs`, `src/App/Converters/ChatImageConverter.cs` (neu), `src/App/Views/ChatView.axaml`, `src/Telegram/TelegramBridge.cs`, `tests/.../ToolImageCaptureTests.cs` (neu), `McpServerServiceTests.cs`, `PromptVariableResolverTests.cs`.
+
+**Entscheidungen:**
+- **Abfangen am Filter, nicht im Plugin:** Ein `IFunctionInvocationFilter` (`ToolImageCaptureFilter`) prüft nach jedem Werkzeugaufruf das Ergebnis und sammelt `ImageContent` in einen `AsyncLocal`-Sink (`ToolImageScope`, Vorbild `TodoScope`). Damit funktioniert es für jedes Werkzeug – auch für später hinzukommende – ohne dass ein Plugin etwas über die UI wissen muss.
+- **Sink nur auf Wunsch:** `SendAsync`/`StreamAsync` bekommen einen optionalen Parameter `toolImages`. Ohne Sink wird nichts gesammelt, der Filter ist also auch in Kanälen ohne Bildübertragung harmlos.
+- **Anhänge statt Pfade in der Blase:** `ChatMessageItemViewModel.Images` hält `ChatMessageImage` (Attachment + voller Pfad); `ChatMessageImage` ist ein Aufnahme-Record im App-Layer, das ViewModel bleibt Avalonia-frei. Geladen wird das Bitmap erst im View über `ChatImageConverter` – fehlende Datei ergibt `null` statt Ausnahme.
+- **Verlorener Anhang verliert die Antwort nicht:** Schlägt `SaveAsync` fehl, wird das Bild übersprungen, der Text bleibt stehen.
+- **Wiederherstellen filtert:** Beim Aktivieren einer Sitzung werden nur Anhänge übernommen, deren Datei noch existiert.
+- **Telegram:** Der Bridge sammelt ebenfalls in einen Sink, schickt jedes Bild nach der Textantwort per `SendPhotoAsync` und hängt die gespeicherten Anhänge an die Assistenten-Nachricht, damit die Historie vollständig bleibt. Ein nicht übertragbares Bild wird geloggt, nicht geworfen.
+
+**Gotchas:**
+- `FunctionResult` hat **keine** `Value`-Eigenschaft; das Ergebnis kommt über `GetValue<T>()`. Ohne Typargument gibt es CS0411 – `GetValue<object>()` funktioniert.
+- Mehrere `IFunctionInvocationFilter` werden in Registrierungsreihenfolge verkettet (per Test `CaptureRunsBehindAnotherFilter` abgesichert): Freigabe-Filter zuerst, Bildfilter registriert danach, sieht also das fertige Ergebnis.
+- Zwei Test-Doubles implementieren `ISemanticKernelService` inline; jede Signaturänderung dort erzwingt vier Anpassungen (CS0535).
+
+### [2026-11-11] PLUGIN-DESC – Beschreibungen für alle eingebauten Plugins
+
+**Status:** ✅ (Build 0 Fehler, 967 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** Der Plugin-Manager zeigte für `Notify`, `Scheduling`, `Clipboard`, `Git`, `Processes`, `Notes` und `Window` nur den Ersatztext „unbekanntes Plugin“.
+
+**Geänderte Dateien:** `src/Core/Localization/Lang/de.json`, `src/Core/Localization/Lang/en.json`.
+
+**Entscheidungen:**
+- **Schlüsselkonvention:** `PluginItemViewModel` bildet die Beschreibung als `Plugins.<PluginName>.Description`. Ein neues Built-in braucht damit genau einen Key in jedem Katalog, sonst greift der Fallback.
+- **Text beschreibt die Fähigkeit, nicht die Funktion:** Die Beschreibung nennt, wofür das Plugin gut ist (z. B. „Aktives Fenster prüfen, Fensterinhalt lesen und Screenshots aufnehmen“), nicht die Werkzeugnamen – der Benutzer entscheidet über die Freigabe.
 
 ### [2026-11-11] MP.10 – Token-Zahlen und Kosten je Antwort und Sitzung
 

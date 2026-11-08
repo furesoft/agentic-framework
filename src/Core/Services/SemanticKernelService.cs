@@ -165,7 +165,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         CancellationToken cancellationToken = default,
         ToolApprovalContext? approvalContext = null,
         string? systemHint = null,
-        TodoList? todoList = null)
+        TodoList? todoList = null,
+        ICollection<ToolImage>? toolImages = null)
     {
         var kernel = GetKernel();
         var chat = BuildChatHistory(history, agent, systemHint);
@@ -177,6 +178,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         // the same way, so a tool call of this request cannot land in another conversation.
         using var approvalScope = ToolApprovalScope.Begin(approvalContext);
         using var todoScope = TodoScope.Begin(todoList);
+        using var imageScope = ToolImageScope.Begin(toolImages);
 
         var response = await chatService
             .GetChatMessageContentAsync(chat, executionSettings, kernel, cancellationToken)
@@ -191,7 +193,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         [EnumeratorCancellation] CancellationToken cancellationToken = default,
         ToolApprovalContext? approvalContext = null,
         string? systemHint = null,
-        TodoList? todoList = null)
+        TodoList? todoList = null,
+        ICollection<ToolImage>? toolImages = null)
     {
         var kernel = GetKernel();
         var chat = BuildChatHistory(history, agent, systemHint);
@@ -213,6 +216,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                 using var approvalScope = ToolApprovalScope.Begin(approvalContext);
 
                 using var todoScope = TodoScope.Begin(todoList);
+
+                using var imageScope = ToolImageScope.Begin(toolImages);
 
                 using var scope = ReasoningSinkScope.Begin(
                     fragment => channel.Writer.TryWrite(new ChatStreamFragment(Reasoning: fragment)));
@@ -345,11 +350,15 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                 apiKey: profile.EffectiveApiKey,
                 httpClient: _kernelHttpClient);
 
-            // Registered on the builder, so the filter is in place before the kernel is built.
+            // Registered on the builder, so the filters are in place before the kernel is built.
+            // The order is the invocation order: the approval filter decides whether the tool runs
+            // at all, the image filter then sees the result the tool produced.
             if (_toolApprovalFilter is not null)
             {
                 builder.Services.AddSingleton(_toolApprovalFilter);
             }
+
+            builder.Services.AddSingleton<IFunctionInvocationFilter>(new ToolImageCaptureFilter());
 
             var kernel = builder.Build();
 

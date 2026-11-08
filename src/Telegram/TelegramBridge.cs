@@ -1074,6 +1074,10 @@ public sealed class TelegramBridge : ITelegramBridge
         long? messageId = null;
         var lastEdit = DateTimeOffset.MinValue;
 
+        // Bilder, die eine Werkzeugfunktion zurückgibt (z. B. ein Screenshot). Sie gehen an den
+        // Benutzer als Foto, denn das Modell antwortet selbst nur mit Text.
+        var toolImages = new List<ToolImage>();
+
         // Der Tipp-Indikator läuft als eigene Schleife: er bleibt damit auch sichtbar,
         // während das Modell noch nichts ausgibt oder auf eine Werkzeug-Freigabe wartet.
         using var typingScope = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -1087,7 +1091,8 @@ public sealed class TelegramBridge : ITelegramBridge
                                    agent,
                                    cancellationToken,
                                    approvalContext,
-                                   _localization.Get("Telegram.SystemPrompt.Hint"))
+                                   _localization.Get("Telegram.SystemPrompt.Hint"),
+                                   toolImages: toolImages)
                                .WithCancellation(cancellationToken)
                                .ConfigureAwait(false))
             {
@@ -1166,6 +1171,17 @@ public sealed class TelegramBridge : ITelegramBridge
         AppendAssistant(session.Id, text);
         Interlocked.Increment(ref _handledMessages);
         ActivityChanged?.Invoke(this, EventArgs.Empty);
+
+        if (toolImages.Count > 0)
+        {
+            var storedImages = await SendToolImagesAsync(api, message.ChatId, session.Id, toolImages, CancellationToken.None)
+                .ConfigureAwait(false);
+
+            if (storedImages.Count > 0)
+            {
+                AppendMessageAttachments(session.Id, storedImages);
+            }
+        }
 
         await SendVoiceAsync(api, message.ChatId, text, cancellationToken).ConfigureAwait(false);
     }
@@ -1929,8 +1945,7 @@ public sealed class TelegramBridge : ITelegramBridge
     }
 
     private void AppendAssistant(string sessionId, string text)
-    {
-        lock (_sessionLock)
+    {        lock (_sessionLock)
         {
             var document = _sessions.Load();
             var session = document.Sessions.FirstOrDefault(candidate =>
@@ -1949,6 +1964,93 @@ public sealed class TelegramBridge : ITelegramBridge
             });
 
             session.Touch();
+            _sessions.Save(document);
+        }
+    }
+
+    /// <summary>
+    /// Sends the pictures a tool returned (for example a screenshot) to the chat and stores them, so
+    /// the conversation keeps them for later turns.
+    /// </summary>
+    /// <param name="api">Bot API client.</param>
+    /// <param name="chatId">Chat the user is talking in.</param>
+    /// <param name="sessionId">Session the answer belongs to.</param>
+    /// <param name="images">Pictures returned by the tools of this request.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The attachments that were stored successfully.</returns>
+    private async Task<List<ChatAttachment>> SendToolImagesAsync(
+        ITelegramBotApi api,
+        long chatId,
+        string sessionId,
+        IReadOnlyList<ToolImage> images,
+        CancellationToken cancellationToken)
+    {
+        var stored = new List<ChatAttachment>(images.Count);
+
+        foreach (var image in images)
+        {
+            var fileName = string.IsNullOrWhiteSpace(image.FileName) ? "image.png" : image.FileName!;
+
+            try
+            {
+                using var upload = new MemoryStream(image.Data, writable: false);
+
+                var result = await api
+                    .SendPhotoAsync(chatId, upload, fileName, caption: null, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (!result.Ok)
+                {
+                    _logger.LogWarning(
+                        "Telegram konnte das Bild {FileName} nicht senden: {Code} {Description}",
+                        fileName,
+                        result.ErrorCode,
+                        result.Description);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Ein nicht übertragbares Bild darf die bereits gesendete Antwort nicht entwerten.
+                _logger.LogWarning(ex, "Telegram konnte das Bild {FileName} nicht senden.", fileName);
+            }
+
+            using var storage = new MemoryStream(image.Data, writable: false);
+            var attachment = await _attachments
+                .SaveAsync(storage, fileName, image.MimeType, ChatAttachmentKind.Image, sessionId, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (attachment is not null)
+            {
+                stored.Add(attachment);
+            }
+        }
+
+        return stored;
+    }
+
+    /// <summary>Hangs the stored pictures onto the last answer so the history stays complete.</summary>
+    /// <param name="sessionId">Session that holds the answer.</param>
+    /// <param name="attachments">The stored pictures.</param>
+    private void AppendMessageAttachments(string sessionId, List<ChatAttachment> attachments)
+    {
+        lock (_sessionLock)
+        {
+            var document = _sessions.Load();
+            var session = document.Sessions.FirstOrDefault(candidate =>
+                string.Equals(candidate.Id, sessionId, StringComparison.Ordinal));
+
+            var answer = session?.Messages.LastOrDefault(message => message.Role == ChatRole.Assistant);
+
+            if (answer is null)
+            {
+                return;
+            }
+
+            answer.Attachments = answer.Attachments is { Count: > 0 } existing
+                ? [.. existing, .. attachments]
+                : attachments;
+
+            session!.Touch();
             _sessions.Save(document);
         }
     }
