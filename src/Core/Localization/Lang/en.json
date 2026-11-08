@@ -55,6 +55,8 @@
   "Chat.CopyText": "Copy text",
   "Chat.CopyMarkdown": "Copy Markdown",
   "Chat.CopyFailed": "Copy failed: {0}",
+  "Chat.Card.CopyJson": "Copy the card JSON to the clipboard",
+  "Chat.Card.CopyJsonLabel": "JSON",
   "Chat.ToolCall.Result": "The tool '{0}' ran. Result: {1}",
   "Chat.ToolCall.ImageDelivered": "The tool sent an image to the user ({0}); you cannot see its content.",
   "Chat.ToolCall.Header": "Tool call",

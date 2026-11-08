@@ -172,4 +172,24 @@ public sealed class AdaptiveCardParserTests
         Assert.Empty(document.Cards);
         Assert.Equal(markdown, document.Markdown);
     }
+
+    [Fact]
+    public void Extract_CardCanBeSerializedBackToJson()
+    {
+        // The chat offers the card JSON in the clipboard, so the parsed model has to serialize
+        // again into a payload the parser accepts a second time.
+        const string markdown = """
+            ```adaptivecard
+            { "type": "AdaptiveCard", "body": [ { "type": "TextBlock", "text": "Hallo" } ] }
+            ```
+            """;
+
+        var card = Assert.Single(AdaptiveCardParser.Extract(markdown).Cards);
+
+        var json = card.ToJson();
+        var reparsed = AdaptiveCardParser.Parse(json);
+
+        Assert.NotNull(reparsed);
+        Assert.Equal("Hallo", ((AdaptiveCards.AdaptiveTextBlock)reparsed.Body[0]).Text);
+    }
 }

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | CARD-COPY-JSON | Unter jeder Adaptive Card kopiert ein Knopf das Karten-JSON in die Zwischenablage | ✅ |
 | 2026-11-11 | FIX-CHAT-PICKERS | Die Auswahlfelder *Reasoning effort* und *Tool calls* über dem Eingabefeld sind ab dem Start gefüllt – sie wurden bisher erst nach einem Sprachwechsel befüllt | ✅ |
 | 2026-11-11 | 5.10 | Adaptive Cards: tolerante Erkennung – `"type": "card"`/`"adaptivecard"`, erfundene oder fehlende `$schema`, fehlende `version` und Karten ohne Fence im Fließtext werden jetzt gerendert statt als JSON-Codeblock zu erscheinen | ✅ |
 | 2026-11-11 | 5.4 | Tool-Ausführungs-Logs: jede Werkzeugausführung erscheint als einklappbares Akkordeon in der Chat-Blase (Funktion, Parameter, Ergebnis, Dauer, Status) und überlebt einen Neustart | ✅ |
@@ -174,6 +175,13 @@
 ---
 
 ## Details
+
+### [2026-11-11] CARD-COPY-JSON – Karten-JSON in die Zwischenablage kopieren
+- **Status:** ✅
+- **Dateien:** `src/App/ViewModels/AdaptiveCardItemViewModel.cs` (neu), `src/App/ViewModels/ChatMessageItemViewModel.cs`, `src/App/Views/ChatView.axaml`, `src/Core/Localization/Lang/{de,en}.json`, `tests/AvaloniaAgentWorkspace.Tests/AdaptiveCardParserTests.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1179/1179, ein neuer Test) · `tools/Test-Localization.ps1` ✅ (630 Schlüssel, „Localization check passed.")
+- **Entscheidungen:** `ChatMessageItemViewModel.Cards` hält nicht mehr die nackten `AdaptiveCard`-Objekte, sondern `AdaptiveCardItemViewModel` – eine Karte braucht ihren eigenen Knopf, ihren eigenen Fehlertext und ihre eigene Fehlermeldung, was an einem Bibliothekstyp nicht hängt. Das JSON entsteht über `AdaptiveCard.ToJson()` aus dem geparsten Modell statt aus dem Originaltext: Der Parser verteilt Karten über Fences und Fließtext, eine verlässliche 1:1-Zuordnung zum Rohtext gäbe es dort nicht. Der Knopf ist **immer sichtbar** (nicht erst bei Hover wie die Kopierknöpfe der Blase), weil er sonst niemand findet; `CanCopyJson` blendet ihn aus, falls die Bibliothek ein Modell nicht serialisieren kann.
+- **Gotchas:** `card.ToJson()` kann für ein Modell werfen, das die Bibliothek selbst erzeugt hat – deshalb `try/catch` in `Serialize` (leerer String statt Ausnahme, Knopf verschwindet). `ToJson()` normalisiert den Kopf (`type`, `$schema`, `version`), was für die Wiederverwendung in einem anderen Chat genau richtig ist. `AdaptiveCardItemViewModel` liegt im selben Namespace wie die Blase, der `vm:`-Präfix im XAML reicht also; das ungenutzte `xmlns:acards` ist entfernt.
 
 ### [2026-11-11] FIX-CHAT-PICKERS – Leere Auswahlfelder *Reasoning effort* und *Tool calls*
 - **Status:** ✅

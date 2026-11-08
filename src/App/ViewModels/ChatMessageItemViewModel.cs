@@ -296,11 +296,11 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         }
     }
     /// <summary>
-    /// Gets the adaptive cards embedded in the message, in document order. A card is a fenced
-    /// <c>AdaptiveCard</c> JSON block inside the answer; the block itself never reaches the
-    /// markdown view.
+    /// Gets the adaptive cards embedded in the message, in document order, including the JSON each
+    /// card was read from. A card is a fenced <c>AdaptiveCard</c> JSON block inside the answer; the
+    /// block itself never reaches the markdown view.
     /// </summary>
-    public ObservableCollection<AdaptiveCard> Cards { get; } = [];
+    public ObservableCollection<AdaptiveCardItemViewModel> Cards { get; } = [];
 
     /// <summary>
     /// Splits the message text into markdown and adaptive cards. Called once after the answer is
@@ -321,7 +321,7 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
 
         foreach (var card in document.Cards)
         {
-            Cards.Add(card);
+            Cards.Add(new AdaptiveCardItemViewModel(card, _localization, _clipboardWriter));
         }
 
         HasCards = Cards.Count > 0;
@@ -483,6 +483,11 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         foreach (var call in ToolCalls)
         {
             call.RefreshLocalizedText();
+        }
+
+        foreach (var card in Cards)
+        {
+            card.RefreshLocalizedText();
         }
 
         // The previous message names the old culture only, so it is dropped rather than translated.

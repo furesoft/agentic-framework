@@ -55,6 +55,8 @@
   "Chat.CopyText": "Text kopieren",
   "Chat.CopyMarkdown": "Markdown kopieren",
   "Chat.CopyFailed": "Kopieren fehlgeschlagen: {0}",
+  "Chat.Card.CopyJson": "JSON der Karte in die Zwischenablage kopieren",
+  "Chat.Card.CopyJsonLabel": "JSON",
   "Chat.ToolCall.Result": "Das Werkzeug „{0}“ wurde ausgeführt. Ergebnis: {1}",
   "Chat.ToolCall.ImageDelivered": "Das Werkzeug hat dem Benutzer ein Bild geschickt ({0}); sein Inhalt ist dir nicht zugänglich.",
   "Chat.ToolCall.Header": "Werkzeugaufruf",

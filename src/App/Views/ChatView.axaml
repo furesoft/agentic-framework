@@ -3,7 +3,6 @@
              xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
              xmlns:models="using:AvaloniaAgentWorkspace.Core.Models"
              xmlns:controls="using:AvaloniaAgentWorkspace.App.Controls"
-             xmlns:acards="using:AdaptiveCards"
              xmlns:ac="using:AdaptiveCards.Rendering.Avalonia"
              xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
              xmlns:conv="using:AvaloniaAgentWorkspace.App.Converters"
@@ -143,6 +142,21 @@
         <Style Selector="Button.bubbleAction">
             <Setter Property="Padding" Value="2" />
             <Setter Property="MinWidth" Value="0" />
+        </Style>
+
+        <!-- The action line under an adaptive card stays visible: the JSON is worth finding
+             without hovering. -->
+        <Style Selector="Button.cardAction">
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Opacity" Value="0.6" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+
+        <Style Selector="Button.cardAction:pointerover">
+            <Setter Property="Opacity" Value="1" />
         </Style>
 
         <Style Selector="Button.sessionEntry">
@@ -485,10 +499,33 @@
                                                 </ItemsPanelTemplate>
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="acards:AdaptiveCard">
-                                                    <ac:AdaptiveCardView Card="{Binding}"
-                                                                         Action="OnAdaptiveCardAction"
-                                                                         Margin="0,0,0,8" />
+                                                <DataTemplate x:DataType="vm:AdaptiveCardItemViewModel">
+                                                    <StackPanel Spacing="2" Margin="0,0,0,8">
+                                                        <ac:AdaptiveCardView Card="{Binding Card}"
+                                                                             Action="OnAdaptiveCardAction" />
+                                                        <!-- The JSON the card was built from, so it can
+                                                             be reused elsewhere without retyping. -->
+                                                        <Button Classes="cardAction"
+                                                                Command="{Binding CopyJsonCommand}"
+                                                                IsVisible="{Binding CanCopyJson}"
+                                                                HorizontalAlignment="Left"
+                                                                ToolTip.Tip="{Binding CopyJsonTooltip}">
+                                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                                <PathIcon Data="{x:Static puiicons:MaterialIcons.ContentCopy}"
+                                                                          Width="11"
+                                                                          Height="11"
+                                                                          VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding CopyJsonLabel}"
+                                                                           FontSize="10"
+                                                                           VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                        <TextBlock Text="{Binding CopyError}"
+                                                                   IsVisible="{Binding HasCopyError}"
+                                                                   FontSize="10"
+                                                                   Opacity="0.7"
+                                                                   TextWrapping="Wrap" />
+                                                    </StackPanel>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
