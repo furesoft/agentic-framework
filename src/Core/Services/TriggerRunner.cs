@@ -30,7 +30,10 @@ public sealed class TriggerRunner : ITriggerRunner
     /// <summary>Number of history messages kept per trigger.</summary>
     public const int MaxHistoryMessages = 20;
 
-    private readonly ISemanticKernelService _kernel;
+    // Resolved lazily: the kernel builds its plugins through the trigger service, which in turn
+    // owns this runner. Depending on the kernel eagerly would close that cycle and hang the
+    // service provider on the first resolution.
+    private readonly Func<ISemanticKernelService> _kernel;
     private readonly IAgentConfigStore _agents;
     private readonly IUserDecisionService _decisions;
     private readonly ILocalizationService _localization;
@@ -45,7 +48,7 @@ public sealed class TriggerRunner : ITriggerRunner
 
     /// <summary>Initializes a new instance of the <see cref="TriggerRunner"/> class.</summary>
     public TriggerRunner(
-        ISemanticKernelService kernel,
+        Func<ISemanticKernelService> kernel,
         IAgentConfigStore agents,
         IUserDecisionService decisions,
         ILocalizationService localization,
@@ -135,7 +138,7 @@ public sealed class TriggerRunner : ITriggerRunner
             session.Messages.Add(userMessage);
             TrimHistory(session);
 
-            var answer = await _kernel
+            var answer = await _kernel()
                 .SendAsync(
                     session.Messages.ToList(),
                     agentConfig,

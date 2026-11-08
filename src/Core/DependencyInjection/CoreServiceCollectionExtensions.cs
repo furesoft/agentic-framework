@@ -119,9 +119,11 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<ITriggerRunLog>(static _ => new TriggerRunLog());
 
         // Executes one trigger through the normal chat path, including the permission check.
+        // The kernel resolves the trigger service (its scheduling plugin), so the runner must not
+        // resolve the kernel eagerly - that would be a dependency cycle.
         services.AddSingleton<ITriggerRunner>(sp =>
             new TriggerRunner(
-                sp.GetRequiredService<ISemanticKernelService>(),
+                () => sp.GetRequiredService<ISemanticKernelService>(),
                 sp.GetRequiredService<IAgentConfigStore>(),
                 sp.GetRequiredService<IUserDecisionService>(),
                 sp.GetRequiredService<ILocalizationService>(),

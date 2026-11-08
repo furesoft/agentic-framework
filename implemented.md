@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-09 | BUG-Start | Startblocker behoben: zirkuläre DI-Abhängigkeit `ISemanticKernelService` ↔ `ITriggerRunner` ließ die App ohne Fenster hängen | ✅ |
 | 2026-11-09 | TG.1–TG.7 | Telegram-Bot: Long-Polling-API, Chat-Brücke mit Befehlen und Streaming, Werkzeug-Freigabe im Chat, Sprache ein/aus, Bild-Anhänge mit Vision-Gate, Einstellungsseite und Kanal-Hinweis im Systemprompt | ✅ |
 | 2026-11-08 | TZ.1–TZ.4 | Zeitpläne in natürlicher Sprache: Parser, Baustein-Editor, Cron-Feld und eingebautes Plugin `Scheduling` | ✅ |
 | 2026-11-08 | TN.3 | Benachrichtigungszentrum: Verlauf im Tray-Menü und als Seite | ✅ |
@@ -2096,6 +2097,14 @@
 - **Dateien:** `src/Core/Models/AgentConfig.cs`, `PluginMetadata.cs`, `ChatMessageModel.cs`, `PromptTemplate.cs`
 - **Verifikation:** `dotnet build` ✅
 - **Entscheidungen:** Alle Modelle `sealed`, mutable Properties (JSON-Roundtrip, Bindings) · `ChatRole`/`PluginSource` als Enums statt Strings · `ToolCallRecord` als `record` (immutable Wertobjekt)
+
+### [2026-11-09] BUG-Start – Zirkuläre DI-Abhängigkeit blockierte den Start
+- **Status:** ✅
+- **Dateien:** `src/Core/Services/TriggerRunner.cs`, `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`
+- **Verifikation:** `dotnet build` ✅ (0 Fehler, 115 Warnungen) · `dotnet test` ✅ (832/832) · manuell: App zeigt das Hauptfenster (`Agentic Framework`) nach ~4 s
+- **Ursache:** `ISemanticKernelService` registriert sein `SchedulingPlugin` mit `ITriggerService` → `ITriggerScheduler` → `ITriggerRunner` → zurück zu `ISemanticKernelService`. `Microsoft.Extensions.DependencyInjection` erkennt diesen Singleton-Zyklus **nicht** (die Auflösung wandert über `StackGuard.RunOnEmptyStack` auf einen Pool-Thread und blockiert dort), also hing der UI-Thread endlos: kein Fenster, keine Exception, kein Log, ~0 % CPU. Eingeführt mit dem Trigger-Feature (`3b2c966`), unabhängig von Telegram.
+- **Entscheidungen:** Rückkante am `TriggerRunner` aufgelöst: Konstruktor nimmt jetzt `Func<ISemanticKernelService>`, die DI-Registrierung liefert `() => sp.GetRequiredService<ISemanticKernelService>()`. Der Kernel wird erst beim ersten Lauf geholt; kein Verhalten ändert sich, der Zyklus ist weg. Alternative (lazy `ITriggerService` im Plugin) hätte die Signatur von `BuiltInPlugins.Create` und `SchedulingPlugin` ändern müssen.
+- **Gotchas:** Diagnose nur mit Managed-Stack möglich — `dotnet run` gibt ausschließlich Build-Ausgabe aus. `dotnet tool install -g dotnet-stack`, dann `dotnet-stack report -p <pid>`; die Datei ist **UTF-16**. Wiederholte `AddCoreServices+<>c.<AddCoreServices>b__0_N`-Frames im UI-Thread-Stapel = DI-Zyklus. Siehe auch `.github/skills/avalonia-agent-workspace/SKILL.md` (Gotchas → DI).
 
 ### [2026-11-07] 1.8 – Lokalisierungs-Grundgerüst
 - **Status:** ✅
