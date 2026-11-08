@@ -20,6 +20,11 @@ public static class BuiltInPlugins
     public const string UtcpBridgePluginName = UtcpBridgePlugin.PluginName;
     public const string NotifyPluginName = NotifyPlugin.PluginName;
     public const string SchedulingPluginName = SchedulingPlugin.PluginName;
+    public const string ClipboardPluginName = ClipboardPlugin.PluginName;
+    public const string GitPluginName = GitPlugin.PluginName;
+    public const string ProcessesPluginName = ProcessesPlugin.PluginName;
+    public const string NotesPluginName = NotesPlugin.PluginName;
+    public const string WindowPluginName = WindowContextPlugin.PluginName;
 
     /// <summary>
     /// Gets the names of all bundled plugins. Used to tell built-in references in an agent card
@@ -34,6 +39,11 @@ public static class BuiltInPlugins
         WebScraperPluginName,
         NotifyPluginName,
         SchedulingPluginName,
+        ClipboardPluginName,
+        GitPluginName,
+        ProcessesPluginName,
+        NotesPluginName,
+        WindowPluginName,
         UtcpBridgePluginName,
     ];
 
@@ -42,7 +52,9 @@ public static class BuiltInPlugins
     /// <c>{data directory}/workspace</c>. The UTCP bridge is appended last because it
     /// exposes every plugin created above over JSON-RPC. The notify plugin is only added when a
     /// decision service and a localization source are supplied, and the scheduling plugin only when
-    /// the host has a trigger service, so hosts without UI keep working.
+    /// the host has a trigger service, so hosts without UI keep working. The clipboard, window,
+    /// process and git plugins are added when the host supplies their dependencies, because a
+    /// headless host has neither a clipboard nor a desktop nor a repository.
     /// </summary>
     public static IReadOnlyList<(string Name, object Plugin)> Create(
         IAppSettingsService settings,
@@ -50,17 +62,41 @@ public static class BuiltInPlugins
         IUserDecisionService? decisions = null,
         ILocalizationService? localization = null,
         ITriggerService? triggers = null,
-        IScheduleExpressionParser? scheduleParser = null)
+        IScheduleExpressionParser? scheduleParser = null,
+        IClipboardReader? clipboardReader = null,
+        IClipboardWriter? clipboardWriter = null,
+        IUiThreadDispatcher? uiDispatcher = null,
+        IProcessSnapshotProvider? processes = null,
+        IWindowEnumerator? windows = null,
+        IScreenCaptureService? screenCapture = null,
+        Func<bool>? supportsVision = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
+
+        var workspace = ResolveWorkspaceDirectory(settings);
 
         var plugins = new List<(string Name, object Plugin)>
         {
             (TimePluginName, new TimePlugin()),
-            (FilePluginName, new FileIOPlugin(ResolveWorkspaceDirectory(settings))),
+            (FilePluginName, new FileIOPlugin(workspace, localization)),
             (HttpPluginName, new HttpPlugin(httpClient)),
             (SystemInfoPluginName, new SystemInfoPlugin()),
             (WebScraperPluginName, new WebScraperPlugin(httpClient)),
+            (ClipboardPluginName, new ClipboardPlugin(
+                clipboardReader,
+                clipboardWriter,
+                localization,
+                uiDispatcher)),
+            (ProcessesPluginName, new ProcessesPlugin(processes, localization)),
+            (GitPluginName, new GitPlugin(workspace, localization)),
+            (NotesPluginName, new NotesPlugin(
+                ResolveNotesPath(settings),
+                localization)),
+            (WindowPluginName, new WindowContextPlugin(
+                windows,
+                screenCapture,
+                supportsVision,
+                localization)),
         };
 
         if (decisions is not null && localization is not null)
@@ -89,5 +125,15 @@ public static class BuiltInPlugins
         return System.IO.Path.Combine(
             AppSettingsPaths.ResolveDataDirectory(settings.Current),
             "workspace");
+    }
+
+    /// <summary>Path of the note store (<c>{data directory}/notes.json</c>).</summary>
+    public static string ResolveNotesPath(IAppSettingsService settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return System.IO.Path.Combine(
+            AppSettingsPaths.ResolveDataDirectory(settings.Current),
+            "notes.json");
     }
 }

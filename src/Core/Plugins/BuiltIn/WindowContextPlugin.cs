@@ -1,0 +1,241 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using AvaloniaAgentWorkspace.Core.Interfaces;
+using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Plugins.Contracts;
+using AvaloniaAgentWorkspace.Core.Services;
+using Microsoft.SemanticKernel;
+
+namespace AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
+
+/// <summary>
+/// Gives the model eyes on the desktop: which window is active, what stands in it and what it looks
+/// like. Answers "why does this error appear?" without the user describing the screen.
+/// </summary>
+/// <remarks>
+/// The three functions climb a cost ladder and should be used in that order: title (cheap), window
+/// text through UI Automation (medium), screenshot (expensive and only possible with a vision
+/// model). A screenshot is additionally gated: in <see cref="ToolApprovalMode.Autopilot"/> the
+/// plugin refuses, because a picture of the whole screen can contain anything and nobody is asked
+/// before it is sent. All limits and refusals are returned as localized text, never as exceptions.
+/// </remarks>
+public sealed class WindowContextPlugin : IPluginPermissions
+{
+    /// <summary>Registration name of the plugin.</summary>
+    public const string PluginName = "Window";
+
+    /// <summary>Maximum length of the text read from one window.</summary>
+    public const int MaxTextCharacters = 4_000;
+
+    /// <summary>Longest edge of a screenshot in pixels; smaller images cost fewer tokens.</summary>
+    public const int MaxImageEdge = 1_600;
+
+    private const string DefaultNotSupported = "This host cannot inspect windows.";
+    private const string DefaultVisionRequired = "The active model cannot read images. Switch to a vision capable model or use the window text instead.";
+    private const string DefaultApprovalRequired = "Taking a screenshot is not allowed in autopilot mode. Ask the user to confirm the step or switch the approval mode.";
+    private const string DefaultNotFound = "No window matched that title.";
+    private const string DefaultCaptureFailed = "The screen could not be captured.";
+
+    private readonly IWindowEnumerator? _windows;
+    private readonly IScreenCaptureService? _capture;
+    private readonly Func<bool>? _supportsVision;
+    private readonly ILocalizationService? _localization;
+
+    /// <summary>Initializes a new instance of the <see cref="WindowContextPlugin"/> class.</summary>
+    /// <param name="windows">Window source; optional for hosts without a desktop.</param>
+    /// <param name="capture">Screenshot source; optional.</param>
+    /// <param name="supportsVision">Tells whether the active model can read images; optional.</param>
+    /// <param name="localization">Source of the localized texts; optional.</param>
+    public WindowContextPlugin(
+        IWindowEnumerator? windows = null,
+        IScreenCaptureService? capture = null,
+        Func<bool>? supportsVision = null,
+        ILocalizationService? localization = null)
+    {
+        _windows = windows;
+        _capture = capture;
+        _supportsVision = supportsVision;
+        _localization = localization;
+    }
+
+    /// <inheritdoc />
+    public PluginPermission Permissions => PluginPermission.Screen;
+
+    /// <summary>Describes the window that currently has the focus.</summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Title and process of the foreground window, or a localized hint.</returns>
+    [KernelFunction("get_active_window")]
+    [Description("Tells which window currently has the focus, including the owning process. Use it when the user says 'this window' or 'the window I have open'.")]
+    public Task<string> GetActiveWindowAsync(CancellationToken cancellationToken = default)
+    {
+        if (_windows is null || !_windows.IsSupported)
+        {
+            return Task.FromResult(NotSupported());
+        }
+
+        var window = _windows.GetForegroundWindow();
+
+        if (window is null)
+        {
+            return Task.FromResult(NotFound(string.Empty));
+        }
+
+        return Task.FromResult(Describe(window));
+    }
+
+    /// <summary>Reads the visible text of a window.</summary>
+    /// <param name="titlePart">Part of the window title; empty means the foreground window.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The window text, truncated to <see cref="MaxTextCharacters"/> characters.</returns>
+    [KernelFunction("get_window_text")]
+    [Description("Reads the visible text of a window, for example an error dialog or a form. Cheaper than a screenshot and works with every model. Omit the title to read the foreground window.")]
+    public async Task<string> GetWindowTextAsync(
+        [Description("Part of the window title, e.g. 'Error'. Omit for the foreground window.")] string? titlePart = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (_windows is null || !_windows.IsSupported)
+        {
+            return NotSupported();
+        }
+
+        var window = FindWindow(titlePart);
+
+        if (window is null)
+        {
+            return NotFound(titlePart ?? string.Empty);
+        }
+
+        var text = await _windows
+            .GetWindowTextAsync(window.Handle, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return Text("Plugin.BuiltIn.Window.NoText", "The window exposes no readable text.")
+                + Environment.NewLine + Describe(window);
+        }
+
+        var trimmed = text.Trim();
+
+        if (trimmed.Length <= MaxTextCharacters)
+        {
+            return trimmed;
+        }
+
+        var notice = _localization?.Get(
+            "Plugin.BuiltIn.Window.Truncated",
+            MaxTextCharacters,
+            trimmed.Length)
+            ?? $"The text was truncated: {MaxTextCharacters} of {trimmed.Length} characters.";
+
+        return trimmed[..MaxTextCharacters] + Environment.NewLine + notice;
+    }
+
+    /// <summary>Captures a monitor as an image for a vision model.</summary>
+    /// <param name="monitor">Zero based monitor index.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The screenshot as an image, or a localized hint when it is not allowed or possible.</returns>
+    [KernelFunction("screenshot")]
+    [Description("Takes a screenshot of a monitor and returns it as an image. Expensive: only use it when the window text is not enough, and the model must be able to read images.")]
+    public Task<KernelContent> ScreenshotAsync(
+        [Description("Zero based monitor index; 0 is the main monitor.")] int monitor = 0,
+        CancellationToken cancellationToken = default)
+        => GuardedCaptureAsync(
+            maximum => _capture!.CaptureMonitorAsync(Math.Max(0, monitor), maximum, cancellationToken),
+            cancellationToken);
+
+    /// <summary>Captures a single window as an image for a vision model.</summary>
+    /// <param name="titlePart">Part of the window title.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The screenshot as an image, or a localized hint when it is not allowed or possible.</returns>
+    [KernelFunction("screenshot_window")]
+    [Description("Takes a screenshot of one window and returns it as an image. Preferred over a full monitor screenshot because it shows less private content. Expensive and needs a vision capable model.")]
+    public Task<KernelContent> ScreenshotWindowAsync(
+        [Description("Part of the window title, e.g. 'Error'.")] string titlePart,
+        CancellationToken cancellationToken = default)
+    {
+        if (_windows is null || !_windows.IsSupported)
+        {
+            return Task.FromResult(TextContent(NotSupported()));
+        }
+
+        var window = FindWindow(titlePart);
+
+        if (window is null)
+        {
+            return Task.FromResult(TextContent(NotFound(titlePart)));
+        }
+
+        return GuardedCaptureAsync(
+            maximum => _capture!.CaptureWindowAsync(window.Handle, maximum, cancellationToken),
+            cancellationToken);
+    }
+
+    private async Task<KernelContent> GuardedCaptureAsync(
+        Func<int, Task<byte[]?>> capture,
+        CancellationToken cancellationToken)
+    {
+        // Order matters: refuse cheap first, so no screen content is read before the checks passed.
+        if (_capture is null || !_capture.IsSupported)
+        {
+            return TextContent(NotSupported());
+        }
+
+        if (ToolApprovalScope.Current?.Mode == ToolApprovalMode.Autopilot)
+        {
+            return TextContent(Text("Plugin.BuiltIn.Window.ApprovalRequired", DefaultApprovalRequired));
+        }
+
+        if (_supportsVision is not null && !_supportsVision())
+        {
+            return TextContent(Text("Plugin.BuiltIn.Window.VisionRequired", DefaultVisionRequired));
+        }
+
+        var data = await capture(MaxImageEdge).ConfigureAwait(false);
+
+        if (data is null or { Length: 0 })
+        {
+            return TextContent(Text("Plugin.BuiltIn.Window.CaptureFailed", DefaultCaptureFailed));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return new ImageContent(data, "image/png");
+    }
+
+    private WindowInfo? FindWindow(string? titlePart)
+    {
+        var windows = _windows!.GetWindows();
+
+        if (string.IsNullOrWhiteSpace(titlePart))
+        {
+            return _windows.GetForegroundWindow()
+                ?? windows.FirstOrDefault(static window => !string.IsNullOrWhiteSpace(window.Title));
+        }
+
+        return windows.FirstOrDefault(window =>
+            window.Title.Contains(titlePart.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string Describe(WindowInfo window)
+    {
+        var owner = string.IsNullOrWhiteSpace(window.ProcessName)
+            ? string.Empty
+            : $" ({window.ProcessName})";
+
+        return $"{window.Title}{owner}";
+    }
+
+    private string NotSupported() => Text("Plugin.BuiltIn.Window.NotSupported", DefaultNotSupported);
+
+    private string NotFound(string titlePart)
+        => _localization?.Get("Plugin.BuiltIn.Window.NotFound", titlePart) ?? DefaultNotFound;
+
+    private string Text(string key, string fallback) => _localization?[key] ?? fallback;
+
+    private static KernelContent TextContent(string text) => new TextContent(text);
+}

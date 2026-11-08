@@ -169,7 +169,23 @@ public static class CoreServiceCollectionExtensions
                 decisions: sp.GetService<IUserDecisionService>(),
                 localization: sp.GetService<ILocalizationService>(),
                 triggers: sp.GetService<ITriggerService>(),
-                scheduleParser: sp.GetService<IScheduleExpressionParser>()))
+                scheduleParser: sp.GetService<IScheduleExpressionParser>(),
+                clipboardReader: sp.GetService<IClipboardReader>(),
+                clipboardWriter: sp.GetService<IClipboardWriter>(),
+                uiDispatcher: sp.GetService<IUiThreadDispatcher>(),
+                processes: sp.GetService<IProcessSnapshotProvider>(),
+                windows: sp.GetService<IWindowEnumerator>(),
+                screenCapture: sp.GetService<IScreenCaptureService>(),
+                supportsVision: () =>
+                {
+                    var metadata = sp.GetService<IModelMetadataSource>();
+                    var catalog = sp.GetService<IModelProviderCatalog>();
+
+                    return metadata is not null
+                        && catalog is not null
+                        && metadata.Find(catalog.ActiveProfile.Model)
+                            ?.EffectiveCapabilities.SupportsVision == true;
+                }))
             {
                 kernelService.RegisterPlugin(plugin, name);
             }
@@ -256,6 +272,14 @@ public static class CoreServiceCollectionExtensions
         // keeps that override regardless of the registration order.
         services.TryAddSingleton<IClipboardReader, NullClipboardReader>();
         services.TryAddSingleton<IClipboardWriter, NullClipboardWriter>();
+
+        // Access to the clipboard has to happen on the UI thread; the core stays free of the UI
+        // framework by only knowing this abstraction, and headless hosts run the action inline.
+        services.TryAddSingleton<IUiThreadDispatcher, ImmediateUiThreadDispatcher>();
+
+        // Process list and window/screen access are host capabilities as well: the app layer
+        // replaces them with implementations that reach the operating system.
+        services.TryAddSingleton<IProcessSnapshotProvider, SystemProcessSnapshotProvider>();
 
         // Same override contract: the app layer swaps in a picker backed by the window's storage
         // provider, while headless hosts keep the no-op implementation.

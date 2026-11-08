@@ -117,13 +117,45 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 
 ## Plugin-Berechtigungen (fest + eigene)
 
-- **Feste Rechte:** `PluginPermission` ist ein `[Flags]`-Enum (`None`/`FileSystem`/`Network`/`System`/`Scheduling`). Deklaration über `IPluginPermissions.Permissions`, Speicherung als Text je Paket-ID in `AppSettings.PluginPermissions`. **`All` = 15** – numerische Werte wurden nur erweitert, nie verschoben (gespeicherte Textnamen bleiben gültig).
+- **Feste Rechte:** `PluginPermission` ist ein `[Flags]`-Enum (`None`/`FileSystem`/`Network`/`System`/`Scheduling`/`Clipboard`/`Screen`/`Processes`). Deklaration über `IPluginPermissions.Permissions`, Speicherung als Text je Paket-ID in `AppSettings.PluginPermissions`. **`All` = 127** – numerische Werte wurden nur erweitert, nie verschoben (gespeicherte Textnamen bleiben gültig).
+- **Werte-Merkhilfe (Bit-Positionen):** `FileSystem=1`, `Network=2`, `System=4`, `Scheduling=8`, `Clipboard=16`, `Screen=32`, `Processes=64`. **Neue Rechte immer an der nächsten freien Bit-Position anfügen** – ein Umnummerieren macht gespeicherte Freigaben zu Lügen.
 - **Eigene Rechte:** optionaler MEF-Vertrag `IPluginCustomPermissions.CustomPermissions` → `IReadOnlyList<PluginCustomPermission>` (`Id`, `DisplayName`, `Description`, `IsDestructive`). Die `Id` **muss** `{pluginId}/{name}` sein; `PluginCustomPermissions.Validate` verwirft fremde IDs und meldet sie als ungültig, entdoppelt Duplikate, normalisiert auf trim+lower invariant.
 - **Eine Freigabe pro Paket, nicht pro Plugin:** `ComposedPlugin.Declaration` vereinigt die Enum-Flags **und** alle Custom-IDs aller Beitragenden.
 - **Persistenz:** `AppSettings.PluginCustomPermissions` (`Dictionary<string, List<string>>`). Beim Aktivieren räumt `DynamicPluginLoader.PruneCustomApprovals` IDs ab, die die aktuelle Deklaration nicht mehr kennt – eine handbearbeitete Settings-Datei darf nie ein Recht vergeben.
 - **Durchsetzung:** `IPluginPermissionService` (`GetGranted`/`IsGranted`/`SetGranted` + `GetGrantedCustom`/`IsCustomGranted`/`SetGrantedCustom`/`HasAnyGrant`/`Revoke`). `SetGranted(None)` löscht **nur** die festen Rechte, `Revoke` löscht beides. `PermissionsChanged` feuert nur bei echter Änderung.
 - **Prüfung:** nach der Komposition prüft der Loader beide Mengen; bei fehlender Freigabe wirft er `PluginPermissionDeniedException` mit den fehlenden IDs (`MissingCustomPermissions`).
 - **UI:** `PluginPermissionDialogService` (Interface in Core, `Pleasant`-Umsetzung in `src/App`) zeigt einen `ContentDialog`; die Zustandslogik (`PluginPermissionEditor` + `PluginPermissionToggle`) liegt UI-frei in Core, damit das Test-Projekt (nur Core-Referenz) sie prüfen kann. Der Inline-Bereich im Plugin-Manager (`PluginPermissionRows`) bleibt als Schnellzugriff und persistiert sofort.
+
+## Built-in-Plugins: welches wofür, welche Kosten
+
+Entscheidungskette bei „der Agent soll etwas über den Rechner wissen“ – **immer erst die billigste Stufe** wählen:
+
+| Stufe | Werkzeug | Kosten | Wann |
+|-------|----------|--------|------|
+| 1 | `get_active_window` | ~20 Tokens | nur welches Fenster/Programm aktiv ist |
+| 2 | `get_window_text` | ~200–1 000 Tokens | sichtbarer Text eines Dialogs/Logs (Win32 `GetWindowText`, 4 000 Zeichen Deckel) |
+| 3 | `screenshot` / `screenshot_window` | ~1 000–2 000 Tokens | nur wenn Text nicht reicht **und** das Modell Vision hat |
+
+Alle Built-ins liegen in `src/Core/Plugins/BuiltIn/`, sind UI-frei und werden in `BuiltInPlugins.Create` registriert; **`UtcpBridgePlugin` muss der letzte Eintrag bleiben**, sonst werden dessen MCP-Funktionen nicht mehr angehängt.
+
+| Plugin | Wofür statt … | Rechte | Deckel |
+|--------|---------------|--------|--------|
+| `Time` | Datum/Zeit raten | – | – |
+| `FileIO` | ganze Dateien lesen | `FileSystem` | `search_files` 20 Treffer/400 Zeichen, `read_file_range` max. 2 000 Zeilen |
+| `Http` | Websuche | `Network` | – |
+| `SystemInfo` | „welches OS“ | `System` | – |
+| `WebScraper` | Seiten manuell einfügen | `Network` | – |
+| `Clipboard` | Nutzer kopiert Text in den Chat | `Clipboard` | 8 000 Zeichen |
+| `Processes` | Task-Manager-Screenshots | `Processes` | 20 Zeilen, rein lesend |
+| `Git` | Repo-Dateien im Gespräch nachbauen | `FileSystem` | 8 000 Zeichen / 400 Diff-Zeilen / 10 s |
+| `Notes` | der Nutzer wiederholt Vorlieben | `FileSystem` | 10 Einträge × 400 Zeichen |
+| `WindowContext` | Screenshot ohne Grund | `Screen` | Bildkante 1 600 px |
+
+**Regeln, die für jedes dieser Plugins gelten:**
+- Jede Obergrenze wird **im Plugin** durchgesetzt (Treffer, Zeichen, Zeilen, Bildkante) und mit lokalisiertem Hinweis gemeldet – nie stillschweigend abgeschnitten.
+- Fehlende Voraussetzungen (kein Recht, kein Windows, kein Vision-Modell, `Autopilot` beim Screenshot, Tool fehlt) liefern einen **lokalisierten Text**, niemals eine Exception.
+- Host-Abhängigkeiten sind optionale Konstruktor-Parameter (`null` ⇒ lokalisierter Fehlertext). Das gilt auch für `IWindowEnumerator`/`IScreenCaptureService`: Core registriert dafür **keine** Fallbacks, die Plugins vertragen `null`.
+- UI-Thread-Pflichten (Clipboard, Bild-Encoding) laufen über `IUiThreadDispatcher` (Core: `ImmediateUiThreadDispatcher`, App: `AvaloniaUiThreadDispatcher`) – Core darf Avalonia nie direkt kennen.
 
 ## Tool-Freigabestufe (5.12)
 
@@ -307,6 +339,9 @@ PleasantUIs `ContentDialog` hat **keinen** `Title` und **keine** Button-Properti
 
 <!-- Format: - **[Bereich]** Problem -> Lösung -->
 
+- **[Win32-Interop]** P/Invoke-Namen dürfen nicht mit Interface-Methoden kollidieren (`CS0111`), z. B. `GetForegroundWindow`: Import mit `EntryPoint = "..."` unter anderem Namen deklarieren. Avalonias `Rect` hat **kein** `FromLTRB` – Bild-/Monitor-Geometrie intern mit `int` rechnen und erst am Rand konvertieren. `PrintWindow` braucht `PW_RENDERFULLCONTENT = 2`, sonst liefern GPU-Fenster (Chromium/Electron) Schwarz; `BitBlt` als Fallback, `IsIconic` vorher prüfen.
+- **[Dispatcher]** `Dispatcher.UIThread.InvokeAsync<T>(Func<Task<T>>)` lässt sich nicht zuverlässig auflösen (`CS0029`). Muster: `TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously)` anlegen und im `InvokeAsync`-Lambda füllen.
+- **[Lokalisierung]** Keys, die nur für eine künftige UI existieren, melden `Test-Localization.ps1` als „defined but never referenced" (INFO, kein Fehler). Die `Plugin.BuiltIn.*.Name`/`.Description`-Keys sind genau so ein Fall, solange der Plugin-Manager die Built-ins nicht listet.
 - **[Threading]** `InvalidOperationException: The calling thread cannot access this object because a different thread owns it.` ist **Avalonia**, nicht WPF (der Wortlaut ist identisch). Quelle ist `Dispatcher.VerifyAccess()`; in Avalonia 12 rufen `AvaloniaObject.GetValue<T>(StyledProperty<T>)` / `GetValue<T>(DirectPropertyBase<T>)` sowie `SetValue`/`ClearValue`/`IsSet`/`Bind`/`SetAndRaise`/`InheritanceParent` diesen Check auf (nur die ungetypte Überladung `GetValue(AvaloniaProperty)` nicht). Da `Visual.IsVisible` eine **StyledProperty** ist, wirft schon `window.IsVisible` von einem Hintergrundthread. Regel: `IsAvailable`-Implementierungen von Dialogen **ohne** Property-Reads halten (nur `Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime` prüfen) und Fenster-/Sichtbarkeitsprüfung in die UI-Thread-Methode (`ShowAsync`) verlagern; `Window? MainWindow { get; set; }` selbst ist eine harmlose Auto-Property. `CancellationToken.Register`-Callbacks laufen auf Timer-/Threadpool-Threads → UI-Objekte dort **nie** direkt anfassen, sondern `Dispatcher.UIThread.Post(..., DispatcherPriority.Send)`.
 - **[Threading]** Core-seitige Aufrufer von Host-Delegates (`prompt.IsAvailable`, `AllowedChatsChanged?.Invoke`) müssen in `try/catch` stehen: sonst landet eine UI-Thread-Exception als `Telegram.Error.Generic` („Error: {0}“) im Chat, weil `TelegramBridge.HandleMessageAsync` jede Exception so beantwortet.
 - **[Navigation]** Unterpunkte entstehen rein im XAML: `NavigationViewItem` erbt von `TreeViewItem`, also werden weitere `NavigationViewItem`s einfach als **Kinder** hineingeschrieben (`Items`), `IsExpanded="True"` klappt sie beim Start auf. Zwei Verhaltensweisen sind wichtig: (1) Ein Eltern-Item mit **eigenem `Content`** zeigt zwar seine Seite, kollabiert beim Auswählen aber den Unterbaum (PleasantUI toggelt `IsExpanded`, wenn das Item Kinder hat) – der Nutzer muss also zweimal klicken. (2) Ein Eltern-Item **ohne** `Content` ist ein reiner Container; Aufklappen (Klick auf Item oder Chevron) **selektiert automatisch das erste Kind** und zeigt dessen Seite. Muster daher: Container ohne `Content` + je ein Kind pro Seite. Unterpunkte bekommen kein `Icon` mehr (wird nicht gerendert), brauchen aber `Header` **und** `Title`.
