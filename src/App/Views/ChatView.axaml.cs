@@ -277,6 +277,47 @@ public partial class ChatView : UserControl
             return;
         }
 
+        // While the slash command list is open the keyboard belongs to it: arrows move the
+        // highlight, Tab completes the name, Escape closes it and Enter runs the highlighted command.
+        if (_viewModel.HasCommandSuggestions)
+        {
+            switch (e.Key)
+            {
+                case Key.Down:
+                    _viewModel.MoveCommandSelection(1);
+                    e.Handled = true;
+                    return;
+
+                case Key.Up:
+                    _viewModel.MoveCommandSelection(-1);
+                    e.Handled = true;
+                    return;
+
+                case Key.Tab:
+                    _viewModel.AcceptCommandSuggestion();
+                    e.Handled = true;
+                    return;
+
+                case Key.Escape:
+                    _viewModel.DismissCommandSuggestions();
+                    e.Handled = true;
+                    return;
+
+                case Key.Enter when !e.KeyModifiers.HasFlag(KeyModifiers.Shift):
+                    // Completing first keeps both paths identical: what runs is exactly what the
+                    // list showed, and a command with a value gets its trailing space.
+                    _viewModel.AcceptCommandSuggestion();
+                    e.Handled = true;
+
+                    if (_viewModel.SendCommand.CanExecute(null))
+                    {
+                        _viewModel.SendCommand.Execute(null);
+                    }
+
+                    return;
+            }
+        }
+
         // The input box is multiline: Enter sends, Shift+Enter inserts a line break (which the
         // TextBox does on its own because AcceptsReturn is enabled).
         if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift))

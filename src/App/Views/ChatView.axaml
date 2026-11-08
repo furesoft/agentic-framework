@@ -898,6 +898,32 @@
                        Opacity="0.6"
                        TextWrapping="Wrap" />
 
+            <!-- Slash commands: the list is visible while the input still holds the command name.
+                 Up/Down moves the highlight, Tab completes it and Enter runs it. -->
+            <ListBox x:Name="CommandList"
+                     IsVisible="{Binding HasCommandSuggestions}"
+                     ItemsSource="{Binding CommandSuggestions}"
+                     SelectedIndex="{Binding SelectedCommandIndex, Mode=TwoWay}"
+                     MaxHeight="200">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ChatCommandSuggestionViewModel">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="2,1">
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding CommandName}"
+                                       FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding Description}"
+                                       Opacity="0.75"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="2"
+                                       Text="{Binding Usage}"
+                                       FontSize="11"
+                                       Opacity="0.5" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
                 <Button Grid.Column="0"
                         Command="{Binding AttachFilesCommand}"

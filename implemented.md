@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | 5.16 | Slash-Commands im Chat: `/` öffnet eine gefilterte Vorschlagsliste (Pfeiltasten/Tab/Escape/Enter), `/compact` fasst den Verlauf per LLM zusammen, `/new`, `/clear`, `/model`, `/agent`, `/help`; unbekannte Befehle werden nie gesendet | ✅ |
 | 2026-11-08 | UX-INPUT-MULTILINE | Das Eingabefeld im Chat ist mehrzeilig: es wächst mit dem Text (bis 160 px, danach scrollt es), Enter sendet, Shift+Enter fügt einen Zeilenumbruch ein | ✅ |
 | 2026-11-11 | 5.17 | Statusmeldungen beim Warten: nach ~600 ms erscheinen wechselnde, augenzwinkernde Zeilen in der Antwort-Blase, die mit dem ersten Text-Token verschwinden; bei laufendem Werkzeug neutrale Formulierung, bei aktivem Reasoning bleibt „Denkt nach …" führend | ✅ |
 | 2026-11-11 | TS.1 / TS.2 | Sprachausgabe: Antworten vorlesen – Lautsprecher-Knopf je Nachricht, Stimme/Geschwindigkeit/Lautstärke in den Einstellungen, optionales Auto-Vorlesen | ✅ |
@@ -179,6 +180,13 @@
 ---
 
 ## Details
+
+### [2026-11-11] 5.16 – Slash-Commands im Chat
+- **Status:** ✅
+- **Dateien:** `src/Core/Models/ChatCommand.cs` (neu: `ChatCommandDescriptor`, `ChatCommandInvocation`, statisches `ChatCommandCatalog` mit `All`/`Find`/`Filter`/`TryParse`), `src/Core/Interfaces/IChatCompactionService.cs` (neu), `src/Core/Services/ChatCompactionService.cs` (neu), `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs` (Registrierung), `src/App/ViewModels/ChatCommandSuggestionViewModel.cs` (neu), `src/App/ViewModels/ChatViewModel.cs` (Vorschlagsliste + Ausführung), `src/App/Views/ChatView.axaml` (Vorschlags-`ListBox` über dem Eingabefeld), `src/App/Views/ChatView.axaml.cs` (`OnInputKeyDown`: Pfeile/Tab/Escape/Enter), `src/Core/Localization/Lang/{de,en}.json` (29 × `Chat.Command.*`), `tests/AvaloniaAgentWorkspace.Tests/ChatCommandCatalogTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1251/1251, davon 28 neue) · `tools/Test-Localization.ps1` ✅ („Localization check passed.")
+- **Entscheidungen:** Registry, Parsing und Filterung liegen UI-frei in `Core` (`ChatCommandCatalog` als einfache Liste – ein neuer Befehl ist **eine Zeile** in `All` plus Ausführung im `switch`, keine UI-Änderung). `TryParse` liefert `false` für unbekannte Namen, dadurch wird eine falsch getippte Slash-Eingabe **nie** als Prompt gesendet, sondern über `Chat.Command.Unknown` gemeldet. `Filter` zeigt bei einem einzelnen `/` **alle** Befehle, filtert sonst nach dem Präfix vor dem ersten Leerzeichen und liefert ab dem Leerzeichen eine leere Liste, weil dann bereits das Argument getippt wird. `/model` und `/agent` zeigen ohne Argument die verfügbare Auswahl als **Statuszeile** statt in einem `ContentDialog` – die Chat-Seite besitzt keinen Dialog-Dienst, und ein Dialog würde den Fokus im Eingabefeld zerstören; mit Argument wird über Modell-ID/Name bzw. Agenten-Name/ID umgeschaltet. `/compact` ersetzt den Verlauf **erst nach** einer erfolgreichen Antwort: Fehler oder Abbruch lassen die History unverändert und melden den Grund. Bei laufendem Stream werden Befehle abgelehnt (`Chat.Command.Busy`), normale Nachrichten landen weiterhin in der Warteschlange.
+- **Gotchas:** Der `KeyDown`-Handler muss die Vorschlagsliste **vor** der Enter-Sende-Logik auswerten, sonst sendet Enter den halb getippten Command. Enter ruft erst `AcceptCommandSuggestion()` und dann `SendCommand` auf, damit „was ausgeführt wird" exakt der markierten Zeile entspricht. `Key.Down`/`Key.Up` in einem mehrzeiligen `TextBox` verschieben sonst nur den Cursor. Die Liste braucht `MaxHeight`, sonst schiebt sie die Nachrichten weg; `SelectedIndex` muss `TwoWay` gebunden sein, damit die Pfeiltasten den Treffer in der Liste sichtbar machen. Der `LocalizationService`-Check meldet die neuen `Chat.Command.*`-Keys als „defined but never referenced", weil sie über die Registry-Konstanten (nicht als Literal) aufgelöst werden – das ist erwartetes INFO, kein Fehler.
 
 ### [2026-11-08] UX-INPUT-MULTILINE – Mehrzeiliges Eingabefeld im Chat
 - **Status:** ✅

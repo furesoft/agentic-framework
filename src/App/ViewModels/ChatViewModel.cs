@@ -39,6 +39,7 @@ public sealed partial class ChatViewModel : ViewModelBase
     private readonly IFilePickerService? _filePicker;
     private readonly ISpeechSynthesisService? _speech;
     private readonly IAppSettingsService? _appSettings;
+    private readonly IChatCompactionService? _compaction;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private readonly EventHandler _agentsChangedHandler;
     private readonly EventHandler<LlmAvailabilityChangedEventArgs> _availabilityHandler;
@@ -96,6 +97,10 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// offering an action that cannot work.
     /// </param>
     /// <param name="appSettings">Supplies the chosen voice, rate, volume and the auto-read switch.</param>
+    /// <param name="compaction">
+    /// Summarizes the history for <c>/compact</c>. Without it the command reports that compacting is
+    /// not available instead of pretending the conversation was shortened.
+    /// </param>
     public ChatViewModel(
         ILocalizationService localization,
         ISemanticKernelService kernel,
@@ -110,7 +115,8 @@ public sealed partial class ChatViewModel : ViewModelBase
         IUiThreadDispatcher? uiDispatcher = null,
         IFilePickerService? filePicker = null,
         ISpeechSynthesisService? speech = null,
-        IAppSettingsService? appSettings = null)
+        IAppSettingsService? appSettings = null,
+        IChatCompactionService? compaction = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(kernel);
@@ -136,6 +142,7 @@ public sealed partial class ChatViewModel : ViewModelBase
         _filePicker = filePicker;
         _speech = speech;
         _appSettings = appSettings;
+        _compaction = compaction;
 
         // The localization service keeps culture handlers in a weak-reference list,
         // so a plain lambda/method group would be collected. Holding the delegate here
@@ -187,6 +194,22 @@ public sealed partial class ChatViewModel : ViewModelBase
 
     /// <summary>Gets the models offered above the input.</summary>
     public ObservableCollection<ChatModelOption> ModelOptions { get; } = [];
+
+    /// <summary>
+    /// Gets the slash commands that match the current input. The list is empty unless the input
+    /// still holds the command name, so typing an argument closes it.
+    /// </summary>
+    public ObservableCollection<ChatCommandSuggestionViewModel> CommandSuggestions { get; } = [];
+
+    /// <summary>Gets a value indicating whether the command list is shown above the input.</summary>
+    public bool HasCommandSuggestions => CommandSuggestions.Count > 0;
+
+    /// <summary>
+    /// Gets or sets the highlighted row of the command list. The keyboard moves it; a click selects
+    /// the row the same way.
+    /// </summary>
+    [ObservableProperty]
+    private int _selectedCommandIndex;
 
     /// <summary>Gets the task list of the active conversation, newest state of the last write.</summary>
     public ObservableCollection<TodoItemViewModel> TaskItems { get; } = [];
@@ -1038,6 +1061,262 @@ public sealed partial class ChatViewModel : ViewModelBase
         public static PreparedAttachments Empty { get; } = new([], null);
     }
 
+    /// <summary>
+    /// Rebuilds the command list from the current input. Every keystroke ends up here, so the list
+    /// follows the typing; the view only binds it.
+    /// </summary>
+    private void RefreshCommandSuggestions()
+    {
+        CommandSuggestions.Clear();
+
+        foreach (var descriptor in ChatCommandCatalog.Filter(Input))
+        {
+            CommandSuggestions.Add(new ChatCommandSuggestionViewModel(descriptor, _localization));
+        }
+
+        SelectedCommandIndex = CommandSuggestions.Count > 0 ? 0 : -1;
+        OnPropertyChanged(nameof(HasCommandSuggestions));
+    }
+
+    /// <summary>Moves the highlight through the command list, wrapping at both ends.</summary>
+    /// <param name="delta">Negative to move up, positive to move down.</param>
+    public void MoveCommandSelection(int delta)
+    {
+        if (CommandSuggestions.Count == 0)
+        {
+            return;
+        }
+
+        var index = SelectedCommandIndex + delta;
+
+        if (index < 0)
+        {
+            index = CommandSuggestions.Count - 1;
+        }
+        else if (index >= CommandSuggestions.Count)
+        {
+            index = 0;
+        }
+
+        SelectedCommandIndex = index;
+    }
+
+    /// <summary>
+    /// Writes the highlighted command into the input. A command with a value gets a trailing space,
+    /// so the user can keep typing the value directly.
+    /// </summary>
+    public void AcceptCommandSuggestion()
+    {
+        if (SelectedCommandIndex < 0 || SelectedCommandIndex >= CommandSuggestions.Count)
+        {
+            return;
+        }
+
+        var suggestion = CommandSuggestions[SelectedCommandIndex];
+        Input = suggestion.Descriptor.TakesArgument
+            ? suggestion.CommandName + " "
+            : suggestion.CommandName;
+    }
+
+    /// <summary>Closes the command list without touching the input.</summary>
+    public void DismissCommandSuggestions()
+    {
+        if (CommandSuggestions.Count == 0)
+        {
+            return;
+        }
+
+        CommandSuggestions.Clear();
+        SelectedCommandIndex = -1;
+        OnPropertyChanged(nameof(HasCommandSuggestions));
+    }
+
+    /// <summary>
+    /// Runs a parsed slash command. Commands are local actions: nothing here is sent to the model
+    /// except the summarizing request of <c>/compact</c>.
+    /// </summary>
+    /// <param name="invocation">The command read from the input.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    private async Task ExecuteCommandAsync(ChatCommandInvocation invocation)
+    {
+        switch (invocation.Name)
+        {
+            case "new":
+                NewSession();
+                StatusMessage = _localization["Chat.Command.New.Done"];
+                break;
+
+            case "clear":
+                Clear();
+                StatusMessage = _localization["Chat.Command.Clear.Done"];
+                break;
+
+            case "help":
+                StatusMessage = _localization.Get(
+                    "Chat.Command.Help.Text",
+                    string.Join(" · ", ChatCommandCatalog.All.Select(command => _localization[command.UsageKey])));
+                break;
+
+            case "model":
+                SwitchModel(invocation.Argument);
+                break;
+
+            case "agent":
+                SwitchAgent(invocation.Argument);
+                break;
+
+            case "compact":
+                await CompactAsync().ConfigureAwait(true);
+                break;
+
+            default:
+                // A descriptor without a handler is a programming error; telling the user is still
+                // better than silently doing nothing.
+                StatusMessage = _localization.Get("Chat.Command.Unknown", "/" + invocation.Name);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Switches the model of the conversation. Without a value the command lists the offered models,
+    /// because a picker would need a dialog the chat page does not own.
+    /// </summary>
+    /// <param name="argument">Model id or a part of its caption.</param>
+    private void SwitchModel(string argument)
+    {
+        var choices = ModelOptions.Where(option => option.ModelId is not null).ToList();
+
+        if (argument.Length == 0)
+        {
+            StatusMessage = _localization.Get(
+                "Chat.Command.Model.Choices",
+                string.Join(", ", choices.Select(static option => option.ModelId)));
+            return;
+        }
+
+        var match = choices.FirstOrDefault(option =>
+                string.Equals(option.ModelId, argument, StringComparison.OrdinalIgnoreCase))
+            ?? choices.FirstOrDefault(option =>
+                option.ModelId!.Contains(argument, StringComparison.OrdinalIgnoreCase))
+            ?? choices.FirstOrDefault(option =>
+                option.Caption.Contains(argument, StringComparison.OrdinalIgnoreCase));
+
+        if (match is null)
+        {
+            StatusMessage = _localization.Get("Chat.Command.Model.NotFound", argument);
+            return;
+        }
+
+        SelectedModelOption = match;
+        StatusMessage = _localization.Get("Chat.Command.Model.Done", match.Caption);
+    }
+
+    /// <summary>
+    /// Switches the agent of the conversation. Without a value the command lists the known agents.
+    /// </summary>
+    /// <param name="argument">Agent name, a part of it, or its id.</param>
+    private void SwitchAgent(string argument)
+    {
+        if (argument.Length == 0)
+        {
+            StatusMessage = _localization.Get(
+                "Chat.Command.Agent.Choices",
+                string.Join(", ", Agents.Select(static agent => agent.Name)));
+            return;
+        }
+
+        var match = Agents.FirstOrDefault(agent => string.Equals(agent.Name, argument, StringComparison.OrdinalIgnoreCase))
+            ?? Agents.FirstOrDefault(agent => agent.Name.Contains(argument, StringComparison.OrdinalIgnoreCase))
+            ?? Agents.FirstOrDefault(agent => string.Equals(agent.Id, argument, StringComparison.Ordinal));
+
+        if (match is null)
+        {
+            StatusMessage = _localization.Get("Chat.Command.Agent.NotFound", argument);
+            return;
+        }
+
+        SelectedAgent = match;
+        StatusMessage = _localization.Get("Chat.Command.Agent.Done", match.Name);
+    }
+
+    /// <summary>
+    /// Replaces the history of the active conversation with a model-written summary. The history is
+    /// only touched after the model answered, so a failed - or cancelled - request leaves the
+    /// conversation exactly as it was.
+    /// </summary>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    private async Task CompactAsync()
+    {
+        var session = ActiveSession;
+
+        if (session is null)
+        {
+            return;
+        }
+
+        if (_compaction is null || !_availability.IsAvailable)
+        {
+            StatusMessage = _localization["Chat.Command.Compact.Unavailable"];
+            return;
+        }
+
+        var history = Messages.Select(static message => message.ToModel()).ToList();
+
+        if (history.Count < 2)
+        {
+            StatusMessage = _localization["Chat.Command.Compact.Nothing"];
+            return;
+        }
+
+        StatusMessage = _localization["Chat.Command.Compact.Running"];
+        IsBusy = true;
+
+        using var cancellation = new CancellationTokenSource();
+        _cancellation = cancellation;
+
+        try
+        {
+            var result = await _compaction
+                .CompactAsync(
+                    history,
+                    SelectedAgent,
+                    _localization["Chat.Command.Compact.Instruction"],
+                    cancellation.Token)
+                .ConfigureAwait(true);
+
+            if (result is null)
+            {
+                StatusMessage = _localization["Chat.Command.Compact.Failed"];
+                return;
+            }
+
+            Messages.Clear();
+            Messages.Add(TrackSpeech(new ChatMessageItemViewModel(
+                _localization,
+                _clipboardWriter,
+                ChatRole.Assistant,
+                result.Summary)));
+
+            SyncSessionMessages(session);
+            PersistSessions();
+
+            StatusMessage = _localization.Get("Chat.Command.Compact.Done", result.ReplacedMessageCount);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = _localization["Chat.Command.Compact.Failed"];
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            StatusMessage = _localization.Get("Chat.Command.Compact.FailedReason", exception.Message);
+        }
+        finally
+        {
+            _cancellation = null;
+            IsBusy = false;
+        }
+    }
+
     /// <summary>Sends the current input and streams the answer into the history.</summary>
     /// <remarks>
     /// While an answer is still streaming the message is not sent but queued, and the queue is
@@ -1048,13 +1327,41 @@ public sealed partial class ChatViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendAsync()
     {
+        var text = Input.Trim();
+        var isCommand = text.Length > 1 && text[0] == '/';
+
         if (IsBusy)
         {
+            if (isCommand)
+            {
+                // A command that switches the session or rewrites the history cannot wait in the
+                // queue: it would run against a conversation the user no longer sees.
+                StatusMessage = _localization["Chat.Command.Busy"];
+                return;
+            }
+
             EnqueueCurrentInput();
             return;
         }
 
-        var text = Input.Trim();
+        if (isCommand)
+        {
+            Input = string.Empty;
+            DismissCommandSuggestions();
+
+            if (ChatCommandCatalog.TryParse(text, out var invocation) && invocation is not null)
+            {
+                await ExecuteCommandAsync(invocation).ConfigureAwait(true);
+            }
+            else
+            {
+                // An unknown command is reported instead of being sent as a prompt: the user meant
+                // a command, and sending it would only waste a request.
+                StatusMessage = _localization.Get("Chat.Command.Unknown", FirstToken(text));
+            }
+
+            return;
+        }
 
         if (text.Length == 0 && PendingAttachments.Count == 0)
         {
@@ -1632,6 +1939,9 @@ public sealed partial class ChatViewModel : ViewModelBase
         OnPropertyChanged(nameof(AttachFilterName));
         OnPropertyChanged(nameof(AttachmentHint));
 
+        // The command list carries localized descriptions, so it is rebuilt instead of refreshed.
+        RefreshCommandSuggestions();
+
         // The queue chips carry localized tooltips, so they are rebuilt instead of refreshed.
         RebuildQueue(ActiveSession);
         OnPropertyChanged(nameof(QueueTitle));
@@ -1756,6 +2066,16 @@ public sealed partial class ChatViewModel : ViewModelBase
 
     private AgentConfig? FindAgent(string agentId) =>
         Agents.FirstOrDefault(agent => string.Equals(agent.Id, agentId, StringComparison.Ordinal));
+
+    partial void OnInputChanged(string value) => RefreshCommandSuggestions();
+
+    /// <summary>Gets the first word of the input, used to name an unknown command in the message.</summary>
+    private static string FirstToken(string text)
+    {
+        var end = text.IndexOfAny([' ', '\t', '\r', '\n']);
+
+        return end < 0 ? text : text[..end];
+    }
 
     partial void OnSelectedAgentChanged(AgentConfig? value)
     {

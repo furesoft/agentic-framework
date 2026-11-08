@@ -99,7 +99,6 @@ AvaloniaAgentWorkspace/
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
 | 5.6 | Tool Execution Inspector (DevTools panel) | ☐ | P1 | 5.4 | Shows raw JSON payloads |
-| 5.16 | Slash-Commands im Chat (`/compact`, `/new`, `/model`, `/agent`, `/help`) mit Vorschlagsliste | ☐ | P1 | 5.11, MP.3 | Tippt der Nutzer am Zeilenanfang `/`, öffnet sich eine **Vorschlagsliste** (Name, Kurzbeschreibung, Tastenkürzel) und lässt sich per Pfeiltasten/Tab/Enter auswählen; Filterung nach Eingabe · `/compact` fasst den bisherigen Verlauf per LLM zusammen und ersetzt ihn durch eine kompakte Zusammenfassung (Kontextfenster verkleinern), mit Rückmeldung wie viele Nachrichten ersetzt wurden · `/new` startet eine leere Sitzung, `/clear` leert die aktuelle Sitzung, `/model` und `/agent` wechseln Modell bzw. Agenten (Auswahl-Dialog), `/help` zeigt alle Commands · unbekannte Commands zeigen eine lokalisierte Fehlermeldung und werden nicht gesendet · Command-Namen, Beschreibungen und Dialoge sind lokalisiert · die Command-Registry ist erweiterbar (neue Commands ohne UI-Änderung) · Tests für Parsing, Filterung und `/compact`-Zusammenfassung grün |
 
 ---
 

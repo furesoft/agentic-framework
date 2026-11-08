@@ -365,6 +365,11 @@ public static class CoreServiceCollectionExtensions
             return new ChatAttachmentStore(() => AppSettingsPaths.ResolveDataDirectory(settings.Current));
         });
 
+        // Compacting a conversation replaces the history with a model-written summary. It needs
+        // nothing but the kernel, so every host gets it; a host without a kernel gets the core one.
+        services.AddSingleton<IChatCompactionService>(sp =>
+            new ChatCompactionService(sp.GetRequiredService<ISemanticKernelService>()));
+
         // Secrets of the mobile channel. Hosts without a platform key store fall back to the
         // identity protector, which keeps the token readable instead of pretending it is encrypted.
         services.TryAddSingleton<ISecretProtector, NullSecretProtector>();
