@@ -70,9 +70,10 @@ public static class CoreServiceCollectionExtensions
                 sp.GetService<ILogger<ModelProviderCatalog>>()));
 
         // Remembers the approvals of a session and decides together with the mode of the running
-        // request whether a tool call has to stop and ask. In memory only: a restart starts with
-        // the modes persisted on the sessions and no session-wide grants.
-        services.AddSingleton<IToolApprovalService, ToolApprovalService>();
+        // request whether a tool call has to stop and ask. The per-session grants are in memory
+        // only; permanent grants live in the settings file so "always allow" survives a restart.
+        services.AddSingleton<IToolApprovalService>(sp =>
+            new ToolApprovalService(sp.GetService<IAppSettingsService>()));
 
         // Replaced by the app host with the dialog; the no-op answers "deny" so an unexpected
         // question never runs a tool the user did not see.

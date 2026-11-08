@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
@@ -8,12 +9,27 @@ namespace AvaloniaAgentWorkspace.Core.Services;
 
 /// <summary>
 /// Default <see cref="IToolApprovalService"/>: keeps the grants and the log of every session in
-/// memory for as long as the app runs.
+/// memory for as long as the app runs and the permanent grants in the settings file.
 /// </summary>
+/// <remarks>
+/// The settings service is optional so a host without persistence (tests, headless hosts) keeps
+/// working; permanent grants then simply do not survive a restart.
+/// </remarks>
 public sealed class ToolApprovalService : IToolApprovalService
 {
     private readonly Dictionary<string, SessionState> _sessions = new(StringComparer.Ordinal);
     private readonly Lock _sync = new();
+    private readonly IAppSettingsService? _settings;
+
+    /// <summary>Initializes a new instance of the <see cref="ToolApprovalService"/> class.</summary>
+    /// <param name="settings">
+    /// Settings service the permanent grants are read from and written to; may be
+    /// <see langword="null"/> when the host has no settings.
+    /// </param>
+    public ToolApprovalService(IAppSettingsService? settings = null)
+    {
+        _settings = settings;
+    }
 
     /// <inheritdoc />
     public bool IsGrantedForSession(string sessionId, string functionName)
@@ -85,6 +101,69 @@ public sealed class ToolApprovalService : IToolApprovalService
         lock (_sync)
         {
             _sessions.Remove(sessionId);
+        }
+    }
+
+    /// <inheritdoc />
+    public bool IsGrantedGlobally(string functionName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(functionName);
+
+        return GetGlobalGrants().Contains(functionName, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> GetGlobalGrants()
+    {
+        lock (_sync)
+        {
+            return _settings?.Current.GlobalToolApprovals?.ToArray() ?? [];
+        }
+    }
+
+    /// <inheritdoc />
+    public void GrantGlobally(string functionName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(functionName);
+
+        lock (_sync)
+        {
+            var grants = _settings?.Current.GlobalToolApprovals;
+            if (grants is null)
+            {
+                return;
+            }
+
+            if (grants.Contains(functionName, StringComparer.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            grants.Add(functionName);
+            _settings!.Save();
+        }
+    }
+
+    /// <inheritdoc />
+    public void RevokeGlobal(string functionName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(functionName);
+
+        lock (_sync)
+        {
+            var grants = _settings?.Current.GlobalToolApprovals;
+            if (grants is null)
+            {
+                return;
+            }
+
+            var removed = grants.RemoveAll(
+                grant => string.Equals(grant, functionName, StringComparison.OrdinalIgnoreCase));
+
+            if (removed > 0)
+            {
+                _settings!.Save();
+            }
         }
     }
 

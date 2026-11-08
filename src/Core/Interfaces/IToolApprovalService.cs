@@ -9,8 +9,10 @@ namespace AvaloniaAgentWorkspace.Core.Interfaces;
 /// session and what every call ended up doing.
 /// </summary>
 /// <remarks>
-/// Decisions live in memory, not in the session file: a grant is meant for the running
-/// conversation, and a persisted one would quietly survive a restart.
+/// The per-session grants and the decision log live in memory, not in the session file: such a
+/// grant is meant for the running conversation. Permanent grants are the exception - they are the
+/// user's explicit wish to never be asked again for a function and are therefore persisted in the
+/// settings.
 /// </remarks>
 public interface IToolApprovalService
 {
@@ -41,4 +43,21 @@ public interface IToolApprovalService
     /// <summary>Drops the grants and the log of a session.</summary>
     /// <param name="sessionId">Session to forget.</param>
     void Reset(string sessionId);
+
+    /// <summary>Answers whether a function was allowed permanently by the user.</summary>
+    /// <param name="functionName">Plugin-qualified function name.</param>
+    /// <returns><see langword="true"/> when the function runs without asking in every session.</returns>
+    bool IsGrantedGlobally(string functionName);
+
+    /// <summary>Gets every permanently allowed function name.</summary>
+    /// <returns>The names in the order they were granted; empty when nothing was allowed.</returns>
+    IReadOnlyList<string> GetGlobalGrants();
+
+    /// <summary>Allows a function permanently and writes the grant to the settings file.</summary>
+    /// <param name="functionName">Plugin-qualified function name.</param>
+    void GrantGlobally(string functionName);
+
+    /// <summary>Withdraws a permanent grant, so the function asks again.</summary>
+    /// <param name="functionName">Plugin-qualified function name.</param>
+    void RevokeGlobal(string functionName);
 }

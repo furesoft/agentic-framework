@@ -13,4 +13,10 @@ public enum ToolApprovalChoice
 
     /// <summary>The call does not run; the model receives a failure result instead.</summary>
     Deny = 2,
+
+    /// <summary>
+    /// The call runs and the function is allowed from now on, in every session and every approval
+    /// level, until the grant is removed in the settings.
+    /// </summary>
+    AllowAlways = 3,
 }

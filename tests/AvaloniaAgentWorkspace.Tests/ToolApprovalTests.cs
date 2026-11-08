@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
 using AvaloniaAgentWorkspace.Core.Services;
+using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.SemanticKernel;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -146,6 +147,89 @@ public sealed class ToolApprovalTests
         Assert.Empty(prompt.Requests);
     }
 
+    [Fact]
+    public void Service_GlobalGrantSurvivesASessionReset()
+    {
+        var settings = new FakeSettings();
+        var service = new ToolApprovalService(settings);
+
+        service.GrantGlobally("FileIO.read_file");
+        service.Reset("s");
+
+        Assert.True(service.IsGrantedGlobally("FileIO.read_file"));
+        Assert.Contains("FileIO.read_file", settings.Current.GlobalToolApprovals);
+    }
+
+    [Fact]
+    public void Service_GlobalGrantIsIdempotentAndOrdered()
+    {
+        var service = new ToolApprovalService(new FakeSettings());
+
+        service.GrantGlobally("FileIO.read_file");
+        service.GrantGlobally("HttpPlugin.get");
+        service.GrantGlobally("FileIO.read_file");
+
+        Assert.Equal(["FileIO.read_file", "HttpPlugin.get"], service.GetGlobalGrants());
+    }
+
+    [Fact]
+    public void Service_RevokeGlobalRestoresTheQuestion()
+    {
+        var service = new ToolApprovalService(new FakeSettings());
+
+        service.GrantGlobally("FileIO.read_file");
+        service.RevokeGlobal("FileIO.read_file");
+
+        Assert.False(service.IsGrantedGlobally("FileIO.read_file"));
+        Assert.Empty(service.GetGlobalGrants());
+    }
+
+    [Fact]
+    public void Service_GlobalGrantNeedsSettings()
+    {
+        var service = new ToolApprovalService();
+
+        service.GrantGlobally("FileIO.read_file");
+
+        Assert.False(service.IsGrantedGlobally("FileIO.read_file"));
+        Assert.Empty(service.GetGlobalGrants());
+    }
+
+    [Fact]
+    public async Task Filter_GlobalGrantSkipsTheQuestionInManualMode()
+    {
+        var prompt = new RecordingPrompt(ToolApprovalChoice.Deny);
+        var service = new ToolApprovalService(new FakeSettings());
+        service.GrantGlobally("FileIO.read_file");
+        var filter = new ToolApprovalFunctionFilter(service, prompt);
+
+        using (ToolApprovalScope.Begin(new ToolApprovalContext("s", ToolApprovalMode.Manual)))
+        {
+            Assert.True(await InvokeAsync(filter));
+        }
+
+        Assert.Empty(prompt.Requests);
+    }
+
+    [Fact]
+    public async Task Filter_AlwaysChoicePersistsTheGrant()
+    {
+        var prompt = new RecordingPrompt(ToolApprovalChoice.AllowAlways);
+        var settings = new FakeSettings();
+        var service = new ToolApprovalService(settings);
+        var filter = new ToolApprovalFunctionFilter(service, prompt);
+
+        using (ToolApprovalScope.Begin(new ToolApprovalContext("s", ToolApprovalMode.Manual)))
+        {
+            Assert.True(await InvokeAsync(filter));
+            Assert.True(await InvokeAsync(filter));
+        }
+
+        Assert.Single(prompt.Requests);
+        Assert.True(service.IsGrantedGlobally("FileIO.read_file"));
+        Assert.Contains("FileIO.read_file", settings.Current.GlobalToolApprovals);
+    }
+
     /// <summary>
     /// Runs the probe function through a real kernel so the filter is invoked exactly like in
     /// production; <see cref="ProbePlugin.Runs"/> counts the calls that actually reached it.
@@ -180,8 +264,7 @@ public sealed class ToolApprovalTests
     }
 
     private sealed class RecordingPrompt(ToolApprovalChoice answer) : IToolApprovalPrompt
-    {
-        public List<ToolApprovalRequest> Requests { get; } = [];
+    {        public List<ToolApprovalRequest> Requests { get; } = [];
 
         public Task<ToolApprovalChoice> AskAsync(
             ToolApprovalRequest request,
@@ -189,6 +272,22 @@ public sealed class ToolApprovalTests
         {
             Requests.Add(request);
             return Task.FromResult(answer);
+        }
+    }
+
+    /// <summary>In-memory settings that keep the permanent grants without touching the disk.</summary>
+    private sealed class FakeSettings : IAppSettingsService
+    {
+        public AppSettings Current { get; } = new();
+
+        public string SettingsPath => "in-memory";
+
+        public void Load()
+        {
+        }
+
+        public void Save()
+        {
         }
     }
 }

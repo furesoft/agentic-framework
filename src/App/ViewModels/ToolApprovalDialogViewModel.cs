@@ -34,6 +34,8 @@ public sealed partial class ToolApprovalDialogViewModel : ObservableObject
         NoArgumentsText = localization["ToolApproval.Dialog.NoArguments"];
         AllowOnceLabel = localization["ToolApproval.Dialog.AllowOnce"];
         AllowForSessionLabel = localization["ToolApproval.Dialog.AllowForSession"];
+        AllowAlwaysLabel = localization["ToolApproval.Dialog.AllowAlways"];
+        AllowAlwaysHint = localization["ToolApproval.Dialog.AllowAlwaysHint"];
         DenyLabel = localization["ToolApproval.Dialog.Deny"];
     }
 
@@ -61,6 +63,12 @@ public sealed partial class ToolApprovalDialogViewModel : ObservableObject
     /// <summary>Gets the localized label of the "allow for this session" button.</summary>
     public string AllowForSessionLabel { get; }
 
+    /// <summary>Gets the localized label of the "always allow" button.</summary>
+    public string AllowAlwaysLabel { get; }
+
+    /// <summary>Gets the localized explanation shown next to the "always allow" button.</summary>
+    public string AllowAlwaysHint { get; }
+
     /// <summary>Gets the localized label of the deny button.</summary>
     public string DenyLabel { get; }
 
@@ -80,6 +88,12 @@ public sealed partial class ToolApprovalDialogViewModel : ObservableObject
     /// <summary>Runs the call and every further call of the same function in this session.</summary>
     [RelayCommand]
     private void AllowForSession() => RequestClose?.Invoke(this, ToolApprovalChoice.AllowForSession);
+
+    /// <summary>
+    /// Runs the call and allows the function from now on in every session and at every level.
+    /// </summary>
+    [RelayCommand]
+    private void AllowAlways() => RequestClose?.Invoke(this, ToolApprovalChoice.AllowAlways);
 
     /// <summary>Refuses the call.</summary>
     [RelayCommand]

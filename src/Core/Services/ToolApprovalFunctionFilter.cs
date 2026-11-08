@@ -65,14 +65,15 @@ public sealed class ToolApprovalFunctionFilter : IFunctionInvocationFilter
         var functionName = GetFunctionName(context);
         var arguments = GetArguments(context);
         var granted = _approvals.IsGrantedForSession(approvalContext.SessionId, functionName);
+        var grantedGlobally = _approvals.IsGrantedGlobally(functionName);
 
-        if (!ToolApprovalPolicy.NeedsApproval(approvalContext.Mode, granted))
+        if (!ToolApprovalPolicy.NeedsApproval(approvalContext.Mode, granted, grantedGlobally))
         {
             _approvals.Record(
                 approvalContext.SessionId,
                 functionName,
                 arguments,
-                ToolApprovalChoice.AllowOnce,
+                grantedGlobally ? ToolApprovalChoice.AllowAlways : ToolApprovalChoice.AllowOnce,
                 wasAsked: false);
 
             await next(context).ConfigureAwait(false);
@@ -89,6 +90,16 @@ public sealed class ToolApprovalFunctionFilter : IFunctionInvocationFilter
         if (choice == ToolApprovalChoice.AllowForSession)
         {
             _approvals.GrantForSession(approvalContext.SessionId, functionName);
+        }
+
+        if (choice == ToolApprovalChoice.AllowAlways)
+        {
+            // A permanent grant covers every session and every level, so the per-session list is
+            // not needed - the global check runs before the mode is even looked at.
+            _approvals.GrantGlobally(functionName);
+            _logger?.LogInformation(
+                "Tool call '{Function}' is allowed permanently by the user.",
+                functionName);
         }
 
         if (choice == ToolApprovalChoice.Deny)

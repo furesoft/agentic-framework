@@ -128,6 +128,14 @@ public sealed class PleasantToolApprovalPrompt : IModalToolApprovalPrompt
             IsDefault = true,
         };
 
+        var allowAlways = new Button
+        {
+            Content = viewModel.AllowAlwaysLabel,
+            Command = viewModel.AllowAlwaysCommand,
+        };
+
+        ToolTip.SetTip(allowAlways, viewModel.AllowAlwaysHint);
+
         var panel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -138,6 +146,7 @@ public sealed class PleasantToolApprovalPrompt : IModalToolApprovalPrompt
         panel.Children.Add(deny);
         panel.Children.Add(allowOnce);
         panel.Children.Add(allowForSession);
+        panel.Children.Add(allowAlways);
 
         return panel;
     }

@@ -120,6 +120,18 @@ public sealed class AppSettings
     public TelegramChannelSettings Telegram { get; set; } = new();
 
     /// <summary>
+    /// Plugin-qualified function names (for example <c>Window.screenshot</c>) the user allowed
+    /// permanently. A tool listed here runs without asking in every session and at every approval
+    /// level, including <see cref="ToolApprovalMode.Manual"/>.
+    /// </summary>
+    /// <remarks>
+    /// The grant is stored next to the other settings instead of inside a session, because it is
+    /// meant to outlive the conversation. Removing an entry here is the only way to get the
+    /// question back; the tool approval dialog writes entries, the settings page removes them.
+    /// </remarks>
+    public List<string> GlobalToolApprovals { get; set; } = [];
+
+    /// <summary>
     /// Gets the profile requests use by default: the one <see cref="ActiveProviderId"/> points at,
     /// or the first configured profile when that id is unknown.
     /// </summary>
