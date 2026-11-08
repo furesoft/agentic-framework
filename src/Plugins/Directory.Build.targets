@@ -1,0 +1,85 @@
+<Project>
+
+  <PropertyGroup>
+    <!--
+      Where the build drops the deployable plugin folder. Defaults to the directory the host's
+      plugin manager scans, and can be overridden for CI or a portable data directory.
+    -->
+    <PluginDeployRoot Condition="'$(PluginDeployRoot)' == ''">$([System.Environment]::GetEnvironmentVariable('APPDATA'))\AvaloniaAgentWorkspace\plugins</PluginDeployRoot>
+
+    <!--
+      A plugin is only usable if the assemblies it must bring along end up in the package as well:
+      the host shares the contracts, Semantic Kernel, Avalonia and PleasantUI, but everything else
+      (for example CommunityToolkit.Mvvm) has to travel with the plugin.
+    -->
+    <TargetsForTfmSpecificBuildOutput Condition="'$(IsPluginProject)' == 'true'">$(TargetsForTfmSpecificBuildOutput);AddPluginRuntimeAssetsToPackage</TargetsForTfmSpecificBuildOutput>
+  </PropertyGroup>
+
+  <!--
+    Splits the build output into "shared with the host" and "belongs to the plugin".
+    Both the deploy target and the packaging target work from this classification, so the list of
+    shared assemblies is defined exactly once.
+  -->
+  <Target Name="_ClassifyPluginOutputs"
+          Condition="'$(IsPluginProject)' == 'true'">
+    <ItemGroup>
+      <_PluginOutputFile Include="$(TargetDir)*.dll" />
+      <_PluginSharedFile Include="@(_PluginOutputFile)"
+                         Condition=" $([System.String]::Copy('%(Filename)').StartsWith('AvaloniaAgentWorkspace'))
+                                  Or $([System.String]::Copy('%(Filename)').StartsWith('Avalonia'))
+                                  Or $([System.String]::Copy('%(Filename)').StartsWith('PleasantUI'))
+                                  Or $([System.String]::Copy('%(Filename)').StartsWith('System.ComponentModel.Composition'))
+                                  Or $([System.String]::Copy('%(Filename)').StartsWith('Microsoft.SemanticKernel'))
+                                  Or $([System.String]::Copy('%(Filename)').StartsWith('Microsoft.Extensions.'))
+                                  Or $([System.String]::Copy('%(Filename)').StartsWith('ModelContextProtocol')) " />
+      <_PluginDeployFile Include="@(_PluginOutputFile)" Exclude="@(_PluginSharedFile)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    Deploys the freshly built plugin the way the host expects to find it:
+      {PluginDeployRoot}\{package id, lower case}\{version}\*.dll
+
+    Shared assemblies are filtered out even though every reference to them already uses
+    ExcludeAssets="runtime": the filter keeps the acceptance criterion verifiable and protects
+    against a transitive copy creeping in.
+  -->
+  <Target Name="DeployPluginToHostFolder"
+          AfterTargets="Build"
+          DependsOnTargets="_ClassifyPluginOutputs"
+          Condition="'$(IsPluginProject)' == 'true'">
+
+    <PropertyGroup>
+      <!-- GitVersion only fills its properties during the build; fall back to the plain version. -->
+      <_PluginVersionCandidate Condition="'$(GitVersion_NuGetVersion)' != ''">$(GitVersion_NuGetVersion)</_PluginVersionCandidate>
+      <_PluginVersionCandidate Condition="'$(_PluginVersionCandidate)' == ''">$(Version)</_PluginVersionCandidate>
+      <!-- NuGet metadata (build number, commit hash) is not part of a folder name. -->
+      <_PluginVersion>$([System.Text.RegularExpressions.Regex]::Match('$(_PluginVersionCandidate)', '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?').Value)</_PluginVersion>
+      <_PluginVersion Condition="'$(_PluginVersion)' == ''">1.0.0</_PluginVersion>
+
+      <_PluginFolderName>$([System.String]::Copy('$(PackageId)').Trim().ToLowerInvariant())</_PluginFolderName>
+      <PluginInstallDir>$(PluginDeployRoot)\$(_PluginFolderName)\$(_PluginVersion)</PluginInstallDir>
+    </PropertyGroup>
+
+    <RemoveDir Directories="$(PluginInstallDir)" />
+    <Copy SourceFiles="@(_PluginDeployFile)" DestinationFolder="$(PluginInstallDir)" />
+
+    <Message Importance="high"
+             Text="Plugin '$(PackageId)' version $(_PluginVersion) deployed to $(PluginInstallDir)" />
+  </Target>
+
+  <!--
+    Adds the bundled runtime assemblies to lib/{tfm} of the .nupkg. The plugin manager installs a
+    package by copying its lib folder, so without this step the package would be missing them.
+  -->
+  <Target Name="AddPluginRuntimeAssetsToPackage"
+          DependsOnTargets="_ClassifyPluginOutputs"
+          Condition="'$(IsPluginProject)' == 'true'">
+    <ItemGroup>
+      <_PluginPackageAsset Include="@(_PluginDeployFile)"
+                           Exclude="$(TargetDir)$(AssemblyName).dll" />
+      <BuildOutputInPackage Include="@(_PluginPackageAsset)" />
+    </ItemGroup>
+  </Target>
+
+</Project>
