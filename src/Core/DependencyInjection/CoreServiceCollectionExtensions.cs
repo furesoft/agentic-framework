@@ -374,6 +374,10 @@ public static class CoreServiceCollectionExtensions
         // without a renderer the answer stays text.
         services.TryAddSingleton<ISpeechAudioFileService, NullSpeechAudioFileService>();
 
+        // Reading answers out loud is a device capability, not a bridge one: the core ships a no-op
+        // and the desktop host swaps in the speech engine of the operating system.
+        services.TryAddSingleton<ISpeechSynthesisService>(NullSpeechSynthesisService.Instance);
+
         services.TryAddSingleton<ISpeechRecognitionService>(sp =>
         {
             var settings = sp.GetRequiredService<IAppSettingsService>();

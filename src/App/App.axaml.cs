@@ -172,6 +172,12 @@ public partial class App : Application
         // after the core, so this registration wins over the core no-op engine.
         services.AddSingleton<IOcrService, WindowsOcrService>();
 
+        // Speaking answers uses the same projection and needs no package either; registered after
+        // the core no-op, so the Windows engine is the one the chat page receives.
+        services.AddSingleton<ISpeechSynthesisService>(sp =>
+            new WindowsSpeechSynthesisService(
+                sp.GetService<ILogger<WindowsSpeechSynthesisService>>()));
+
         // The only place that knows about the packaging library: it reads the release feed
         // described by UpdateFeedSettings and replaces the core no-op installer.
         services.AddSingleton<UpdateFeedSettings>(UpdateFeedSettings.Default);

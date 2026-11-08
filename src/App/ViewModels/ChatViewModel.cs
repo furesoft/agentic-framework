@@ -37,6 +37,8 @@ public sealed partial class ChatViewModel : ViewModelBase
     private readonly IChatAttachmentStore? _attachments;
     private readonly IUiThreadDispatcher? _uiDispatcher;
     private readonly IFilePickerService? _filePicker;
+    private readonly ISpeechSynthesisService? _speech;
+    private readonly IAppSettingsService? _appSettings;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private readonly EventHandler _agentsChangedHandler;
     private readonly EventHandler<LlmAvailabilityChangedEventArgs> _availabilityHandler;
@@ -49,6 +51,9 @@ public sealed partial class ChatViewModel : ViewModelBase
 
     private CancellationTokenSource? _cancellation;
     private bool _isReloadingAgents;
+
+    /// <summary>The bubble that is currently read out loud; <see langword="null"/> when silent.</summary>
+    private ChatMessageItemViewModel? _speakingMessage;
 
     /// <summary>Guards the model selection while the chooser is rebuilt from code.</summary>
     private bool _isSyncingModelOption;
@@ -86,6 +91,11 @@ public sealed partial class ChatViewModel : ViewModelBase
     /// </param>
     /// <param name="uiDispatcher">Marshals background writes onto the UI thread.</param>
     /// <param name="filePicker">Picker used by the attach button; without it only dropping works.</param>
+    /// <param name="speech">
+    /// Reads an answer out loud. Without a usable engine the speaker buttons stay hidden instead of
+    /// offering an action that cannot work.
+    /// </param>
+    /// <param name="appSettings">Supplies the chosen voice, rate, volume and the auto-read switch.</param>
     public ChatViewModel(
         ILocalizationService localization,
         ISemanticKernelService kernel,
@@ -98,7 +108,9 @@ public sealed partial class ChatViewModel : ViewModelBase
         IModelProviderCatalog providers,
         IChatAttachmentStore? attachments = null,
         IUiThreadDispatcher? uiDispatcher = null,
-        IFilePickerService? filePicker = null)
+        IFilePickerService? filePicker = null,
+        ISpeechSynthesisService? speech = null,
+        IAppSettingsService? appSettings = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(kernel);
@@ -122,6 +134,8 @@ public sealed partial class ChatViewModel : ViewModelBase
         _attachments = attachments;
         _uiDispatcher = uiDispatcher;
         _filePicker = filePicker;
+        _speech = speech;
+        _appSettings = appSettings;
 
         // The localization service keeps culture handlers in a weak-reference list,
         // so a plain lambda/method group would be collected. Holding the delegate here
@@ -1049,6 +1063,9 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         Input = string.Empty;
 
+        // A new request ends whatever is still being read out loud.
+        _ = StopSpeakingAsync();
+
         var drafts = PendingAttachments.ToList();
         ClearPendingAttachments();
 
@@ -1127,13 +1144,13 @@ public sealed partial class ChatViewModel : ViewModelBase
             history.Add(message.ToModel());
         }
 
-        var userMessage = new ChatMessageItemViewModel(
+        var userMessage = TrackSpeech(new ChatMessageItemViewModel(
             _localization,
             _clipboardWriter,
             ChatRole.User,
             text,
             attachedText: prepared.Text,
-            attachedFileNames: drafts.Select(static draft => draft.FileName).ToList());
+            attachedFileNames: drafts.Select(static draft => draft.FileName).ToList()));
 
         foreach (var image in prepared.Images)
         {
@@ -1148,7 +1165,7 @@ public sealed partial class ChatViewModel : ViewModelBase
             UpdateAutoTitle(session, text);
         }
 
-        var answer = new ChatMessageItemViewModel(_localization, _clipboardWriter, ChatRole.Assistant);
+        var answer = TrackSpeech(new ChatMessageItemViewModel(_localization, _clipboardWriter, ChatRole.Assistant));
         answer.IsStreaming = true;
         Messages.Add(answer);
 
@@ -1274,6 +1291,12 @@ public sealed partial class ChatViewModel : ViewModelBase
             IsBusy = false;
             UpdateSessionCost();
 
+            // Auto-read starts only after the stream is complete, never while the answer still grows.
+            if (completed)
+            {
+                MaybeAutoRead(answer, session);
+            }
+
             // Only the conversation the message was sent in records the result; a session switch
             // during the stream leaves the newly opened conversation untouched.
             if (session is not null && ReferenceEquals(session, ActiveSession))
@@ -1285,6 +1308,122 @@ public sealed partial class ChatViewModel : ViewModelBase
         }
 
         return completed;
+    }
+
+    /// <summary>
+    /// Wires a new bubble to the speech engine: answers get a speaker button, everything else never
+    /// shows one. The bubble stays free of the service, which keeps it unit-testable.
+    /// </summary>
+    /// <param name="message">The bubble to wire up.</param>
+    /// <returns>The same instance, so calls can be nested into a constructor.</returns>
+    private ChatMessageItemViewModel TrackSpeech(ChatMessageItemViewModel message)
+    {
+        if (message.IsAssistant && _speech is { IsAvailable: true })
+        {
+            message.CanSpeak = true;
+            message.SpeechHandler = ToggleSpeechAsync;
+        }
+
+        return message;
+    }
+
+    /// <summary>Starts or stops reading one answer out loud.</summary>
+    /// <param name="message">The bubble the user pressed.</param>
+    /// <returns>A task that completes when the utterance ended or was stopped.</returns>
+    private async Task ToggleSpeechAsync(ChatMessageItemViewModel message)
+    {
+        if (_speech is null || !_speech.IsAvailable)
+        {
+            return;
+        }
+
+        if (ReferenceEquals(_speakingMessage, message) && message.IsSpeaking)
+        {
+            await StopSpeakingAsync().ConfigureAwait(true);
+            return;
+        }
+
+        await StopSpeakingAsync().ConfigureAwait(true);
+
+        var text = SpeechTextFormatter.ToSpeechText(message.MarkdownContent);
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        _speakingMessage = message;
+        message.IsSpeaking = true;
+
+        try
+        {
+            await _speech.SpeakAsync(text, CreateSpeechOptions()).ConfigureAwait(true);
+        }
+        catch (Exception)
+        {
+            // The service reports engine problems itself; a silent button is the honest result.
+        }
+        finally
+        {
+            message.IsSpeaking = false;
+
+            if (ReferenceEquals(_speakingMessage, message))
+            {
+                _speakingMessage = null;
+            }
+        }
+    }
+
+    /// <summary>Stops the running utterance, if any, and clears its state.</summary>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    private async Task StopSpeakingAsync()
+    {
+        var speaking = _speakingMessage;
+        _speakingMessage = null;
+
+        if (speaking is not null)
+        {
+            speaking.IsSpeaking = false;
+        }
+
+        if (_speech is not null)
+        {
+            await _speech.StopAsync().ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Reads a finished answer automatically when the user asked for it.</summary>
+    /// <param name="answer">The bubble that just finished streaming.</param>
+    /// <param name="session">The conversation the exchange ran in.</param>
+    private void MaybeAutoRead(ChatMessageItemViewModel answer, ChatSession? session)
+    {
+        if (_speech is not { IsAvailable: true }
+            || _appSettings is null
+            || !_appSettings.Current.AutoReadAnswers
+            || !ReferenceEquals(session, ActiveSession))
+        {
+            return;
+        }
+
+        // Fire and forget: reading must never delay the page, and the state is tracked inside.
+        _ = ToggleSpeechAsync(answer);
+    }
+
+    /// <summary>Builds the options of the current settings for one utterance.</summary>
+    /// <returns>The configured voice, rate and volume.</returns>
+    private SpeechSynthesisOptions CreateSpeechOptions()
+    {
+        if (_appSettings is null)
+        {
+            return SpeechSynthesisOptions.Default;
+        }
+
+        var settings = _appSettings.Current;
+
+        return new SpeechSynthesisOptions(
+            string.IsNullOrWhiteSpace(settings.SpeechVoiceId) ? null : settings.SpeechVoiceId,
+            settings.SpeechRate,
+            settings.SpeechVolume);
     }
 
     private bool CanSend() =>
@@ -1355,7 +1494,13 @@ public sealed partial class ChatViewModel : ViewModelBase
 
     /// <summary>Cancels the running streaming request.</summary>
     [RelayCommand(CanExecute = nameof(CanStop))]
-    private void Stop() => _cancellation?.Cancel();
+    private void Stop()
+    {
+        _cancellation?.Cancel();
+
+        // Stopping the answer also silences it.
+        _ = StopSpeakingAsync();
+    }
 
     private bool CanStop() => IsBusy;
 
@@ -1363,6 +1508,7 @@ public sealed partial class ChatViewModel : ViewModelBase
     [RelayCommand]
     private void Clear()
     {
+        _ = StopSpeakingAsync();
         Messages.Clear();
         StatusMessage = null;
 
@@ -1651,6 +1797,8 @@ public sealed partial class ChatViewModel : ViewModelBase
         // Stop first, then store what the previous conversation already received.
         _cancellation?.Cancel();
 
+        _ = StopSpeakingAsync();
+
         if (oldValue is not null && !ReferenceEquals(oldValue, newValue))
         {
             SyncSessionMessages(oldValue);
@@ -1660,7 +1808,7 @@ public sealed partial class ChatViewModel : ViewModelBase
 
         foreach (var message in newValue?.Messages ?? [])
         {
-            var restored = new ChatMessageItemViewModel(
+            var restored = TrackSpeech(new ChatMessageItemViewModel(
                 _localization,
                 _clipboardWriter,
                 message.Role,
@@ -1669,7 +1817,7 @@ public sealed partial class ChatViewModel : ViewModelBase
                 message.Usage,
                 message.EstimatedCost,
                 ResolveStoredImages(message),
-                message.AttachedText);
+                message.AttachedText));
 
             foreach (var call in message.ToolCalls ?? [])
             {

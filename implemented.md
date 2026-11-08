@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | TS.1 / TS.2 | Sprachausgabe: Antworten vorlesen – Lautsprecher-Knopf je Nachricht, Stimme/Geschwindigkeit/Lautstärke in den Einstellungen, optionales Auto-Vorlesen | ✅ |
 | 2026-11-11 | 5.15 | Nachrichten-Warteschlange: eine während der Antwort abgeschickte Nachricht wartet sichtbar unter dem Eingabefeld (Chips mit Position, Verschieben, Entfernen), wird danach automatisch gesendet und überlebt Sitzungswechsel und *Stop* | ✅ |
 | 2026-11-11 | CARD-COPY-JSON | Unter jeder Adaptive Card kopiert ein Knopf das Karten-JSON in die Zwischenablage | ✅ |
 | 2026-11-11 | FIX-CHAT-PICKERS | Die Auswahlfelder *Reasoning effort* und *Tool calls* über dem Eingabefeld sind ab dem Start gefüllt – sie wurden bisher erst nach einem Sprachwechsel befüllt | ✅ |
@@ -176,6 +177,13 @@
 ---
 
 ## Details
+
+### [2026-11-11] TS.1 / TS.2 – Sprachausgabe (Vorlesen)
+- **Status:** ✅
+- **Dateien:** `src/Core/Models/SpeechSynthesisModels.cs` (neu), `src/Core/Interfaces/ISpeechSynthesisService.cs` (neu), `src/Core/Services/SpeechServices.cs` (neu, `NullSpeechSynthesisService`), `src/Core/Services/SpeechTextFormatter.cs` (neu), `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/Core/Settings/AppSettings.cs`, `src/App/Services/WindowsSpeechSynthesisService.cs` (neu), `src/App/App.axaml.cs`, `src/App/ViewModels/ChatMessageItemViewModel.cs`, `src/App/ViewModels/ChatViewModel.cs`, `src/App/ViewModels/SettingsViewModel.cs`, `src/App/Views/ChatView.axaml`, `src/App/Views/SettingsView.axaml`, `src/Core/Localization/Lang/{de,en}.json`, `tests/AvaloniaAgentWorkspace.Tests/SpeechTextFormatterTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1213/1213, davon 24 neue Formatter-Tests) · `tools/Test-Localization.ps1` ✅ („Localization check passed.")
+- **Entscheidungen:** **Kein neues NuGet-Paket** – das App-Projekt zielt bereits auf `net10.0-windows10.0.19041.0`, damit sind `Windows.Media.SpeechSynthesis`, `Windows.Media.Playback.MediaPlayer` und `Windows.Media.Core` als WinRT-Projektion verfügbar (gleiche Vorgehensweise wie bei `WindowsOcrService`; die Task-Formulierung „neues Plattform-Paket" ist damit gegenstandslos). Der Dienst steckt hinter `ISpeechSynthesisService` in `Core`, `NullSpeechSynthesisService` ist der DI-Fallback, die Windows-Umsetzung wird in `App.axaml.cs` **nach** der Core-Registrierung überschrieben. Die Textaufbereitung (Markdown, Codeblöcke, Tabellen, JSON, HTML, URLs, Aufzählungen) liegt UI-frei in `SpeechTextFormatter` und ist ohne Plattform testbar. Für die **Klangwiedergabe** wird `MediaPlayer` mit einem `InMemoryRandomAccessStream` benutzt statt `SpeechSynthesizer`-Events, weil nur so Lautstärke und Abbruch sauber steuerbar sind; ein `SemaphoreSlim` serialisiert Wiedergaben, ein aus der Textlänge geschätztes Zeitlimit (`10 s + len/10`) verhindert, dass ein hängendes Ereignis den Aufruf blockiert. Das **Auto-Vorlesen** startet erst im `finally` von `RunExchangeAsync` (also nach dem letzten Token) und wird durch Senden, *Stop*, *Leeren* und Sitzungswechsel abgebrochen. Die Einstellungen (Stimme, Rate 0.5–2.0, Lautstärke 0–1, Auto-Vorlesen) liegen in den globalen `AppSettings`; eine Feld-Registry (Task 4.9) existiert im Projekt nicht, deshalb bleibt das Kriterium „in der Agent-Konfiguration registriert" bewusst auf App-Ebene gelöst.
+- **Gotchas:** Zwei `PathIcon` **direkt** als `Button.Content` erzeugen `AVLN3000` („Unable to find a setter that allows multiple assignments to the property Content") – die Icons müssen in ein `<Panel>` (oder `StackPanel`) verpackt werden. Die Icons `VolumeHigh` und `SpeakerStop` liegen in `PleasantUI.MaterialIcons.dll` (5.2.2), **nicht** in `PleasantUI.dll`; `Assembly.LoadFrom` scheitert in PowerShell 5.1 an der net10-Assembly, deshalb Icons per Byte→ASCII-Extraktion im DLL-Binärbild suchen. `SpeechSynthesisOptions.Normalize()` delegiert an `NormalizeRate`/`NormalizeVolume`, damit Tests die Klammerung ohne Optionsobjekt prüfen können. Sprache wird über `StopSpeech`-Aufrufe vor `Messages.Clear()` beendet, sonst spricht der Player in die nächste Sitzung hinein.
 
 ### [2026-11-11] 5.15 – Nachrichten-Warteschlange während laufender Antwort
 - **Status:** ✅

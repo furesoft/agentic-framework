@@ -65,6 +65,25 @@ public sealed class AppSettings
     /// </remarks>
     public bool OcrImagesAlways { get; set; }
 
+    /// <summary>Identifier of the voice used for reading answers out loud; empty means the default voice.</summary>
+    public string? SpeechVoiceId { get; set; }
+
+    /// <summary>Speaking rate relative to normal speed, between 0.5 and 2.0.</summary>
+    public double SpeechRate { get; set; } = 1.0;
+
+    /// <summary>Playback volume for spoken answers, between 0 and 1.</summary>
+    public double SpeechVolume { get; set; } = 1.0;
+
+    /// <summary>
+    /// Whether every finished answer is read out loud without pressing the speaker button.
+    /// </summary>
+    /// <remarks>
+    /// The default is <see langword="false"/>: speaking is a deliberate action, and a machine in an
+    /// office should not start talking on its own. The chat page reads this value when an answer has
+    /// finished streaming, never while it still grows.
+    /// </remarks>
+    public bool AutoReadAnswers { get; set; }
+
     /// <summary>Optional data directory; empty means the default under <c>%APPDATA%</c>.</summary>
     public string? DataDirectory { get; set; }
 

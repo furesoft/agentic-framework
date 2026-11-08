@@ -227,6 +227,56 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
+                <TextBlock Text="{Binding SpeechLabel}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding SpeechUnavailableHint}"
+                           IsVisible="{Binding !IsSpeechAvailable}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+                <StackPanel Spacing="6" IsVisible="{Binding IsSpeechAvailable}">
+                    <TextBlock Text="{Binding SpeechVoiceLabel}" FontSize="12" Opacity="0.7" />
+                    <ComboBox ItemsSource="{Binding SpeechVoices}"
+                              SelectedItem="{Binding SelectedSpeechVoice, Mode=TwoWay}"
+                              HorizontalAlignment="Stretch">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:SpeechVoice">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Text="{Binding SpeechVoiceHint}"
+                               FontSize="12"
+                               Opacity="0.6"
+                               TextWrapping="Wrap" />
+
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <TextBlock Text="{Binding SpeechRateLabel}" VerticalAlignment="Center" />
+                        <Slider Grid.Column="1"
+                                Minimum="0.5"
+                                Maximum="2.0"
+                                TickFrequency="0.1"
+                                IsSnapToTickEnabled="True"
+                                Value="{Binding SpeechRate, Mode=TwoWay}" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <TextBlock Text="{Binding SpeechVolumeLabel}" VerticalAlignment="Center" />
+                        <Slider Grid.Column="1"
+                                Minimum="0"
+                                Maximum="1"
+                                TickFrequency="0.05"
+                                IsSnapToTickEnabled="True"
+                                Value="{Binding SpeechVolume, Mode=TwoWay}" />
+                    </Grid>
+                </StackPanel>
+
+                <CheckBox Content="{Binding AutoReadAnswersLabel}"
+                          IsChecked="{Binding AutoReadAnswers, Mode=TwoWay}" />
+                <TextBlock Text="{Binding AutoReadAnswersHint}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
                 <TextBlock Text="{Binding DataDirectoryLabel}" FontWeight="SemiBold" />
                 <TextBox Text="{Binding DataDirectory, Mode=TwoWay}"
                          PlaceholderText="{Binding EffectiveDataDirectory}" />

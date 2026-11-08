@@ -365,6 +365,19 @@
                                                     ToolTip.Tip="{Binding CopyMarkdownTooltip}">
                                                 <PathIcon Data="{x:Static puiicons:MaterialIcons.LanguageMarkdownOutline}" Width="12" Height="12" />
                                             </Button>
+                                            <Button Classes="bubbleAction"
+                                                    IsVisible="{Binding CanSpeak}"
+                                                    Command="{Binding ToggleSpeechCommand}"
+                                                    ToolTip.Tip="{Binding SpeechTooltip}">
+                                                <Panel>
+                                                    <PathIcon Data="{x:Static puiicons:MaterialIcons.VolumeHigh}"
+                                                              Width="12" Height="12"
+                                                              IsVisible="{Binding !IsSpeaking}" />
+                                                    <PathIcon Data="{x:Static puiicons:MaterialIcons.SpeakerStop}"
+                                                              Width="12" Height="12"
+                                                              IsVisible="{Binding IsSpeaking}" />
+                                                </Panel>
+                                            </Button>
                                         </StackPanel>
                                     </Grid>
 

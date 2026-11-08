@@ -104,16 +104,6 @@ AvaloniaAgentWorkspace/
 
 ---
 
-##  Phase TS: Sprachausgabe (Vorlesen)
-
-> **Ziel:** Antworten lassen sich auf Wunsch vorlesen – auf Knopfdruck je Nachricht und optional automatisch nach jeder Antwort. `Core` bleibt frei von UI- und Plattform-Abhängigkeiten.
-
-| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
-|---|------|--------|----------|--------------|---------------------|
-| TS.1 | Sprachausgabe-Dienst (`ISpeechSynthesisService`) | ☐ | P2 | 5.11 | `ISpeechSynthesisService` in Core (`GetVoicesAsync`, `SpeakAsync(text, voice, rate, ct)`, `StopAsync`, `IsAvailable`) mit `NullSpeechSynthesisService` als Fallback · Windows-Umsetzung in `src/App` (neues Plattform-Paket, Begründung im `implemented.md`); fehlende Stimmen oder Plattformen werden als „nicht verfügbar" gemeldet statt zu werfen · Markdown, Codeblöcke, Tabellen und Karten-JSON werden **vor** dem Vorlesen entfernt, Links als Text gesprochen, Aufzählungen als lesbare Sätze · `StopAsync` bricht sofort ab, ein neuer Aufruf ersetzt den laufenden · die Ausgabe läuft im Hintergrund und blockiert das Streaming nicht · Tests für die Textaufbereitung grün |
-| TS.2 | Vorlesen in der UI (Einzel-Nachricht und automatisch) | ☐ | P2 | TS.1 | Lautsprecher-Knopf an jeder Assistenten-Nachricht (Vorlesen/Stopp, Zustand sichtbar) · Einstellungen: Stimme, Geschwindigkeit, Lautstärke, „Antworten automatisch vorlesen" (Default aus) · Auto-Vorlesen startet erst, wenn die Antwort fertig gestreamt ist, und bricht ab, wenn eine neue Anfrage gesendet oder ein anderer Chat geöffnet wird · fehlt eine Stimme, ist der Knopf ausgeblendet und die Einstellungsseite erklärt warum (lokalisiert) · die Einstellungen sind in der Agent-Konfiguration registriert (Feld-Registry aus 4.9), damit ein Agent dauerhaft vorliest · alle Texte lokalisiert (`Speech.*`) · Tests grün |
-
----
 ## 🤝 Phase SA: Subagenten (Agenten delegieren an Agenten)
 
 > **Ziel:** Ein Agent kann während einer Antwort andere Agenten als **Subagenten** beauftragen – wie Copilots `runSubagent`. Der Chat zeigt jeden Aufruf als einklappbaren Block **innerhalb** der Assistenten-Nachricht (Name, Aufgabe, Status, Dauer, verschachtelte Tool-Aufrufe, Ergebnis); Subagenten-Läufe erscheinen **nicht** als eigene Chat-Nachrichten. Vertrag, Ausführung und Protokoll liegen UI-frei in `Core`, die Darstellung ausschließlich in `src/App`.

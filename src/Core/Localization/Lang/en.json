@@ -55,6 +55,8 @@
   "Chat.CopyText": "Copy text",
   "Chat.CopyMarkdown": "Copy Markdown",
   "Chat.CopyFailed": "Copy failed: {0}",
+  "Chat.Speech.Play": "Read aloud",
+  "Chat.Speech.Stop": "Stop reading",
   "Chat.Queue.Title": "Queue ({0})",
   "Chat.Queue.Hint": "Sent automatically as soon as the running answer finishes.",
   "Chat.Queue.Remove": "Remove from the queue",
@@ -893,5 +895,13 @@
   "Plugin.BuiltIn.Ocr.Truncated": "The recognized text was truncated to {0} characters.",
   "Chat.Attachment.ImageText": "[{0} – recognized text]\n{1}",
   "Settings.Chat.OcrAlwaysLabel": "Always recognize text in pictures",
-  "Settings.Chat.OcrAlwaysHint": "Even when the model can read pictures itself, the recognized text is sent along. Useful for small print, invoices and screenshots of code."
+  "Settings.Chat.OcrAlwaysHint": "Even when the model can read pictures itself, the recognized text is sent along. Useful for small print, invoices and screenshots of code.",
+  "Settings.Speech.Label": "Speech output",
+  "Settings.Speech.Voice": "Voice",
+  "Settings.Speech.VoiceHint": "By default the voice of your interface language is preselected.",
+  "Settings.Speech.Rate": "Speaking rate",
+  "Settings.Speech.Volume": "Volume",
+  "Settings.Speech.AutoRead": "Read answers automatically",
+  "Settings.Speech.AutoReadHint": "After the last token of an answer it is read out immediately. A new request stops playback.",
+  "Settings.Speech.Unavailable": "This system has no speech engine installed. It can be added in the Windows settings under \"Speech\"."
 }

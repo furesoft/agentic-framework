@@ -39,6 +39,38 @@ public sealed class NullSpeechAudioFileService : ISpeechAudioFileService
 }
 
 /// <summary>
+/// Default speech synthesis: has no voice and speaks nothing.
+/// </summary>
+/// <remarks>
+/// Registered with <c>TryAddSingleton</c>, so the desktop host replaces it with the engine of the
+/// operating system. Keeping the no-op in the core means the chat page never has to null-check the
+/// dependency; it asks <see cref="IsAvailable"/> and hides its speak buttons when it answers
+/// <see langword="false"/>.
+/// </remarks>
+public sealed class NullSpeechSynthesisService : ISpeechSynthesisService
+{
+    /// <summary>Gets the shared instance, which has no state.</summary>
+    public static NullSpeechSynthesisService Instance { get; } = new();
+
+    /// <inheritdoc />
+    public bool IsAvailable => false;
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<SpeechVoice>> GetVoicesAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<SpeechVoice>>([]);
+
+    /// <inheritdoc />
+    public Task SpeakAsync(
+        string text,
+        SpeechSynthesisOptions? options = null,
+        CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+
+    /// <inheritdoc />
+    public Task StopAsync() => Task.CompletedTask;
+}
+
+/// <summary>
 /// Speech recognition against an OpenAI-compatible <c>/audio/transcriptions</c> route.
 /// </summary>
 /// <remarks>

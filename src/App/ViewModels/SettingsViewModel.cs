@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.App.Theming;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Services;
 using AvaloniaAgentWorkspace.Core.Settings;
 using AvaloniaAgentWorkspace.Core.Updates;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -27,6 +29,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IFilePickerService _filePicker;
     private readonly IUpdateService _updates;
     private readonly IAutostartService _autostart;
+    private readonly ISpeechSynthesisService _speech;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
 
     /// <summary>Set while the view model copies profile values into its own properties.</summary>
@@ -44,7 +47,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ILlmConnectionProbe probe,
         IFilePickerService filePicker,
         IUpdateService updates,
-        IAutostartService autostart)
+        IAutostartService autostart,
+        ISpeechSynthesisService? speech = null)
     {
         _localization = localization;
         _settings = settings;
@@ -55,6 +59,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _filePicker = filePicker;
         _updates = updates;
         _autostart = autostart;
+        _speech = speech ?? NullSpeechSynthesisService.Instance;
 
         Cultures = new ObservableCollection<CultureOption>(
             _localization.AvailableCultures.Select(static culture => new CultureOption(culture)));
@@ -83,6 +88,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _dataDirectory = _settings.Current.DataDirectory ?? string.Empty;
         _globalSystemPrompt = _settings.Current.GlobalSystemPrompt ?? string.Empty;
         _ocrImagesAlways = _settings.Current.OcrImagesAlways;
+        _speechRate = SpeechSynthesisOptions.NormalizeRate(_settings.Current.SpeechRate);
+        _speechVolume = SpeechSynthesisOptions.NormalizeVolume(_settings.Current.SpeechVolume);
+        _autoReadAnswers = _settings.Current.AutoReadAnswers;
+        IsSpeechAvailable = _speech.IsAvailable;
 
         _isSystemTheme = _theme is not ("Light" or "Dark");
         _isLightTheme = _theme == "Light";
@@ -109,7 +118,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
         // Runs in the background: the page stays usable while the local endpoints are probed and
         // simply shows no suggestion when none of them is running.
         DiscoverLocalProvidersCommand.Execute(null);
+
+        // Loading the voice list talks to the system, so it never blocks the page.
+        _ = LoadSpeechVoicesAsync();
     }
+
+    /// <summary>Gets the voices the configured engine offers; empty when it is unavailable.</summary>
+    public ObservableCollection<SpeechVoice> SpeechVoices { get; } = [];
 
     public ObservableCollection<CultureOption> Cultures { get; }
 
@@ -176,6 +191,26 @@ public sealed partial class SettingsViewModel : ViewModelBase
     /// </summary>
     [ObservableProperty]
     private bool _ocrImagesAlways;
+
+    /// <summary>Whether the system offers a speech engine; without one the section only explains that.</summary>
+    [ObservableProperty]
+    private bool _isSpeechAvailable;
+
+    /// <summary>The voice the next answer is read in; <see langword="null"/> keeps the system default.</summary>
+    [ObservableProperty]
+    private SpeechVoice? _selectedSpeechVoice;
+
+    /// <summary>Speaking rate, normalized to the range the engine accepts.</summary>
+    [ObservableProperty]
+    private double _speechRate = 1.0;
+
+    /// <summary>Playback volume, between 0 and 1.</summary>
+    [ObservableProperty]
+    private double _speechVolume = 1.0;
+
+    /// <summary>Whether a finished answer is read out loud without pressing the speaker button.</summary>
+    [ObservableProperty]
+    private bool _autoReadAnswers;
 
     /// <summary>Gets or sets the outcome of the last connection test.</summary>
     [ObservableProperty]
@@ -354,6 +389,30 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     /// <summary>Explains when the switch helps.</summary>
     public string OcrImagesAlwaysHint => _localization["Settings.Chat.OcrAlwaysHint"];
+
+    /// <summary>Heading of the speech synthesis section.</summary>
+    public string SpeechLabel => _localization["Settings.Speech.Label"];
+
+    /// <summary>Label of the voice chooser.</summary>
+    public string SpeechVoiceLabel => _localization["Settings.Speech.Voice"];
+
+    /// <summary>Explains that one voice is preselected by the ui language.</summary>
+    public string SpeechVoiceHint => _localization["Settings.Speech.VoiceHint"];
+
+    /// <summary>Label of the speaking rate slider.</summary>
+    public string SpeechRateLabel => _localization["Settings.Speech.Rate"];
+
+    /// <summary>Label of the volume slider.</summary>
+    public string SpeechVolumeLabel => _localization["Settings.Speech.Volume"];
+
+    /// <summary>Label of the switch that reads finished answers automatically.</summary>
+    public string AutoReadAnswersLabel => _localization["Settings.Speech.AutoRead"];
+
+    /// <summary>Explains what the auto-read switch does.</summary>
+    public string AutoReadAnswersHint => _localization["Settings.Speech.AutoReadHint"];
+
+    /// <summary>Shown instead of the controls when the system has no speech engine.</summary>
+    public string SpeechUnavailableHint => _localization["Settings.Speech.Unavailable"];
 
     /// <summary>Explains what the shared instructions are used for.</summary>
     public string GlobalSystemPromptHint => _localization["Settings.GlobalPromptHint"];
@@ -651,6 +710,68 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _settings.Save();
     }
 
+    partial void OnSelectedSpeechVoiceChanged(SpeechVoice? value)
+    {
+        _settings.Current.SpeechVoiceId = value?.Id;
+        _settings.Save();
+    }
+
+    partial void OnSpeechRateChanged(double value)
+    {
+        _settings.Current.SpeechRate = SpeechSynthesisOptions.NormalizeRate(value);
+        _settings.Save();
+    }
+
+    partial void OnSpeechVolumeChanged(double value)
+    {
+        _settings.Current.SpeechVolume = SpeechSynthesisOptions.NormalizeVolume(value);
+        _settings.Save();
+    }
+
+    partial void OnAutoReadAnswersChanged(bool value)
+    {
+        _settings.Current.AutoReadAnswers = value;
+        _settings.Save();
+    }
+
+    /// <summary>Fills the voice list and preselects the stored or the best matching voice.</summary>
+    /// <returns>A task that completes when the list is populated.</returns>
+    private async System.Threading.Tasks.Task LoadSpeechVoicesAsync()
+    {
+        SpeechVoices.Clear();
+
+        if (!_speech.IsAvailable)
+        {
+            IsSpeechAvailable = false;
+            return;
+        }
+
+        IReadOnlyList<SpeechVoice> voices;
+
+        try
+        {
+            voices = await _speech.GetVoicesAsync(System.Threading.CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception)
+        {
+            voices = [];
+        }
+
+        foreach (var voice in voices)
+        {
+            SpeechVoices.Add(voice);
+        }
+
+        IsSpeechAvailable = SpeechVoices.Count > 0;
+
+        var storedId = _settings.Current.SpeechVoiceId;
+        var stored = storedId is null
+            ? null
+            : SpeechVoices.FirstOrDefault(voice => string.Equals(voice.Id, storedId, StringComparison.Ordinal));
+
+        SelectedSpeechVoice = stored ?? SpeechVoices.FirstOrDefault();
+    }
+
     /// <summary>
     /// Fills the field with a ready-made block that covers the two things users ask for most: the
     /// answer language and the tone. It is a starting point, not a fixed preset - the text stays
@@ -940,6 +1061,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(InsertGlobalPromptTemplateLabel));
         OnPropertyChanged(nameof(OcrImagesAlwaysLabel));
         OnPropertyChanged(nameof(OcrImagesAlwaysHint));
+        OnPropertyChanged(nameof(SpeechLabel));
+        OnPropertyChanged(nameof(SpeechVoiceLabel));
+        OnPropertyChanged(nameof(SpeechVoiceHint));
+        OnPropertyChanged(nameof(SpeechRateLabel));
+        OnPropertyChanged(nameof(SpeechVolumeLabel));
+        OnPropertyChanged(nameof(AutoReadAnswersLabel));
+        OnPropertyChanged(nameof(AutoReadAnswersHint));
+        OnPropertyChanged(nameof(SpeechUnavailableHint));
         OnPropertyChanged(nameof(UpdatesLabel));
         OnPropertyChanged(nameof(CheckUpdatesLabel));
         OnPropertyChanged(nameof(UpdateCurrentVersionLabel));

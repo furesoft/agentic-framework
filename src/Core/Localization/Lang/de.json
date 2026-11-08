@@ -55,6 +55,8 @@
   "Chat.CopyText": "Text kopieren",
   "Chat.CopyMarkdown": "Markdown kopieren",
   "Chat.CopyFailed": "Kopieren fehlgeschlagen: {0}",
+  "Chat.Speech.Play": "Vorlesen",
+  "Chat.Speech.Stop": "Vorlesen beenden",
   "Chat.Queue.Title": "Warteschlange ({0})",
   "Chat.Queue.Hint": "Wird automatisch gesendet, sobald die laufende Antwort fertig ist.",
   "Chat.Queue.Remove": "Aus der Warteschlange entfernen",
@@ -895,5 +897,13 @@
   "Plugin.BuiltIn.Ocr.Truncated": "Der erkannte Text wurde auf {0} Zeichen gekürzt.",
   "Chat.Attachment.ImageText": "[{0} – erkannter Text]\n{1}",
   "Settings.Chat.OcrAlwaysLabel": "Text aus Bildern immer erkennen",
-  "Settings.Chat.OcrAlwaysHint": "Auch wenn das Modell Bilder selbst lesen kann, wird zusätzlich der erkannte Text mitgeschickt. Hilfreich bei Kleingedrucktem, Rechnungen und Screenshots von Code."
+  "Settings.Chat.OcrAlwaysHint": "Auch wenn das Modell Bilder selbst lesen kann, wird zusätzlich der erkannte Text mitgeschickt. Hilfreich bei Kleingedrucktem, Rechnungen und Screenshots von Code.",
+  "Settings.Speech.Label": "Sprachausgabe",
+  "Settings.Speech.Voice": "Stimme",
+  "Settings.Speech.VoiceHint": "Standardsmäßig ist die Stimme Ihrer Oberflächensprache vorausgewählt.",
+  "Settings.Speech.Rate": "Sprechgeschwindigkeit",
+  "Settings.Speech.Volume": "Lautstärke",
+  "Settings.Speech.AutoRead": "Antworten automatisch vorlesen",
+  "Settings.Speech.AutoReadHint": "Nach dem letzten Token einer Antwort wird sie sofort vorgelesen. Eine neue Anfrage beendet die Wiedergabe.",
+  "Settings.Speech.Unavailable": "Auf diesem System ist keine Sprachausgabe installiert. Sie lässt sich in den Windows-Einstellungen unter „Sprache“ nachinstallieren."
 }

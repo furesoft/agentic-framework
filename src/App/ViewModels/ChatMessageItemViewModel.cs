@@ -37,7 +37,6 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     private TimeSpan? _reasoningDuration;
     private ChatTokenUsage? _usage;
     private decimal? _estimatedCost;
-
     /// <summary>Initializes a new instance of the <see cref="ChatMessageItemViewModel"/> class.</summary>
     /// <param name="localization">Localization service for the author label.</param>
     /// <param name="clipboardWriter">Clipboard used by the copy commands.</param>
@@ -438,6 +437,30 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     /// <summary>Gets the localized tooltip of the markdown copy button.</summary>
     public string CopyMarkdownTooltip => _localization["Chat.CopyMarkdown"];
 
+    /// <summary>
+    /// Gets or sets the handler that reads this message out loud. The chat page installs it, so the
+    /// bubble itself never depends on the speech engine and stays testable.
+    /// </summary>
+    public Func<ChatMessageItemViewModel, Task>? SpeechHandler { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the speaker button is shown.</summary>
+    [ObservableProperty]
+    private bool _canSpeak;
+
+    /// <summary>Gets or sets a value indicating whether this message is being read right now.</summary>
+    [ObservableProperty]
+    private bool _isSpeaking;
+
+    /// <summary>Gets the localized tooltip of the speaker button.</summary>
+    public string SpeechTooltip => _localization[IsSpeaking ? "Chat.Speech.Stop" : "Chat.Speech.Play"];
+
+    partial void OnIsSpeakingChanged(bool value) => OnPropertyChanged(nameof(SpeechTooltip));
+
+    /// <summary>Starts or stops reading this message out loud.</summary>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    [RelayCommand]
+    private Task ToggleSpeechAsync() => SpeechHandler?.Invoke(this) ?? Task.CompletedTask;
+
     /// <summary>Creates the kernel model of this message.</summary>
     /// <returns>A new <see cref="ChatMessageModel"/> instance.</returns>
     public ChatMessageModel ToModel() => new()
@@ -475,6 +498,7 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         OnPropertyChanged(nameof(Author));
         OnPropertyChanged(nameof(CopyTextTooltip));
         OnPropertyChanged(nameof(CopyMarkdownTooltip));
+        OnPropertyChanged(nameof(SpeechTooltip));
         OnPropertyChanged(nameof(ReasoningHeader));
         OnPropertyChanged(nameof(UsageTooltip));
         // Re-rendering keeps the culture-specific number formatting of the new culture.
