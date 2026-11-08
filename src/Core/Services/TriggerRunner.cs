@@ -171,14 +171,20 @@ public sealed class TriggerRunner : ITriggerRunner
 
             var finished = Finish(record, TriggerRunOutcome.Succeeded, summary);
 
-            if (trigger.ConfirmationMode != TriggerConfirmationMode.Silent)
+            // A start or stop run is bookkeeping the user is sitting in front of: an extra
+            // confirmation on top of what the agent itself does would arrive as a second,
+            // redundant message. Errors are still reported below - a silent failure is worse.
+            if (!IsLifecycleTrigger(trigger))
             {
-                await NotifyResultAsync(trigger, summary, NotificationSeverity.Success, cancellationToken)
-                    .ConfigureAwait(false);
-            }
+                if (trigger.ConfirmationMode != TriggerConfirmationMode.Silent)
+                {
+                    await NotifyResultAsync(trigger, summary, NotificationSeverity.Success, cancellationToken)
+                        .ConfigureAwait(false);
+                }
 
-            // The delivered report carries the full answer, not the excerpt used inside the app.
-            await DeliverResultAsync(trigger, answer, cancellationToken).ConfigureAwait(false);
+                // The delivered report carries the full answer, not the excerpt used inside the app.
+                await DeliverResultAsync(trigger, answer, cancellationToken).ConfigureAwait(false);
+            }
 
             return finished;
         }
@@ -244,6 +250,18 @@ public sealed class TriggerRunner : ITriggerRunner
             ? (TriggerRunOutcome.Rejected, _localization["Trigger.Run.Rejected"])
             : (TriggerRunOutcome.TimedOut, _localization["Trigger.Run.TimedOut"]);
     }
+
+    /// <summary>
+    /// Tells whether <paramref name="trigger"/> fires only once around the start or the end of the
+    /// application.
+    /// </summary>
+    /// <remarks>
+    /// Those runs accompany the application lifecycle and the user is present while they happen, so
+    /// the result is not pushed anywhere: a report of "the agent answered" would only repeat what the
+    /// run itself was asked to do.
+    /// </remarks>
+    private static bool IsLifecycleTrigger(AgentTrigger trigger) =>
+        trigger.Kind is TriggerKind.Startup or TriggerKind.Shutdown;
 
     private Task NotifyResultAsync(
         AgentTrigger trigger,

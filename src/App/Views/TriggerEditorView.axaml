@@ -228,7 +228,7 @@
                          VerticalContentAlignment="Top" />
             </StackPanel>
 
-            <StackPanel Spacing="4">
+            <StackPanel Spacing="4" IsVisible="{Binding IsConfirmationApplicable}">
                 <TextBlock Text="{Binding ConfirmationLabel}" FontWeight="SemiBold" />
                 <RadioButton GroupName="TriggerConfirmation"
                              Content="{loc:Localize Trigger.Confirmation.Silent}"
@@ -240,6 +240,12 @@
                              Content="{loc:Localize Trigger.Confirmation.Confirm}"
                              IsChecked="{Binding IsConfirm, Mode=TwoWay}" />
             </StackPanel>
+
+            <TextBlock Text="{Binding ConfirmationNotApplicableHint}"
+                       IsVisible="{Binding !IsConfirmationApplicable}"
+                       FontSize="12"
+                       Opacity="0.6"
+                       TextWrapping="Wrap" />
 
             <ItemsControl ItemsSource="{Binding Issues}" IsVisible="{Binding HasIssues}">
                 <ItemsControl.ItemTemplate>

@@ -69,8 +69,16 @@ public sealed partial class TriggerItemViewModel : ObservableObject
     /// <summary>Gets the localized kind of the rule.</summary>
     public string KindText => _localization[$"Trigger.Kind.{_trigger.Kind}"];
 
-    /// <summary>Gets the localized confirmation mode.</summary>
-    public string ConfirmationText => _localization[$"Trigger.Confirmation.{_trigger.ConfirmationMode}"];
+    /// <summary>
+    /// Gets the localized confirmation mode.
+    /// </summary>
+    /// <remarks>
+    /// A rule that fires on start or stop never reports its result, so the card always claims the
+    /// silent mode - showing "notify" there would promise a message that never arrives.
+    /// </remarks>
+    public string ConfirmationText => _trigger.Kind is TriggerKind.Startup or TriggerKind.Shutdown
+        ? _localization[$"Trigger.Confirmation.{TriggerConfirmationMode.Silent}"]
+        : _localization[$"Trigger.Confirmation.{_trigger.ConfirmationMode}"];
 
     /// <summary>Gets a human readable description of when the rule fires.</summary>
     public string ScheduleText => _trigger.Kind switch

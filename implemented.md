@@ -11,6 +11,8 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | TR-Lifecycle-Silent | Start- und Beenden-Trigger melden ihr Ergebnis nicht mehr (weder Benachrichtigung noch Kanal-Zustellung), Bestätigungsoptionen im Editor entfallen für diese Arten | ✅ |
+| 2026-11-11 | UI-Nav-PluginPages | Plugin-Seiten hängen jetzt als Unterpunkte unter *Einstellungen* statt auf oberster Ebene | ✅ |
 | 2026-11-11 | PB.5 | Doku & manuelle Verifikation der Beispiel-Plugins (SKILL-Abschnitt „eigenes Plugin schreiben“) | ✅ |
 | 2026-11-11 | PB.4 | Beispiel-Plugin „Notizen“: UI-Seite + `list_notes`/`add_note`/`delete_note`, `FileSystem`-Freigabe erzwungen | ✅ |
 | 2026-11-11 | PB.3 | Beispiel-Plugin „Rechner“: `calculate` plus eigene Navigationsseite mit Ausdrucksauswertung | ✅ |
@@ -145,6 +147,37 @@
 ---
 
 ## Details
+
+### [2026-11-11] UI-Nav-PluginPages – Plugin-Seiten unter *Einstellungen*
+
+**Status:** ✅ (Build 0 Fehler, 915 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** Eine Plugin-Seite ist eine Einstellungsseite, kein eigener Hauptbereich. Sie erscheint deshalb als Kind des Eintrags *Einstellungen* – neben *Allgemein* und *Telegram*.
+
+**Geänderte Dateien:** `src/App/Views/MainWindow.axaml`, `src/App/Views/MainWindow.axaml.cs`.
+
+**Entscheidungen:**
+- **Kein Umbau der Navigation:** PleasantUI-`NavigationViewItem` erbt von `TreeViewItem`, Kinder liegen also in der geerbten `Items`-Collection. `RebuildPluginNavigation()` fügt neue Einträge in `SettingsNavigationItem.Items` ein und entfernt verschwundene wieder – die gebauten Einträge bleiben in `_pluginItems` zwischengespeichert, damit ein Rebuild die View nicht neu erzeugt.
+- **Container bleibt offen:** Sobald mindestens eine Plugin-Seite existiert, wird `SettingsNavigationItem.IsExpanded = true` gesetzt; sonst wäre die Seite unerreichbar, wenn der Nutzer den Container vorher zugeklappt hatte.
+- **Keine Logik im Code-Behind:** die Änderung betrifft nur die Navigation (Views), ViewModels bleiben unberührt.
+
+### [2026-11-11] TR-Lifecycle-Silent – Start/Beenden-Trigger melden nichts
+
+**Status:** ✅ (Build 0 Fehler, 915 Tests grün, `Test-Localization.ps1` grün)
+
+**Ziel:** Ein Trigger, der beim Start oder beim Beenden läuft, doppelte Meldungen erspart. Bisher kam die Agent-Antwort zusätzlich als Benachrichtigung bzw. als Kanal-Nachricht an – der Nutzer sah „ich bin erreichbar" und „ich habe die Telegram-Nachricht gesendet" doppelt.
+
+**Geänderte Dateien:** `src/Core/Services/TriggerRunner.cs`, `src/App/ViewModels/TriggersViewModel.cs`, `src/App/ViewModels/TriggerItemViewModel.cs`, `src/App/Views/TriggerEditorView.axaml`, `src/Core/Localization/Lang/de.json`, `src/Core/Localization/Lang/en.json` (`Trigger.Confirmation.NotApplicable`).
+
+**Entscheidungen:**
+- **Beide Wege still:** im Erfolgsfall werden für `TriggerKind.Startup`/`Shutdown` sowohl `NotifyResultAsync` (Toast) als auch `DeliverResultAsync` (Telegram) übersprungen. Nur *einer* der beiden abzuschalten hätte die Doppelmeldung nicht beseitigt.
+- **Fehler bleiben sichtbar:** der Fehlerpfad ist unverändert – ein stiller Fehlschlag wäre schlimmer als eine zusätzliche Meldung.
+- **Kein neuer Schalter:** Bestätigungsmodus ist für diese Arten bedeutungslos, deshalb wird die Auswahl im Editor ausgeblendet und durch einen erklärenden Hinweis ersetzt (`IsConfirmationApplicable`).
+- **Karte in der Liste bleibt ehrlich:** `TriggerItemViewModel.ConfirmationText` zeigt für Lifecycle-Arten immer den „Silent"-Text, damit die Karte nichts verspricht, was nicht passiert.
+
+**Gotchas:**
+- **Nur der Erfolgspfad ist still:** `AskForConfirmationAsync` greift weiterhin, falls jemand den Modus programmatisch auf `Confirm` setzt – der Runner prüft das nicht, die UI bietet es nur nicht mehr an.
+- **Lokalisierung ist Paararbeit:** neuer Key muss in `de.json` **und** `en.json` stehen, sonst schlägt `Test-Localization.ps1` fehl.
 
 ### [2026-11-11] PB.1–PB.5 – Beispiel-Plugins unter `src/Plugins/`
 

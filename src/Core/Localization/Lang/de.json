@@ -526,6 +526,7 @@
   "Trigger.Confirmation.Silent": "Ohne Rückfrage ausführen",
   "Trigger.Confirmation.Notify": "Ausführen und benachrichtigen",
   "Trigger.Confirmation.Confirm": "Vor jedem Lauf bestätigen lassen",
+  "Trigger.Confirmation.NotApplicable": "Start und Beenden laufen ohne Rückmeldung: Das Ergebnis wird weder als Benachrichtigung noch an einen Kanal gemeldet.",
   "Trigger.Schedule.Startup": "Einmalig beim Programmstart",
   "Trigger.Schedule.Cron": "Zeitplan: {0}",
   "Trigger.Schedule.Interval": "Alle {0} Minute(n)",

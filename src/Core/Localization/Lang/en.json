@@ -526,6 +526,7 @@
   "Trigger.Confirmation.Silent": "Run without asking",
   "Trigger.Confirmation.Notify": "Run and notify",
   "Trigger.Confirmation.Confirm": "Ask before every run",
+  "Trigger.Confirmation.NotApplicable": "Start and shutdown run without a reply: the result is not reported as a notification or to a channel.",
   "Trigger.Schedule.Startup": "Once when the app starts",
   "Trigger.Schedule.Cron": "Schedule: {0}",
   "Trigger.Schedule.Interval": "Every {0} minute(s)",

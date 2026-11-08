@@ -240,6 +240,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
                 OnPropertyChanged(nameof(IsInterval));
                 OnPropertyChanged(nameof(IsFileWatcher));
                 OnPropertyChanged(nameof(IsWebhook));
+                OnPropertyChanged(nameof(IsConfirmationApplicable));
                 OnPropertyChanged(nameof(PreviewText));
             }
         }
@@ -281,6 +282,20 @@ public sealed partial class TriggersViewModel : ViewModelBase
 
     /// <summary>Gets a value indicating whether webhook fields are shown.</summary>
     public bool IsWebhook => Kind == TriggerKind.Webhook;
+
+    /// <summary>
+    /// Gets a value indicating whether the confirmation options apply.
+    /// </summary>
+    /// <remarks>
+    /// A rule that fires on start or stop is never reported: it runs while the user is working with
+    /// the application anyway, so the choice between "silent", "notify" and "ask" has no effect.
+    /// </remarks>
+    public bool IsConfirmationApplicable =>
+        Kind is not (TriggerKind.Startup or TriggerKind.Shutdown);
+
+    /// <summary>Gets the hint that replaces the confirmation options for lifecycle rules.</summary>
+    public string ConfirmationNotApplicableHint =>
+        _localization["Trigger.Confirmation.NotApplicable"];
 
     /// <summary>Gets a value indicating whether the "silent" mode is selected.</summary>
     public bool IsSilent
@@ -866,6 +881,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
         OnPropertyChanged(nameof(DeliveryTargetHint));
         OnPropertyChanged(nameof(KindLabel));
         OnPropertyChanged(nameof(ConfirmationLabel));
+        OnPropertyChanged(nameof(ConfirmationNotApplicableHint));
         OnPropertyChanged(nameof(PreviewText));
         RefreshScheduleLocalizedText();
     }
