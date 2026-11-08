@@ -46,12 +46,129 @@
                     </StackPanel>
 
                     <StackPanel Spacing="2" IsVisible="{Binding IsSchedule}">
-                        <TextBlock Text="{loc:Localize Trigger.Cron}" FontWeight="SemiBold" />
-                        <TextBox Text="{Binding CronExpression, Mode=TwoWay}" />
-                        <TextBlock Text="{loc:Localize Trigger.CronHint}"
+                        <TextBlock Text="{Binding ScheduleModeHeading}" FontWeight="SemiBold" />
+                        <ComboBox SelectedIndex="{Binding ScheduleModeIndex, Mode=TwoWay}"
+                                  HorizontalAlignment="Stretch">
+                            <ComboBoxItem Content="{Binding ScheduleModeSimpleLabel}" />
+                            <ComboBoxItem Content="{Binding ScheduleModeNaturalLabel}" />
+                            <ComboBoxItem Content="{Binding ScheduleModeCronLabel}" />
+                        </ComboBox>
+
+                        <!-- Builder: presets generate the cron expression. -->
+                        <StackPanel Spacing="2" IsVisible="{Binding IsSimpleMode}" Margin="0,4,0,0">
+                            <TextBlock Text="{Binding FrequencyLabel}" FontSize="12" Opacity="0.8" />
+                            <ComboBox ItemsSource="{Binding FrequencyOptions}"
+                                      SelectedIndex="{Binding FrequencyIndex, Mode=TwoWay}"
+                                      HorizontalAlignment="Stretch" />
+
+                            <TextBlock Text="{Binding BuilderIntervalLabel}"
+                                       FontSize="12"
+                                       Opacity="0.8"
+                                       IsVisible="{Binding IsFrequencyMinutes}" />
+                            <NumericUpDown Value="{Binding BuilderIntervalMinutes, Mode=TwoWay}"
+                                           Minimum="1"
+                                           Maximum="59"
+                                           Increment="1"
+                                           FormatString="0"
+                                           IsVisible="{Binding IsFrequencyMinutes}" />
+
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding ShowsBuilderTime}">
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="{Binding BuilderHourLabel}" FontSize="12" Opacity="0.8" />
+                                    <NumericUpDown Value="{Binding BuilderHour, Mode=TwoWay}"
+                                                   Minimum="0"
+                                                   Maximum="23"
+                                                   Increment="1"
+                                                   FormatString="0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock Text="{Binding BuilderMinuteLabel}" FontSize="12" Opacity="0.8" />
+                                    <NumericUpDown Value="{Binding BuilderMinute, Mode=TwoWay}"
+                                                   Minimum="0"
+                                                   Maximum="59"
+                                                   Increment="5"
+                                                   FormatString="0" />
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock Text="{Binding BuilderDaysLabel}"
+                                       FontSize="12"
+                                       Opacity="0.8"
+                                       IsVisible="{Binding IsFrequencyWeekly}" />
+                            <WrapPanel IsVisible="{Binding IsFrequencyWeekly}">
+                                <CheckBox Content="{loc:Localize Day.Monday}" IsChecked="{Binding IsMonday, Mode=TwoWay}" />
+                                <CheckBox Content="{loc:Localize Day.Tuesday}" IsChecked="{Binding IsTuesday, Mode=TwoWay}" />
+                                <CheckBox Content="{loc:Localize Day.Wednesday}" IsChecked="{Binding IsWednesday, Mode=TwoWay}" />
+                                <CheckBox Content="{loc:Localize Day.Thursday}" IsChecked="{Binding IsThursday, Mode=TwoWay}" />
+                                <CheckBox Content="{loc:Localize Day.Friday}" IsChecked="{Binding IsFriday, Mode=TwoWay}" />
+                                <CheckBox Content="{loc:Localize Day.Saturday}" IsChecked="{Binding IsSaturday, Mode=TwoWay}" />
+                                <CheckBox Content="{loc:Localize Day.Sunday}" IsChecked="{Binding IsSunday, Mode=TwoWay}" />
+                            </WrapPanel>
+
+                            <TextBlock Text="{Binding BuilderDayOfMonthLabel}"
+                                       FontSize="12"
+                                       Opacity="0.8"
+                                       IsVisible="{Binding IsFrequencyMonthly}" />
+                            <NumericUpDown Value="{Binding BuilderDayOfMonth, Mode=TwoWay}"
+                                           Minimum="1"
+                                           Maximum="28"
+                                           Increment="1"
+                                           FormatString="0"
+                                           IsVisible="{Binding IsFrequencyMonthly}" />
+                            <TextBlock Text="{Binding BuilderDayOfMonthHint}"
+                                       FontSize="12"
+                                       Opacity="0.6"
+                                       TextWrapping="Wrap"
+                                       IsVisible="{Binding IsFrequencyMonthly}" />
+                        </StackPanel>
+
+                        <!-- Natural language: parsed into the cron expression. -->
+                        <StackPanel Spacing="2" IsVisible="{Binding IsNaturalMode}" Margin="0,4,0,0">
+                            <TextBlock Text="{Binding NaturalLabel}" FontSize="12" Opacity="0.8" />
+                            <TextBox Text="{Binding NaturalInput, Mode=TwoWay}" />
+                            <TextBlock Text="{Binding NaturalHint}"
+                                       FontSize="12"
+                                       Opacity="0.6"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding NaturalError}"
+                                       FontSize="12"
+                                       Classes.error="True"
+                                       TextWrapping="Wrap"
+                                       IsVisible="{Binding HasNaturalError}" />
+                            <ItemsControl ItemsSource="{Binding ScheduleExamples}"
+                                          x:CompileBindings="False"
+                                          Margin="0,2,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Content="{Binding}"
+                                                Margin="0,0,6,6"
+                                                Padding="8,2"
+                                                FontSize="12"
+                                                Command="{Binding $parent[ItemsControl].((vm:TriggersViewModel)DataContext).UseExampleCommand}"
+                                                CommandParameter="{Binding}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- Cron: the stored format itself. -->
+                        <StackPanel Spacing="2" IsVisible="{Binding IsCronMode}" Margin="0,4,0,0">
+                            <TextBlock Text="{Binding CronLabel}" FontSize="12" Opacity="0.8" />
+                            <TextBox Text="{Binding CronExpression, Mode=TwoWay}" />
+                            <TextBlock Text="{Binding CronHint}"
+                                       FontSize="12"
+                                       Opacity="0.6"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <TextBlock Text="{Binding DescriptionText}"
                                    FontSize="12"
-                                   Opacity="0.6"
-                                   TextWrapping="Wrap" />
+                                   Margin="0,6,0,0" />
                         <TextBlock Text="{Binding PreviewHeading}"
                                    FontSize="12"
                                    Opacity="0.6"

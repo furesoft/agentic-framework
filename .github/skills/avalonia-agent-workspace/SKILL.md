@@ -114,7 +114,7 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 
 ## Plugin-Berechtigungen (fest + eigene)
 
-- **Feste Rechte:** `PluginPermission` ist ein `[Flags]`-Enum (`None`/`FileSystem`/`Network`/`System`). Deklaration über `IPluginPermissions.Permissions`, Speicherung als Text je Paket-ID in `AppSettings.PluginPermissions`.
+- **Feste Rechte:** `PluginPermission` ist ein `[Flags]`-Enum (`None`/`FileSystem`/`Network`/`System`/`Scheduling`). Deklaration über `IPluginPermissions.Permissions`, Speicherung als Text je Paket-ID in `AppSettings.PluginPermissions`. **`All` = 15** – numerische Werte wurden nur erweitert, nie verschoben (gespeicherte Textnamen bleiben gültig).
 - **Eigene Rechte:** optionaler MEF-Vertrag `IPluginCustomPermissions.CustomPermissions` → `IReadOnlyList<PluginCustomPermission>` (`Id`, `DisplayName`, `Description`, `IsDestructive`). Die `Id` **muss** `{pluginId}/{name}` sein; `PluginCustomPermissions.Validate` verwirft fremde IDs und meldet sie als ungültig, entdoppelt Duplikate, normalisiert auf trim+lower invariant.
 - **Eine Freigabe pro Paket, nicht pro Plugin:** `ComposedPlugin.Declaration` vereinigt die Enum-Flags **und** alle Custom-IDs aller Beitragenden.
 - **Persistenz:** `AppSettings.PluginCustomPermissions` (`Dictionary<string, List<string>>`). Beim Aktivieren räumt `DynamicPluginLoader.PruneCustomApprovals` IDs ab, die die aktuelle Deklaration nicht mehr kennt – eine handbearbeitete Settings-Datei darf nie ein Recht vergeben.
@@ -152,6 +152,14 @@ src/App    -> Avalonia: Views, ViewModels, DI-Setup
 - **Fehlkonfiguration sichtbar machen:** ungültiger Cron oder belegter Webhook-Port ⇒ Lauf-Eintrag, Trigger **nicht** still deaktivieren.
 - **`FileSystemWatcher`/`HttpListener` entsorgen**, sobald der Trigger geändert/entfernt wird – sonst bleibt der Port belegt.
 - **Ausführung:** `TriggerRunner` nutzt den normalen Chat-Pfad (`ISemanticKernelService.StreamAsync`), damit Rechte-Prüfung und Freigabestufe automatisch gelten. Trigger-Sitzung nur im Speicher (letzte 20 Nachrichten) – nie in die Chat-Historie der Chat-Seite schreiben. Überlappungsschutz per `ConcurrentDictionary`.
+
+## Zeitplan-Eingabe: natürlich, Bausteine, Cron (TZ)
+
+- **Ein einziges persistiertes Format:** `AgentTrigger.CronExpression` bleibt fünfstelliges Cron. Natürliche Sprache (`IScheduleExpressionParser`) und der Baustein-Editor (`ScheduleBuilder`) sind **nur Eingabehilfen** und schreiben in dasselbe Feld – `TriggerScheduler`/`TriggerValidator` wissen davon nichts.
+- **Natürliche Sprache:** `ScheduleExpressionParser` (Core) probiert drei Kandidaten: Original, deutsch normalisiert (`GermanNormalizer`), kleingeschrieben+normalisiert. Erst dann `Trigger.Natural.Error.Unknown` mit lokalisierten Beispielsätzen. Umwandlung über `NaturalCron` + `NaturalCron.CronConverter` (`NaturalCronExpr.Parse(text).ToCronExpression()`).
+- **Beschreibung rückwärts:** `CronDescriber.Describe(cron)` liefert `ScheduleDescription(Key, Arguments, Days)`; `ScheduleDescriptionFormatter.Format(...)` lokalisiert und ersetzt bei `Schedule.Describe.Weekly` die Tagnummern durch lokalisierte Tagesnamen. **Kein** `CronExpressionDescriptor` – der liefert nur englische Sätze.
+- **Drei Modi im Editor:** `ScheduleModeIndex` (Bausteine / Natürlich / Cron), `SyncScheduleEditorFromCron()` stellt beim Bearbeiten Frequenz, Stunde/Minute, Wochentage oder Monatstag aus dem gespeicherten Cron wieder her; `ApplyBuilder()`/`ApplyNaturalInput()` schreiben in `CronExpression`.
+- **Plugin `Scheduling`:** eingebautes Kernel-Plugin (`schedule_task`, `list_tasks`, `delete_task`) mit eigenem Recht `PluginPermission.Scheduling = 8`; nur registriert, wenn `ITriggerService` + `ILocalizationService` vorhanden sind.
 
 ## Globaler Systemprompt
 

@@ -19,6 +19,7 @@ public static class PluginPermissions
         PluginPermission.FileSystem,
         PluginPermission.Network,
         PluginPermission.System,
+        PluginPermission.Scheduling,
     ];
 
     /// <summary>

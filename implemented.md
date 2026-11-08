@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-08 | TZ.1–TZ.4 | Zeitpläne in natürlicher Sprache: Parser, Baustein-Editor, Cron-Feld und eingebautes Plugin `Scheduling` | ✅ |
 | 2026-11-08 | TN.3 | Benachrichtigungszentrum: Verlauf im Tray-Menü und als Seite | ✅ |
 | 2026-11-08 | Global-Prompt | Eigene Anweisungen für alle Agenten: ein Freitextfeld in den Einstellungen, das jedem Agenten zusätzlich vor dessen eigenem Systemprompt mitgegeben wird (Antwortsprache, Stil, dauerhafte Vorgaben), inkl. „Vorlage einfügen" | ✅ |
 | 2026-11-08 | TR.3 | Trigger-Verwaltung: Seite zum Anlegen, Bearbeiten, Aktivieren, Löschen und sofortigen Ausführen von Triggern mit Vorschau des nächsten Feuerns und Inline-Validierung | ✅ |
@@ -111,6 +112,27 @@
 ---
 
 ## Details
+
+### [2026-11-08] TZ.1–TZ.4 – Zeitpläne in natürlicher Sprache (Parser, Bausteine, Cron, Plugin)
+
+**Status:** ✅ (App-Build 0 Fehler, 812 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien:** `src/Core/Models/ScheduleInputMode.cs`, `ScheduleFrequency.cs`, `ScheduleParseResult.cs`, `ScheduleBuilder.cs`, `ScheduleDescription.cs`, `CronDescriber.cs` (alle neu) · `src/Core/Interfaces/IScheduleExpressionParser.cs` (neu) · `src/Core/Services/ScheduleExpressionParser.cs`, `ScheduleDescriptionFormatter.cs` (neu) · `src/Core/Plugins/BuiltIn/SchedulingPlugin.cs` (neu) · `src/Core/Plugins/Contracts/PluginPermission.cs`, `src/Core/Plugins/Security/PluginPermissions.cs`, `src/Core/Plugins/BuiltIn/BuiltInPlugins.cs`, `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/Core/AvaloniaAgentWorkspace.Core.csproj` · `src/App/ViewModels/TriggersViewModel.Schedule.cs` (neu), `src/App/ViewModels/TriggersViewModel.cs`, `src/App/Views/TriggersView.axaml` · `src/Core/Localization/Lang/de.json` + `en.json` · `tests/.../ScheduleExpressionParserTests.cs` (neu, 41), `tests/.../SchedulingPluginTests.cs` (neu, 17), `tests/.../PluginPermissionServiceTests.cs`
+- **Verifikation:** `dotnet build src/App/AvaloniaAgentWorkspace.App.csproj "-p:OutDir=…"` ✅ (0 Fehler; der Solution-Build scheitert nur an der laufenden App, die `bin/Debug/net10.0/AvaloniaAgentWorkspace.Core.dll` sperrt) · `dotnet test` ✅ 812/812 · `tools/Test-Localization.ps1` ✅
+- **Neue Pakete (Begründung):** `NaturalCron` 1.1.0 + `NaturalCron.CronConverter` 1.0.2 – die Umwandlung „jeden Werktag um 9:00" → `0 9 * * 1-5` ist ein eigener Satz Parser-Regeln mit vielen Sonderfällen; selbst zu schreiben wäre deutlich fehleranfälliger als eine kleine, abhängigkeitsfreie Bibliothek. Sie wird **nur** als Eingabehilfe benutzt (kein Laufzeitpfad), `CronExpressionDescriptor` wurde dagegen **nicht** genommen: die Beschreibung ist ein eigener, schlüsselbasierter `CronDescriber`, weil sonst englische Sätze in der Oberfläche landen würden.
+- **Entscheidungen:**
+  - **Nur fünfstelliges Cron wird gespeichert.** `AgentTrigger.CronExpression` bleibt das einzige persistierte Format; „natürliche Sprache" und der Baustein-Editor sind reine Eingabehilfen, die darauf abbilden. `TriggerScheduler`/`TriggerValidator` blieben unangetastet.
+  - **Drei Modi statt drei Dialoge:** Der Editor bietet *Bausteine* / *Natürlich* / *Cron* als Reiter; ein `CronDescriber` liefert für jeden gespeicherten Ausdruck eine lesbare Beschreibung, und `SyncScheduleEditorFromCron()` stellt beim Bearbeiten den passenden Modus wieder her.
+  - **Beschreibung schlüsselbasiert:** `CronDescriber` gibt `ScheduleDescription(Key, Arguments, Days)` zurück, `ScheduleDescriptionFormatter` lokalisiert; für `Schedule.Describe.Weekly` werden die Tagnummern durch die lokalisierten Tagesnamen ersetzt (`{0}` = „Montag, Dienstag, …").
+  - **Deutsche Eingaben vorab normalisiert:** `GermanNormalizer` (GeneratedRegex) ersetzt `jeden Werktag`, `Montag bis Freitag`, `wöchentlich` usw. durch NaturalCron-taugliche Formulierungen – erst die normalisierte und die kleingeschriebene Variante gehen an den Parser.
+  - **Recht `Scheduling` statt `System`:** Das neue Plugin darf Zeitpläne anlegen, also bekam es eine eigene Fähigkeit (`PluginPermission.Scheduling = 8`), die der Nutzer einzeln freigibt – keine stille Mitbenutzung von `System`.
+- **Gotchas:**
+  - *„jede Woche"* wird von NaturalCron als `* * * * *` (jede Minute) übersetzt – solche Formulierungen sind bewusst nicht in den Beispielen, weil sie den Nutzer in die Irre führen würden.
+  - NaturalCron v1 kennt **keine** nicht zusammenhängenden Wochentagslisten; „Montag und Donnerstag" fällt auf den Fehlerpfad (`Trigger.Natural.Error.Unknown` mit Beispielen) statt auf einen falschen Ausdruck.
+  - Die Beispielsätze im Natürlich-Modus liegen als **Schlüsselliste** im ViewModel und werden erst zur Laufzeit lokalisiert; ein Sprachwechsel aktualisiert sie über `RefreshScheduleLocalizedText()`.
+  - `PluginPermission`-Tests brachen durch den neuen Wert: `Parse("7")` ist jetzt `FileSystem|Network|System` und `All` = 15 – `PluginPermissionServiceTests` wurde entsprechend korrigiert.
+  - Die Beispiel-Buttons im `ItemsControl` brauchen `x:CompileBindings="False"` + `$parent[ItemsControl]`-Pfad, sonst schlägt der kompilierte Binding-Ausdruck fehl.
+  - `Schedule.Describe.*`/`Trigger.Natural.*` erscheinen im Lokalisierungs-Check als „never referenced" (dynamische Keys) – erwartet.
 
 ### [2026-11-08] TN.3 – Benachrichtigungszentrum (Verlauf, Seite, erneutes Anbieten)
 

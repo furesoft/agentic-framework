@@ -27,6 +27,12 @@ public enum PluginPermission
     /// <summary>The plugin inspects or changes machine-level state (environment, processes, OS data).</summary>
     System = 4,
 
+    /// <summary>
+    /// The plugin creates, changes or deletes scheduled agent tasks (the automation feature), so the
+    /// agent can run work later without the user being present.
+    /// </summary>
+    Scheduling = 8,
+
     /// <summary>Every capability currently defined; used by plugins that cannot enumerate their needs.</summary>
-    All = FileSystem | Network | System,
+    All = FileSystem | Network | System | Scheduling,
 }

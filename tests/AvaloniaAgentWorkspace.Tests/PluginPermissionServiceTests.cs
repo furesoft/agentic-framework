@@ -160,8 +160,10 @@ public sealed class PluginPermissionServiceTests
     [InlineData("None", PluginPermission.None)]
     [InlineData("", PluginPermission.None)]
     [InlineData(null, PluginPermission.None)]
-    [InlineData("7", PluginPermission.All)]
-    [InlineData("8", PluginPermission.None)]
+    [InlineData("7", PluginPermission.FileSystem | PluginPermission.Network | PluginPermission.System)]
+    [InlineData("8", PluginPermission.Scheduling)]
+    [InlineData("15", PluginPermission.All)]
+    [InlineData("16", PluginPermission.None)]
     public void Parse_AcceptsFlagStringsAndFallsBackToNone(string? value, PluginPermission expected)
     {
         Assert.Equal(expected, PluginPermissions.Parse(value));
@@ -180,7 +182,12 @@ public sealed class PluginPermissionServiceTests
     public void Split_ListsSetFlagsInDeclarationOrder()
     {
         Assert.Equal(
-            [PluginPermission.FileSystem, PluginPermission.Network, PluginPermission.System],
+            [
+                PluginPermission.FileSystem,
+                PluginPermission.Network,
+                PluginPermission.System,
+                PluginPermission.Scheduling,
+            ],
             PluginPermissions.Split(PluginPermission.All));
 
         Assert.Empty(PluginPermissions.Split(PluginPermission.None));

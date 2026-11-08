@@ -140,6 +140,9 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<IAppSettingsService>(),
                 sp.GetRequiredService<ITriggerScheduler>()));
 
+        // Turns natural language or a builder choice into the cron expression that is persisted.
+        services.AddSingleton<IScheduleExpressionParser, ScheduleExpressionParser>();
+
         services.AddSingleton<ISemanticKernelService>(sp =>
         {
             var settingsService = sp.GetRequiredService<IAppSettingsService>();
@@ -153,7 +156,9 @@ public static class CoreServiceCollectionExtensions
                 settingsService,
                 httpClient: null,
                 decisions: sp.GetService<IUserDecisionService>(),
-                localization: sp.GetService<ILocalizationService>()))
+                localization: sp.GetService<ILocalizationService>(),
+                triggers: sp.GetService<ITriggerService>(),
+                scheduleParser: sp.GetService<IScheduleExpressionParser>()))
             {
                 kernelService.RegisterPlugin(plugin, name);
             }

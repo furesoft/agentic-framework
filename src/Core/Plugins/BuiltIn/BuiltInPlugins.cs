@@ -19,6 +19,7 @@ public static class BuiltInPlugins
     public const string WebScraperPluginName = "WebScraper";
     public const string UtcpBridgePluginName = UtcpBridgePlugin.PluginName;
     public const string NotifyPluginName = NotifyPlugin.PluginName;
+    public const string SchedulingPluginName = SchedulingPlugin.PluginName;
 
     /// <summary>
     /// Gets the names of all bundled plugins. Used to tell built-in references in an agent card
@@ -32,6 +33,7 @@ public static class BuiltInPlugins
         SystemInfoPluginName,
         WebScraperPluginName,
         NotifyPluginName,
+        SchedulingPluginName,
         UtcpBridgePluginName,
     ];
 
@@ -39,13 +41,16 @@ public static class BuiltInPlugins
     /// Builds all default plugins. The file plugin operates exclusively inside
     /// <c>{data directory}/workspace</c>. The UTCP bridge is appended last because it
     /// exposes every plugin created above over JSON-RPC. The notify plugin is only added when a
-    /// decision service and a localization source are supplied, so hosts without UI keep working.
+    /// decision service and a localization source are supplied, and the scheduling plugin only when
+    /// the host has a trigger service, so hosts without UI keep working.
     /// </summary>
     public static IReadOnlyList<(string Name, object Plugin)> Create(
         IAppSettingsService settings,
         HttpClient? httpClient = null,
         IUserDecisionService? decisions = null,
-        ILocalizationService? localization = null)
+        ILocalizationService? localization = null,
+        ITriggerService? triggers = null,
+        IScheduleExpressionParser? scheduleParser = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -61,6 +66,14 @@ public static class BuiltInPlugins
         if (decisions is not null && localization is not null)
         {
             plugins.Add((NotifyPluginName, new NotifyPlugin(decisions, localization)));
+        }
+
+        if (triggers is not null && localization is not null)
+        {
+            plugins.Add((SchedulingPluginName, new SchedulingPlugin(
+                triggers,
+                scheduleParser ?? new ScheduleExpressionParser(),
+                localization)));
         }
 
         plugins.Add((UtcpBridgePluginName, UtcpBridgePlugin.FromPlugins(plugins)));

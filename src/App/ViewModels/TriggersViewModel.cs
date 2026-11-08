@@ -43,18 +43,22 @@ public sealed partial class TriggersViewModel : ViewModelBase
     /// <param name="triggers">Read/write facade of the configured automations.</param>
     /// <param name="agents">Source of the selectable agents.</param>
     /// <param name="localization">Localization service.</param>
+    /// <param name="scheduleParser">Turns natural language into a cron expression.</param>
     public TriggersViewModel(
         ITriggerService triggers,
         IAgentConfigStore agents,
-        ILocalizationService localization)
+        ILocalizationService localization,
+        IScheduleExpressionParser scheduleParser)
     {
         ArgumentNullException.ThrowIfNull(triggers);
         ArgumentNullException.ThrowIfNull(agents);
         ArgumentNullException.ThrowIfNull(localization);
+        ArgumentNullException.ThrowIfNull(scheduleParser);
 
         _triggers = triggers;
         _agents = agents;
         _localization = localization;
+        _scheduleParser = scheduleParser;
         _cultureHandler = OnCultureChanged;
         _triggersChangedHandler = (_, _) => Reload();
         _agentsChangedHandler = (_, _) => ReloadAgents();
@@ -70,6 +74,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
         ReloadAgents();
         Reload();
         ResetEditor();
+        RefreshScheduleLocalizedText();
     }
 
     /// <summary>Gets the configured automations.</summary>
@@ -154,6 +159,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
             {
                 OnPropertyChanged(nameof(PreviewText));
                 OnPropertyChanged(nameof(CanValidate));
+                OnPropertyChanged(nameof(DescriptionText));
             }
         }
     }
@@ -407,6 +413,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
         FilePath = trigger.FilePath ?? string.Empty;
         WebhookPort = trigger.WebhookPort;
         WebhookPath = trigger.WebhookPath ?? "/trigger";
+        SyncScheduleEditorFromCron();
 
         var agentIndex = string.IsNullOrWhiteSpace(trigger.AgentId)
             ? 0
@@ -537,6 +544,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
         WebhookPort = 4599;
         WebhookPath = "/trigger";
         AgentIndex = 0;
+        ResetScheduleEditor();
         Issues.Clear();
 
         OnPropertyChanged(nameof(HasIssues));
@@ -684,6 +692,7 @@ public sealed partial class TriggersViewModel : ViewModelBase
         OnPropertyChanged(nameof(KindLabel));
         OnPropertyChanged(nameof(ConfirmationLabel));
         OnPropertyChanged(nameof(PreviewText));
+        RefreshScheduleLocalizedText();
     }
 }
 
