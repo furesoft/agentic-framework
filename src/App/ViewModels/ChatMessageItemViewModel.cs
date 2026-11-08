@@ -230,6 +230,38 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     private bool _isStreaming;
 
     /// <summary>
+    /// Gets or sets the decorative status line shown next to the typing dots, for example
+    /// "Untangling spaghetti …". <see langword="null"/> hides the line; the texts are purely
+    /// cosmetic and never influence the exchange.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatusText))]
+    private string? _statusText;
+
+    /// <summary>Gets a value indicating whether the bubble shows a status line.</summary>
+    public bool HasStatusText => !string.IsNullOrEmpty(StatusText);
+
+    /// <summary>
+    /// Gets a value indicating whether one of the tool calls of this message is still running. The
+    /// status line switches to a sober wording while that is the case.
+    /// </summary>
+    public bool IsToolRunning
+    {
+        get
+        {
+            foreach (var call in ToolCalls)
+            {
+                if (!call.IsComplete)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Gets or sets the footer line of the bubble: the reported token count and, when the model has
     /// a reference price, the cost estimated from it. <see langword="null"/> hides the line.
     /// </summary>

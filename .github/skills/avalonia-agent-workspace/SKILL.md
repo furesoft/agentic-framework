@@ -306,6 +306,16 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **Gotcha (Icons):** `MaterialIcons.ArrowUpward`/`ArrowDownward` existieren im PleasantUI-Satz **nicht** (`AVLN2000: Unable to resolve … as static field`). Für Verschieben `ChevronUp`/`ChevronDown` nehmen.
 - **Gotcha (Kultur):** Chip-Positionen sind vorformatierte Strings; ein Sprachwechsel braucht `RebuildQueue(ActiveSession)` in `OnCultureChanged` (kein `RefreshLocalizedText`).
 
+## Statusmeldungen beim Warten (5.17)
+
+- **Wo die Logik liegt:** `Core/Services/ChatStatusPhrases.cs` – `ChatStatusKind` (`Waiting`, `Tool`), die Schlüssellisten (`KeysFor`) und `ChatStatusRotator.Next(kind)`. Der Rotator hält **keinen Timer**: pro Kategorie eine `Queue`, die per Fisher-Yates gemischt nachgefüllt wird; endete der vorige Zyklus mit derselben Phrase, tauschen die ersten beiden Plätze, damit die Zeile nicht „hängt". `new Random(seed)` macht die Rotation testbar.
+- **Timing-Fenster:** `ChatStatusPhrases.FirstDelay` (600 ms), `PhraseInterval` (5 s), `ShouldShow(elapsed)` und `DelayFor(index)` – reine Rechnung, ebenfalls ohne Timer testbar.
+- **UI-Verdrahtung:** `ChatViewModel.RunStatusLoopAsync(answer, rotation, ct)` startet mit der Antwort-Blase, wartet `DelayFor(0)` und setzt danach `answer.StatusText = _localization[rotation.Next(kind)]`. Abbruch bei erstem Text-Token (im Fragment-Loop wird `StatusText` sofort genullt), bei `answer.HasReasoning` (die „Denkt nach …"-Kopfzeile bleibt führend) und über ein `CancellationTokenSource` im `finally` von `RunExchangeAsync`.
+- **Kategorie-Umschaltung:** `answer.IsToolRunning` (irgendein `ToolCallViewModel` mit `!IsComplete`) ⇒ neutrale `Chat.Status.Tool.*`-Sätze statt Witzen, weil der Nutzer echte Arbeit sieht.
+- **Kulturwechsel:** Der Text wird pro Tick über `_localization[key]` aufgelöst – **nicht** vorab formatieren, sonst bleibt die alte Sprache stehen.
+- **XAML:** eigenes `TextBlock` (`StatusText`/`HasStatusText`) **unter** dem Tipp-Punkte-`StackPanel` in der Assistenten-Blase, nicht darin – die Punkte hängen an `IsStreaming`, die Zeile zusätzlich an `HasStatusText`.
+- **Gotcha:** `Dictionary<K,V>` lässt sich nicht per Collection-Expression (`= []`) initialisieren – `new()` verwenden.
+
 ## Sprachausgabe (TS.1/TS.2)
 
 - **Schichtung:** `ISpeechSynthesisService` in `Core` (`IsAvailable`, `GetVoicesAsync`, `SpeakAsync(text, options, ct)`, `StopAsync`) + `NullSpeechSynthesisService.Instance` als DI-Fallback (`TryAddSingleton`). Die Windows-Umsetzung `App/Services/WindowsSpeechSynthesisService.cs` wird in `App.axaml.cs` **nach** Core registriert und überschreibt den Fallback (gleiches Muster wie OCR/FilePicker).

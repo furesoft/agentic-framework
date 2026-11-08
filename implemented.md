@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-11 | 5.17 | Statusmeldungen beim Warten: nach ~600 ms erscheinen wechselnde, augenzwinkernde Zeilen in der Antwort-Blase, die mit dem ersten Text-Token verschwinden; bei laufendem Werkzeug neutrale Formulierung, bei aktivem Reasoning bleibt „Denkt nach …" führend | ✅ |
 | 2026-11-11 | TS.1 / TS.2 | Sprachausgabe: Antworten vorlesen – Lautsprecher-Knopf je Nachricht, Stimme/Geschwindigkeit/Lautstärke in den Einstellungen, optionales Auto-Vorlesen | ✅ |
 | 2026-11-11 | 5.15 | Nachrichten-Warteschlange: eine während der Antwort abgeschickte Nachricht wartet sichtbar unter dem Eingabefeld (Chips mit Position, Verschieben, Entfernen), wird danach automatisch gesendet und überlebt Sitzungswechsel und *Stop* | ✅ |
 | 2026-11-11 | CARD-COPY-JSON | Unter jeder Adaptive Card kopiert ein Knopf das Karten-JSON in die Zwischenablage | ✅ |
@@ -177,6 +178,13 @@
 ---
 
 ## Details
+
+### [2026-11-11] 5.17 – Statusmeldungen während der Wartezeit
+- **Status:** ✅
+- **Dateien:** `src/Core/Services/ChatStatusPhrases.cs` (neu: `ChatStatusKind`, `ChatStatusPhrases`, `ChatStatusRotator`), `src/App/ViewModels/ChatMessageItemViewModel.cs` (`StatusText`/`HasStatusText`, `IsToolRunning`), `src/App/ViewModels/ChatViewModel.cs` (`RunStatusLoopAsync` + Start/Stop im Austausch), `src/App/Views/ChatView.axaml` (Statuszeile unter den Tipp-Punkten), `src/Core/Localization/Lang/{de,en}.json` (`Chat.Status.Waiting.1…6`, `Chat.Status.Tool.1…3`), `tests/AvaloniaAgentWorkspace.Tests/ChatStatusPhraseTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1223/1223, davon 10 neue) · `tools/Test-Localization.ps1` ✅ („Localization check passed.")
+- **Entscheidungen:** Die Auswahl-Logik liegt komplett in `Core` und hält **keinen Timer**: `ChatStatusRotator.Next(kind)` gibt nur einen Schlüssel zurück, `ChatStatusPhrases.ShouldShow(elapsed)`/`DelayFor(index)` liefern das Timing-Fenster – dadurch ohne `Task.Delay` testbar. Jede Kategorie (`Waiting`, `Tool`) hat ihren eigenen Zyklus in einer `Queue`, die per Fisher-Yates gemischt nachgefüllt wird; endete der vorige Zyklus mit derselben Phrase, werden die ersten beiden Plätze getauscht, damit die Zeile nicht „hängt". Der Text wird bei jedem Tick über `_localization[key]` aufgelöst, deshalb greift ein Kulturwechsel mitten im Lauf automatisch für die nächste Phrase. Die Schleife in `ChatViewModel` startet mit dem Anlegen der Antwort-Blase (600 ms Vorlauf, danach alle 5 s), endet beim ersten Text-Token (`StatusText = null`), bei aktivem Reasoning (`HasReasoning` ⇒ die „Denkt nach …"-Kopfzeile bleibt führend) und über ein `CancellationTokenSource`, das im `finally` abgebrochen wird. Bei laufendem Werkzeug (`IsToolRunning`) wechselt die Formulierung auf die neutrale `Chat.Status.Tool.*`-Sätze.
+- **Gotchas:** `Dictionary<K,V>` lässt sich **nicht** per Collection-Expression (`= []`) initialisieren – `new()` verwenden. Die Statuszeile sitzt als eigenes `TextBlock` **unter** dem Tipp-Punkte-`StackPanel` (nicht darin), weil die Punkte nur bei `IsStreaming` sichtbar sind, die Zeile aber zusätzlich an `HasStatusText` hängt. `answer.Content.Length > 0` ist der Abbruchkriterium im Loop, weil ein bereits eingetroffenes Token jede weitere Phrase überflüssig macht – auch wenn `StatusText` schon genullt wurde.
 
 ### [2026-11-11] TS.1 / TS.2 – Sprachausgabe (Vorlesen)
 - **Status:** ✅

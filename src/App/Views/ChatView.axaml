@@ -623,6 +623,15 @@
                                         <Ellipse Classes="typingDot typingDotSecond" />
                                         <Ellipse Classes="typingDot typingDotThird" />
                                     </StackPanel>
+
+                                    <!-- Decorative wait status; the texts come from Chat.Status.* and
+                                         are purely cosmetic, so they never hint at real progress. -->
+                                    <TextBlock Text="{Binding StatusText}"
+                                               IsVisible="{Binding HasStatusText}"
+                                               FontSize="11"
+                                               Opacity="0.6"
+                                               Margin="0,4,0,0"
+                                               TextWrapping="Wrap" />
                                 </StackPanel>
                             </pui:PleasantBorder>
                         </DataTemplate>

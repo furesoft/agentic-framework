@@ -1169,6 +1169,12 @@ public sealed partial class ChatViewModel : ViewModelBase
         answer.IsStreaming = true;
         Messages.Add(answer);
 
+        // The rotating status line is purely decorative: it tells the user that something is still
+        // happening without pretending to be real progress. It stops with the first answer fragment.
+        var statusCancellation = new CancellationTokenSource();
+        using var statusLink = CancellationTokenSource.CreateLinkedTokenSource(statusCancellation.Token, cancellation.Token);
+        _ = RunStatusLoopAsync(answer, new ChatStatusRotator(), statusLink.Token);
+
         // Measured from the first reasoning fragment to the first answer fragment, so the header
         // reports how long the model actually thought.
         var reasoningStopwatch = new Stopwatch();
@@ -1245,6 +1251,10 @@ public sealed partial class ChatViewModel : ViewModelBase
                 }
 
                 answer.AppendContent(fragment.Text);
+
+                // The first real text ends the wait; a joke next to an answer that is already
+                // arriving would only clutter the bubble.
+                answer.StatusText = null;
             }
 
             // Extract embedded adaptive cards once the stream is complete instead of on every
@@ -1278,6 +1288,10 @@ public sealed partial class ChatViewModel : ViewModelBase
         finally
         {
             answer.IsStreaming = false;
+            answer.StatusText = null;
+
+            statusCancellation.Cancel();
+            statusCancellation.Dispose();
 
             if (hasReasoning && !answer.IsReasoningComplete)
             {
@@ -1389,6 +1403,50 @@ public sealed partial class ChatViewModel : ViewModelBase
         if (_speech is not null)
         {
             await _speech.StopAsync().ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>
+    /// Shows a rotating, purely decorative status line while the answer is still being prepared.
+    /// </summary>
+    /// <remarks>
+    /// The first line appears only after <see cref="ChatStatusPhrases.FirstDelay"/> so a quick reply
+    /// never flickers, and the loop gives way to the reasoning header while the model thinks. The
+    /// texts are resolved per tick, so a culture switch mid-run changes the language of the next line.
+    /// </remarks>
+    /// <param name="answer">The bubble waiting for its first fragment.</param>
+    /// <param name="rotation">Rotation that picks the phrases without repeating one within a cycle.</param>
+    /// <param name="cancellationToken">Cancelled when the exchange ends, is stopped or switches session.</param>
+    /// <returns>A task that ends with the wait.</returns>
+    private async Task RunStatusLoopAsync(
+        ChatMessageItemViewModel answer,
+        ChatStatusRotator rotation,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            for (var index = 0; !cancellationToken.IsCancellationRequested; index++)
+            {
+                await Task.Delay(ChatStatusPhrases.DelayFor(index), cancellationToken).ConfigureAwait(true);
+
+                // The reasoning block already tells the user what is going on; a joke next to it
+                // would only compete with the honest "still thinking" header.
+                if (!answer.IsStreaming || answer.HasReasoning || answer.Content.Length > 0)
+                {
+                    return;
+                }
+
+                var kind = answer.IsToolRunning ? ChatStatusKind.Tool : ChatStatusKind.Waiting;
+                answer.StatusText = _localization[rotation.Next(kind)];
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The exchange ended or the user stopped it; nothing to clean up here.
+        }
+        finally
+        {
+            answer.StatusText = null;
         }
     }
 
