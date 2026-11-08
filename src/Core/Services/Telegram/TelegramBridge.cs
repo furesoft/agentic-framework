@@ -522,6 +522,8 @@ public sealed class TelegramBridge : ITelegramBridge
     /// Asking in the desktop is the primary path. When no dialog can be shown, the chat is told its
     /// own identifier instead, so the id can still be put on the list by hand. The question is asked
     /// once per chat at a time: a chat that keeps writing does not stack dialogs.
+    /// After a successful approval the triggering message is not answered by the model – it is only
+    /// the handshake that opened the dialog.
     /// </remarks>
     private async Task<bool> TryApproveUnknownChatAsync(
         ITelegramBotApi api,
@@ -659,6 +661,7 @@ public sealed class TelegramBridge : ITelegramBridge
         CancellationToken cancellationToken)
     {
         var channel = Channel;
+        var approvedNow = false;
 
         if (!channel.IsAllowed(message.ChatId))
         {
@@ -668,6 +671,7 @@ public sealed class TelegramBridge : ITelegramBridge
             }
 
             channel = Channel;
+            approvedNow = true;
         }
 
         switch (TelegramCommandParser.Parse(message))
@@ -715,6 +719,17 @@ public sealed class TelegramBridge : ITelegramBridge
                 }
 
                 return;
+        }
+
+        if (approvedNow)
+        {
+            // Die Nachricht, die die Freigabe ausgelöst hat, ist nur ein Handshake und
+            // geht nicht an das Modell – der Chat schreibt anschließend seine echte Frage.
+            _logger.LogInformation(
+                "Die Freigabenachricht des Telegram-Chats ({ChatId}) wird nicht an das Modell weitergeleitet.",
+                message.ChatId);
+
+            return;
         }
 
         await AnswerAsync(api, message, cancellationToken).ConfigureAwait(false);

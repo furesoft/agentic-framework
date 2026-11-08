@@ -638,7 +638,7 @@
   "Telegram.Text.Status": "State: {0}\nAgent: {1}\nMessages in this session: {2}\nApprovals: {3}",
   "Telegram.Text.NotAllowed": "This chat is not allowed. Chat id: <code>{0}</code> \u2013 please confirm the approval in the desktop.",
   "Telegram.Text.ApprovalDenied": "This chat is not allowed.",
-  "Telegram.Text.Approved": "This chat is approved now. Just keep writing.",
+  "Telegram.Text.Approved": "This chat is approved now. Please send your message again \u2013 approval messages are not forwarded to the model.",
   "Telegram.Text.NewSession": "New session started. Agent: {0}",
   "Telegram.Text.AgentList": "<b>Available agents</b>\n{0}\n\nSwitch with <code>/agent &lt;id&gt;</code>.",
   "Telegram.Text.AgentUnknown": "No agent found for \u201C{0}\u201D.",

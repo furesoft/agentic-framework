@@ -638,7 +638,7 @@
   "Telegram.Text.Status": "Zustand: {0}\nAgent: {1}\nNachrichten in dieser Sitzung: {2}\nFreigaben: {3}",
   "Telegram.Text.NotAllowed": "Dieser Chat ist nicht freigegeben. Chat-ID: <code>{0}</code> \u2013 bitte die Freigabe am Desktop best\u00E4tigen.",
   "Telegram.Text.ApprovalDenied": "Dieser Chat ist nicht freigegeben.",
-  "Telegram.Text.Approved": "Dieser Chat ist jetzt freigegeben. Du kannst direkt weiterschreiben.",
+  "Telegram.Text.Approved": "Dieser Chat ist jetzt freigegeben. Bitte die Nachricht erneut senden \u2013 Freigabenachrichten werden nicht an das Modell weitergeleitet.",
   "Telegram.Text.NewSession": "Neue Sitzung gestartet. Agent: {0}",
   "Telegram.Text.AgentList": "<b>Verf\u00FCgbare Agenten</b>\n{0}\n\nWechseln mit <code>/agent &lt;id&gt;</code>.",
   "Telegram.Text.AgentUnknown": "Kein Agent gefunden f\u00FCr \u201E{0}\u201C.",

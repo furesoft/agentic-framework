@@ -17,6 +17,7 @@
 | 2026-11-09 | TG-Discovery | Telegram-Kanal startet auch mit leerer Allow-List (Discovery-Modus); jeder fremde Chat bekommt genau einmal seine eigene Chat-ID als Absage, damit die Freigabe ohne Fremdwerkzeug eingetragen werden kann | ✅ |
 | 2026-11-09 | TG-Approval | Freigabe unbekannter Telegram-Chats per Desktop-Dialog statt Chat-ID-Absage; die Einstellungsseite listet freigegebene Chats mit Namen und Entzugs-Button statt eines ID-Textfelds | ✅ |
 | 2026-11-09 | BUG-Thread | `The calling thread cannot access this object…` behoben: Dialog-Prompts lesen keine Avalonia-Properties mehr aus Hintergrundthreads, Abbrüche schließen den Dialog über den Dispatcher | ✅ |
+| 2026-11-09 | TG-Approval-Shake | Die Nachricht, die die Chat-Freigabe auslöst, geht nicht mehr an das Modell – sie ist nur der Handshake für den Dialog | ✅ |
 | 2026-11-08 | TZ.1–TZ.4 | Zeitpläne in natürlicher Sprache: Parser, Baustein-Editor, Cron-Feld und eingebautes Plugin `Scheduling` | ✅ |
 | 2026-11-08 | TN.3 | Benachrichtigungszentrum: Verlauf im Tray-Menü und als Seite | ✅ |
 | 2026-11-08 | Global-Prompt | Eigene Anweisungen für alle Agenten: ein Freitextfeld in den Einstellungen, das jedem Agenten zusätzlich vor dessen eigenem Systemprompt mitgegeben wird (Antwortsprache, Stil, dauerhafte Vorgaben), inkl. „Vorlage einfügen" | ✅ |
@@ -179,6 +180,14 @@
   - PleasantUI-`ContentDialog` (5.3.1) hat **kein** `Title`-Property – die Überschrift ist ein `TextBlock` im `Content`-StackPanel; Buttons müssen **nach** dem Dialog erzeugt werden, weil sie `dialog.CloseAsync(result)` referenzieren.
   - `Dispatcher.UIThread.InvokeAsync(() => ShowAsync(...))` liefert bereits `Task<bool>` (der Dispatcher entpackt), ein zweites `await` würde auf `bool` laufen – genau der Compilerfehler CS1929.
   - Das Label des Entzugs-Buttons kommt als `RevokeLabel` aus dem Listeneintrag; eine `$parent[UserControl]`-Bindung auf das ViewModel wäre unnötig fragil.
+
+### [2026-11-09] TG-Approval-Shake – Freigabenachricht erreicht das Modell nicht
+
+**Status:** ✅ (Solution-Build 0 Fehler, 838 Tests grün, Lokalisierungs-Check grün)
+
+- **Dateien:** `src/Core/Services/Telegram/TelegramBridge.cs` (`HandleMessageAsync`: `approvedNow`-Flag, früher `return` vor `AnswerAsync`) · `de.json`/`en.json` (`Telegram.Text.Approved` umformuliert)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ 0 Fehler · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ 838/838 · `tools/Test-Localization.ps1` ✅ Exit 0
+- **Entscheidungen:** Nach erfolgreicher Freigabe läuft `HandleMessageAsync` weiter, damit Befehle (`/start`, `/status`, …) wie gewohnt lokal beantwortet werden; nur der `AnswerAsync`-Pfad – also der Weg zum Modell – wird für genau diese eine Nachricht übersprungen. Die Freigabeantwort sagt dem Chat jetzt, dass er die Nachricht erneut senden soll.
 
 ### [2026-11-09] BUG-Thread – Cross-Thread-Exception in den Freigabedialogen
 
