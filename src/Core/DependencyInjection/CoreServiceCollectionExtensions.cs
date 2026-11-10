@@ -161,6 +161,15 @@ public static class CoreServiceCollectionExtensions
         // Turns natural language or a builder choice into the cron expression that is persisted.
         services.AddSingleton<IScheduleExpressionParser, ScheduleExpressionParser>();
 
+        // Every request adds its reported tokens here, so the cost report plugin answers from
+        // stored numbers instead of recalculating a history it does not have.
+        services.TryAddSingleton<IUsageLog>(sp => new JsonUsageLog(
+            sp.GetRequiredService<IAppSettingsService>(),
+            logger: sp.GetService<ILogger<JsonUsageLog>>()));
+
+        // Developer tool data: the raw payloads of every tool call, kept in memory only.
+        services.TryAddSingleton<IToolCallLog>(static _ => new ToolCallLog());
+
         services.AddSingleton<ISemanticKernelService>(sp =>
         {
             var settingsService = sp.GetRequiredService<IAppSettingsService>();
@@ -173,7 +182,9 @@ public static class CoreServiceCollectionExtensions
                 sp.GetRequiredService<IChatAttachmentStore>(),
                 sp.GetService<ILocalizationService>(),
                 sp.GetService<IOcrService>(),
-                sp.GetService<IBarcodeService>());
+                sp.GetService<IBarcodeService>(),
+                sp.GetService<IUsageLog>(),
+                sp.GetService<IToolCallLog>());
 
             foreach (var (name, plugin) in BuiltInPlugins.Create(
                 settingsService,
@@ -193,6 +204,8 @@ public static class CoreServiceCollectionExtensions
                 barcode: sp.GetService<IBarcodeService>(),
                 programLauncher: sp.GetService<IProgramLauncher>(),
                 windowInput: sp.GetService<IWindowInputService>(),
+                usageLog: sp.GetService<IUsageLog>(),
+                metadata: sp.GetService<IModelMetadataSource>(),
                 supportsVision: () =>
                 {
                     var metadata = sp.GetService<IModelMetadataSource>();

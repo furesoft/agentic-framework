@@ -1,0 +1,126 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:pui="using:PleasantUI.Controls"
+             xmlns:loc="using:AvaloniaAgentWorkspace.App.Localization"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
+             x:Class="AvaloniaAgentWorkspace.App.Views.ToolInspectorView"
+             x:DataType="vm:ToolInspectorViewModel">
+
+    <!-- Payloads are shown verbatim: the page exists so a developer can see what a tool really
+         received and returned, so nothing is shortened here (the log already caps a payload at a
+         size that still fits a picture or a long list). -->
+    <ScrollViewer Padding="24">
+        <StackPanel Spacing="20" MaxWidth="1000" HorizontalAlignment="Left">
+
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding ListHeading}"
+                               FontSize="18"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding CountText}"
+                               Opacity="0.7"
+                               VerticalAlignment="Center" />
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <TextBox Width="320"
+                             Text="{Binding Filter, Mode=TwoWay}"
+                             Watermark="{Binding FilterLabel}" />
+                    <CheckBox Content="{Binding ShowOnlyFailuresLabel}"
+                              IsChecked="{Binding ShowOnlyFailures, Mode=TwoWay}" />
+                    <Button Content="{Binding ClearLabel}"
+                            Command="{Binding ClearCommand}"
+                            IsEnabled="{Binding HasEntries}" />
+                </StackPanel>
+
+                <TextBlock Text="{Binding EmptyState}"
+                           Opacity="0.5"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding ShowEmptyState}" />
+
+                <TextBlock Text="{Binding NoMatchState}"
+                           Opacity="0.5"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding ShowNoMatchState}" />
+
+                <ItemsControl ItemsSource="{Binding Entries}" IsVisible="{Binding HasEntries}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ToolInspectorItemViewModel">
+                            <pui:PleasantBorder Margin="0,0,0,8">
+                                <StackPanel Margin="12" Spacing="8">
+
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                        <StackPanel Grid.Column="0" Spacing="2">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Text="{Binding TimeText}"
+                                                           FontSize="12"
+                                                           Opacity="0.6"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding DateText}"
+                                                           FontSize="12"
+                                                           Opacity="0.6"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding StateText}"
+                                                           FontSize="12"
+                                                           Opacity="0.8"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <SelectableTextBlock Text="{Binding FunctionName}"
+                                                                 FontWeight="SemiBold"
+                                                                 FontFamily="Consolas,Menlo,monospace"
+                                                                 TextWrapping="Wrap" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Right">
+                                            <TextBlock Text="{Binding DurationText}"
+                                                       FontSize="12"
+                                                       Opacity="0.6"
+                                                       HorizontalAlignment="Right" />
+                                            <TextBlock Text="{Binding SessionText}"
+                                                       FontSize="12"
+                                                       Opacity="0.6"
+                                                       MaxWidth="240"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       HorizontalAlignment="Right" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{loc:Localize DevTools.Arguments}"
+                                                   FontSize="12"
+                                                   Opacity="0.6" />
+                                        <SelectableTextBlock Text="{Binding Arguments}"
+                                                             FontSize="12"
+                                                             FontFamily="Consolas,Menlo,monospace"
+                                                             TextWrapping="Wrap" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="2" IsVisible="{Binding HasResult}">
+                                        <TextBlock Text="{loc:Localize DevTools.Result}"
+                                                   FontSize="12"
+                                                   Opacity="0.6" />
+                                        <SelectableTextBlock Text="{Binding Result}"
+                                                             FontSize="12"
+                                                             FontFamily="Consolas,Menlo,monospace"
+                                                             TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </pui:PleasantBorder>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

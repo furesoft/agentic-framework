@@ -207,6 +207,13 @@ public partial class App : Application
         services.AddSingleton<PluginMarketplaceViewModel>();
         services.AddSingleton<PluginManagerViewModel>();
         services.AddSingleton<McpServersViewModel>();
+
+        // Built explicitly: the dispatcher is optional, and the log must be the one the kernel writes.
+        services.AddSingleton(sp => new ToolInspectorViewModel(
+            sp.GetRequiredService<IToolCallLog>(),
+            sp.GetRequiredService<ILocalizationService>(),
+            sp.GetService<IUiThreadDispatcher>()));
+
         services.AddSingleton<TriggersViewModel>();
         services.AddSingleton<TelegramViewModel>();
         services.AddSingleton<NotificationsViewModel>();

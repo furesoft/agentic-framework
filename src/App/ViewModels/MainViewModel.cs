@@ -13,6 +13,7 @@ public sealed class MainViewModel : ViewModelBase
     private readonly IPluginUiRegistry _pluginUiRegistry;
 
     /// <param name="marketplace">Page of the plugin marketplace.</param>
+    /// <param name="toolInspector">Developer page of the recorded tool calls.</param>
     public MainViewModel(
         ChatViewModel chat,
         AgentEditorViewModel agentEditor,
@@ -25,6 +26,7 @@ public sealed class MainViewModel : ViewModelBase
         NotificationsViewModel notifications,
         SettingsViewModel settings,
         ToolApprovalsViewModel toolApprovals,
+        ToolInspectorViewModel toolInspector,
         IPluginUiRegistry pluginUiRegistry)
     {
         ArgumentNullException.ThrowIfNull(chat);
@@ -38,6 +40,7 @@ public sealed class MainViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(notifications);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(toolApprovals);
+        ArgumentNullException.ThrowIfNull(toolInspector);
         ArgumentNullException.ThrowIfNull(pluginUiRegistry);
 
         ChatPage = chat;
@@ -51,6 +54,7 @@ public sealed class MainViewModel : ViewModelBase
         NotificationsPage = notifications;
         SettingsPage = settings;
         ToolApprovalsPage = toolApprovals;
+        ToolInspectorPage = toolInspector;
 
         _pluginUiRegistry = pluginUiRegistry;
         PluginPages = pluginUiRegistry.Pages;
@@ -95,6 +99,9 @@ public sealed class MainViewModel : ViewModelBase
 
     /// <summary>Page of the tool approval settings, a sub page of the settings.</summary>
     public ToolApprovalsViewModel ToolApprovalsPage { get; }
+
+    /// <summary>Developer page that shows the raw payloads of the recorded tool calls.</summary>
+    public ToolInspectorViewModel ToolInspectorPage { get; }
 
     /// <summary>
     /// Navigation pages the loaded plugins contribute. The window builds the navigation entries

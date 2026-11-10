@@ -26,8 +26,15 @@ public static class ToolActivityFormatter
 
     /// <summary>Formats the arguments of a call as one-line JSON.</summary>
     /// <param name="arguments">The arguments the model passed to the function.</param>
+    /// <param name="maxLength">
+    /// Character budget; defaults to <see cref="MaxTextLength"/>. The developer inspector asks for
+    /// <see cref="Models.ToolCallLogEntry.MaxPayloadCharacters"/> because it shows the payload itself
+    /// instead of a preview inside a chat bubble.
+    /// </param>
     /// <returns>Compact JSON, or an empty string when there are none.</returns>
-    public static string FormatArguments(IEnumerable<KeyValuePair<string, object?>>? arguments)
+    public static string FormatArguments(
+        IEnumerable<KeyValuePair<string, object?>>? arguments,
+        int maxLength = MaxTextLength)
     {
         if (arguments is null)
         {
@@ -48,20 +55,25 @@ public static class ToolActivityFormatter
 
         try
         {
-            return Shorten(JsonSerializer.Serialize(map, Options));
+            return Shorten(JsonSerializer.Serialize(map, Options), maxLength);
         }
         catch (NotSupportedException)
         {
             // A tool argument the serializer cannot express must not break the call; the names
             // alone still tell the user which function ran with what.
-            return Shorten(string.Join(", ", map.Keys));
+            return Shorten(string.Join(", ", map.Keys), maxLength);
         }
     }
 
     /// <summary>Formats the value a function returned as text.</summary>
     /// <param name="value">The value of the function result, or <see langword="null"/>.</param>
-    /// <returns>The value as text, shortened to <see cref="MaxTextLength"/>.</returns>
-    public static string FormatResult(object? value)
+    /// <param name="maxLength">
+    /// Character budget; defaults to <see cref="MaxTextLength"/>. Pass
+    /// <see cref="Models.ToolCallLogEntry.MaxPayloadCharacters"/> to keep the full payload for the
+    /// developer inspector.
+    /// </param>
+    /// <returns>The value as text, shortened to <paramref name="maxLength"/>.</returns>
+    public static string FormatResult(object? value, int maxLength = MaxTextLength)
     {
         switch (value)
         {
@@ -69,16 +81,16 @@ public static class ToolActivityFormatter
                 return string.Empty;
 
             case string text:
-                return Shorten(text);
+                return Shorten(text, maxLength);
 
             default:
                 try
                 {
-                    return Shorten(JsonSerializer.Serialize(value, Options));
+                    return Shorten(JsonSerializer.Serialize(value, Options), maxLength);
                 }
                 catch (NotSupportedException)
                 {
-                    return Shorten(value.ToString() ?? string.Empty);
+                    return Shorten(value.ToString() ?? string.Empty, maxLength);
                 }
         }
     }

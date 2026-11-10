@@ -386,6 +386,23 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **Persistenz:** `ChatMessageModel.ToolCalls` (`ToolCallRecord`) wird über `ChatMessageItemViewModel.ToModel()` gefüllt und beim Sitzungswechsel mit `RestoreToolCall` wieder aufgebaut; wiederhergestellte Aufrufe gelten immer als beendet und haben keine Dauer.
 - **i18n-Falle:** `Chat.ToolCall.Result` hat Formatargumente (`{0}`/`{1}`) für den Systemhinweis und taugt **nicht** als Beschriftung – dafür gibt es `Chat.ToolCall.ResultLabel`.
 
+## Kostenbericht & Nutzungsprotokoll (MP.12)
+
+- **Kette:** `SemanticKernelService` liest `response.Metadata` (bzw. bei `StreamAsync` das akkumulierte `ChatTokenUsage`) und ruft `RecordUsage(...)` → `IUsageLog.Record(UsageLogEntry)` → `JsonUsageLog` (`{DataDirectory}/usage-log.json`, Ringpuffer `MaxEntries = 2000`, atomar über `.tmp` + `File.Move`, kaputte Datei ⇒ leeres Protokoll).
+- **Aggregation:** `CostReportBuilder.Build(entries, period, now, pricing)` liefert `CostReport` mit Summen plus `ByAgent`/`ByModel` (Gruppen nach `TotalTokens` **absteigend**, Gleichstand nach Key – nie Einfügereihenfolge erwarten).
+- **Preis-Semantik (wichtig):** `ModelPricing.EstimateCost` gibt `null` zurück, sobald eine Seite keinen Preis hat – **niemals 0**. Lokale Provider (LM Studio, Ollama) haben gar keinen Preis: sie zählen in `LocalRequests`, **nicht** in `UnknownCostRequests`. Deshalb muss der Aufrufer lokale Einträge **vor** dem Preisversuch überspringen (`continue`), sonst wird jeder lokale Request fälschlich als „Preis unbekannt" gezählt.
+- **Formatter:** `CostReportFormatter.ToMarkdown`/`ToCsv`; `KeyPrefix = "CostReport."`. Fehlende Lokalisierung erkennt der Formatter daran, dass der Wert **gleich dem Schlüssel** ist (die Lokalisierung gibt bei fehlendem Key den Key zurück).
+- **Zeitraum:** `UsagePeriods` (`Today`/`Week`/`Month`/`All`, akzeptiert auch `heute`/`woche`/`7d`/`30d`/`total`); `StartOf` = lokale Mitternacht.
+- **Plugin:** `CostReport` mit `get_cost_report(period)` (nur eigener Speicher) und `export_cost_report(period, format)` (braucht `FileSystem`). Exportdatei `cost-report-{yyyyMMdd-HHmmss}.{ext}`, UTF-8 ohne BOM.
+- **i18n:** Zeitraumname setzt sich als `"PeriodName." + period` (CamelCase!) zusammen – `UsagePeriod.Today` ⇒ `CostReport.PeriodName.Today`.
+
+## Tool Execution Inspector (5.6)
+
+- **Kette:** `ToolActivityCaptureFilter` → `IToolCallLog.Start(...)`/`Complete(...)` → `ToolCallLog` (rein im Speicher, Ringpuffer `DefaultMaxEntries = 500`). Die Chat-Akkordeons (5.4) und der Inspector teilen sich denselben Filter, aber **verschiedene** Senken: `ToolActivityScope` (persistiert in `chat-sessions.json`) vs. `IToolCallLog` (nur Debugging, kein IO – enthält rohe Argumente/Ergebnisse und wäre als Datei ein Leck-Risiko).
+- **Payloads:** `ToolActivityFormatter.FormatArguments`/`FormatResult` serialisieren als JSON; der Log deckelt bei `ToolCallLogEntry.MaxPayloadCharacters = 20_000`, die Anzeige kürzt auf 4 000.
+- **UI:** `ToolInspectorViewModel` (Filter + „nur Fehlschläge") → `ToolInspectorItemViewModel` → `ToolInspectorView.axaml`; Navigationseintrag `Nav.DevTools` mit `MaterialIcons.BugOutline`. Updates kommen über `IUiThreadDispatcher`, weil `Complete(...)` aus dem Kernel-Thread kommt.
+- **Gotcha:** `Complete(Guid, …)` ersetzt **in place** und feuert `EntriesChanged` nur, wenn die Id existiert – ein bereits herausgerollter Eintrag (Ringpuffer) verschwindet stillschweigend.
+
 ## Werkzeugaufruf als Text (TextualToolCall)
 - **Problem:** Lokale Modelle schreiben den Aufruf manchmal in die Antwort, statt `tool_calls` zu liefern (`{ "name": "Window_screenshot", "arguments": { "monitor": 0 } }`). SK sieht dann keinen `FunctionCallContent`, nichts wird ausgeführt und der Benutzer bekommt rohes JSON.
 - **Erkennung:** `TextualToolCallParser.TryParse` (in `Core/Services/TextualToolCall.cs`) akzeptiert flaches `name`/`arguments`, verschachteltes `function.name`, ```` ```json ````-Zäune und `<tool_call>…</tool_call>`. Geprüft wird nur der **Anfang** der Antwort – ein Aufruf hinter erklärendem Text bleibt Text.

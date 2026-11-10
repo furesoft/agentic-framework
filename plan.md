@@ -71,34 +71,12 @@ AvaloniaAgentWorkspace/
 
 ---
 
-## ✅ Phase MP: Modell-Provider (LM Studio, OpenRouter, weitere)
-
-> **Ausgangslage:** Provider sind als **Profile** modelliert (`ModelProviderKind`, `ModelProviderProfile`, `IModelProviderCatalog`, siehe MP.1–MP.3 in `implemented.md`); der Kernel wird aus dem aktiven Profil gebaut. Die Kostenanzeige (MP.10) ist umgesetzt, offen ist nur noch der Kostenbericht (MP.12).
-> **Zurückgestellt (bewusst übersprungen):** **MP.4** (API-Keys per DPAPI verschlüsselt ablegen) → Profil hat bereits `ApiKeyProtected`, `ApiKey` ist `[JsonIgnore]`; Keys werden heute **gar nicht persistiert** und müssen nach jedem Start neu eingegeben werden. Siehe `implemented.md`.
-> **Entscheidung:** Da LM Studio, Ollama und OpenRouter OpenAI-kompatibel sind, bleibt **ein** Connector ausreichend – kein zusätzliches Paket. **Azure OpenAI ist bewusst nicht Teil dieser Phase** (eigener Connector + Deployment-/`ApiVersion`-Semantik → separater Task bei Bedarf).
-> **OpenRouter-Besonderheit:** benötigt echten API-Key; `HTTP-Referer`/`X-Title`-Header sind für die Attribution empfohlen (seit MP.3 automatisch gesetzt).
-> **Modell-Katalog (MP.5, erledigt):** `IModelCatalogService.GetModelsAsync` liefert Id/Caption/Owner; **Token-Preise** werden mitgelesen, aber nur OpenRouter publiziert sie (`pricing.prompt`/`completion`/`request` pro Token) – LM Studio und Ollama liefern **keine** Preise, dort bleibt `Pricing` `null` (= unbekannt, nicht 0).
-
-| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
-|---|------|--------|----------|--------------|---------------------|
-| MP.12 | Kostenbericht: der Agent berichtet über die Kosten, die er verursacht hat | ☐ | P2 | MP.5 | Jeder Request schreibt seine Token-Nutzung (Prompt/Completion, Modell, Agent, Sitzung, Zeitpunkt) in ein Nutzungsprotokoll mit begrenzter Länge · ein eingebautes Kernel-Plugin `CostReport` stellt `get_cost_report(period)` bereit: Summen je Zeitraum, Agent und Modell inklusive Anzahl Requests · lokale Modelle erscheinen als „lokal (keine Kostenangabe)" und werden nicht mit 0 gerechnet · der Agent erzeugt den Bericht auf Anfrage im Chat als Markdown-Tabelle bzw. Adaptive Card, exportierbar als CSV/Markdown · Schätzungen sind als solche gekennzeichnet, fehlende Preise werden nicht als 0 gerechnet · Summen stammen aus den gespeicherten Nutzungsdaten, nicht aus einer Neuberechnung · alle Texte lokalisiert · Tests für Aggregation und Zeitraumfilter grün |
-
----
-
 ## ✅ Phase 4: Agent Builder & Prompt Builder
 
 | # | Task | Status | Priority | Dependencies | Acceptance Criteria |
 |---|------|--------|----------|--------------|---------------------|
 | 4.7 | Prompt A/B Testing Workbench | ☐ | P2 | 4.2 | Compare 2 agents side-by-side |
 | 4.9 | Selbstkonfiguration: Agent ändert seine eigene Konfiguration per Semantic-Kernel-Plugin – nur nach Bestätigung | ☐ | P1 | 4.2, 5.4 | Das eingebaute Kernel-Plugin `AgentConfig` stellt dem Modell Funktionen wie `get_configuration`, `propose_change` und `apply_change` bereit (Name/Beschreibung, System-Prompt, Modell, Temperatur, MaxTokens, aktivierte Plugins) · **jede** Änderung läuft über einen Bestätigungsdialog (`PleasantUI` `ContentDialog`) und wird **erst nach Zustimmung** gespeichert – ohne Zustimmung bleibt das Profil unverändert und das Modell erhält ein Ergebnisfeld „vom Benutzer abgelehnt" statt einer Ausnahme · der Dialog zeigt eine **Vorher/Nachher-Gegenüberstellung nur der geänderten Felder** samt Agent-Name, mit den Aktionen *Übernehmen* und *Verwerfen* · das Plugin kennt das Ziel ausschließlich über das aktuell im Chat gewählte Agent-Profil (kein Agent-Id-Parameter im Funktionsaufruf), Änderungsversuche ohne gewählten Agenten werden mit lokalisierter Fehlermeldung abgewiesen · Wertgrenzen werden geprüft (Temperatur 0–2, MaxTokens > 0, Modellname nicht leer, unbekannte Plugin-Namen werden gemeldet statt still übernommen) · die Änderung ist sofort wirksam (Ablauf über `IAgentConfigStore.Save` + `AgentsChanged`) und der Chat nutzt beim nächsten Request das aktualisierte Profil · Änderungen werden pro Sitzung protokolliert (Werkzeugname, Feld, alt → neu, Entscheidung) als Datenquelle für 5.4 · `Core` bleibt UI-frei: das Plugin hängt an einer Core-Schnittstelle, die `ContentDialog`-Implementierung liegt in `src/App` und wird per DI aufgelöst; ein Host ohne Dialog bekommt eine `Null`-Umsetzung, die jede Änderung ablehnt · alle Texte lokalisiert (neue `AgentConfig.*`/`AgentSelfEdit.*`-Keys) · Tests für Vorschlagserstellung, Grenzwertprüfung, Ablehnung/Akzeptanz, Persistenz **und automatischer Feldübernahme** grün · **Selbstkonfiguration wird bei jedem neuen Feature mitgedacht:** jedes neue Agent-Feld (z. B. Reasoning-Stufe MP.11, Sprachausgabe TS.2, Trigger-/Benachrichtigungsverhalten TR.1) wird in einer einzigen Feld-Registry (`AgentConfigFieldCatalog`) registriert und erscheint dadurch **ohne** Änderung am Plugin in `get_configuration`, im Vorschlag und im Bestätigungsdialog (Vorher/Nachher) · ein Test registriert ein neues Feld und weist nach, dass es vorgeschlagen, bestätigt und gespeichert wird · bleibt ein neues Feld absichtlich nicht selbstkonfigurierbar, wird das im `implemented.md`-Eintrag begründet |
-
----
-
-## ✅ Phase 5: Chat UI & Tool Execution
-
-| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
-|---|------|--------|----------|--------------|---------------------|
-| 5.6 | Tool Execution Inspector (DevTools panel) | ☐ | P1 | 5.4 | Shows raw JSON payloads |
 
 ---
 

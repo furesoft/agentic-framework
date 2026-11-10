@@ -48,6 +48,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     private readonly ILocalizationService? _localization;
     private readonly IOcrService? _ocr;
     private readonly IBarcodeService? _barcode;
+    private readonly IUsageLog? _usageLog;
+    private readonly IToolCallLog? _toolCallLog;
     private readonly BarcodeTextFormatter _barcodeFormatter;
     private readonly List<KernelPlugin> _plugins = [];
     private readonly Lock _sync = new();
@@ -96,6 +98,14 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     /// Optional barcode decoder. A QR code on a sent picture is decoded and appended as text for
     /// every model, because reading the modules of a code is not something a vision model does.
     /// </param>
+    /// <param name="usageLog">
+    /// Optional log of the reported token usage. Without it the request still answers, it just
+    /// leaves no entry that a later cost report could read.
+    /// </param>
+    /// <param name="toolCallLog">
+    /// Optional developer log of every tool call with its raw payloads, filled by the activity
+    /// capture filter that the kernel installs.
+    /// </param>
     public SemanticKernelService(
         IAppSettingsService settings,
         IModelProviderCatalog providers,
@@ -105,7 +115,9 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         IChatAttachmentStore? attachments = null,
         ILocalizationService? localization = null,
         IOcrService? ocr = null,
-        IBarcodeService? barcode = null)
+        IBarcodeService? barcode = null,
+        IUsageLog? usageLog = null,
+        IToolCallLog? toolCallLog = null)
     {
         _settings = settings;
         _providers = providers;
@@ -116,6 +128,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         _localization = localization;
         _ocr = ocr;
         _barcode = barcode;
+        _usageLog = usageLog;
+        _toolCallLog = toolCallLog;
         _barcodeFormatter = new BarcodeTextFormatter(localization);
 
         // A profile switch must not be hidden behind a stale kernel, and the service cannot know
@@ -254,6 +268,10 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                 .GetChatMessageContentAsync(chat, executionSettings, kernel, cancellationToken)
                 .ConfigureAwait(false);
 
+            // Every round is its own request against the provider, so each one leaves its own
+            // entry in the usage log instead of one blended number for the whole answer.
+            RecordUsage(agent, approvalContext, TokenUsageReader.Read(response.Metadata));
+
             var content = response.Content ?? string.Empty;
 
             if (round >= MaxTextualToolCallRounds
@@ -314,6 +332,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                     // a moment before the tool runs.
                     var held = new StringBuilder();
                     var holding = true;
+                    ChatTokenUsage? roundUsage = null;
 
                     await foreach (var chunk in chatService
                                        .GetStreamingChatMessageContentsAsync(
@@ -347,9 +366,12 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
                         // instead of a made-up one.
                         if (TokenUsageReader.Read(chunk.Metadata) is { } usage)
                         {
+                            roundUsage = ChatTokenUsage.Add(roundUsage, usage);
                             channel.Writer.TryWrite(new ChatStreamFragment(Usage: usage));
                         }
                     }
+
+                    RecordUsage(agent, approvalContext, roundUsage);
 
                     if (!holding)
                     {
@@ -488,7 +510,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
             // The order is the invocation order: the activity filter only observes and reports the
             // call, the approval filter then decides whether the tool runs at all, and the image
             // filter finally sees the result the tool produced.
-            builder.Services.AddSingleton<IFunctionInvocationFilter>(new ToolActivityCaptureFilter());
+            builder.Services.AddSingleton<IFunctionInvocationFilter>(new ToolActivityCaptureFilter(_toolCallLog));
 
             if (_toolApprovalFilter is not null)
             {
@@ -1142,4 +1164,43 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     /// <returns>The model identifier, possibly <see langword="null"/> when nothing is configured.</returns>
     private string? ResolveAnswerModel(AgentConfig? agent)
         => string.IsNullOrWhiteSpace(agent?.Model) ? _providers.ActiveProfile.Model : agent!.Model.Trim();
+
+    /// <summary>
+    /// Stores what the provider reported for one request, so a later cost report can answer from
+    /// stored numbers.
+    /// </summary>
+    /// <param name="agent">Agent of the request, or <see langword="null"/> for a plain chat.</param>
+    /// <param name="approvalContext">Approval context of the request, which carries the session id.</param>
+    /// <param name="usage">Reported usage, or <see langword="null"/> when the provider sent none.</param>
+    /// <remarks>
+    /// A provider that reports nothing simply leaves no entry: an entry with zero tokens would show
+    /// up as a free request in the report. Bookkeeping never fails the answer the user is waiting
+    /// for, so a broken log is downgraded to a warning.
+    /// </remarks>
+    private void RecordUsage(AgentConfig? agent, ToolApprovalContext? approvalContext, ChatTokenUsage? usage)
+    {
+        if (_usageLog is null || usage is null || usage.TotalTokens <= 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var profile = _providers.ActiveProfile;
+
+            _usageLog.Record(new UsageLogEntry(
+                DateTimeOffset.Now,
+                approvalContext?.SessionId,
+                agent?.Name,
+                ResolveAnswerModel(agent),
+                profile.DisplayNameOrKind,
+                profile.Descriptor.IsLocal,
+                usage.PromptTokens,
+                usage.CompletionTokens));
+        }
+        catch (Exception exception)
+        {
+            _logger?.LogWarning(exception, "The usage of the request could not be logged.");
+        }
+    }
 }

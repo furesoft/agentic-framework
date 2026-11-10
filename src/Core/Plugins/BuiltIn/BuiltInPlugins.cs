@@ -19,6 +19,7 @@ public static class BuiltInPlugins
     public const string SystemInfoPluginName = "SystemInfo";
     public const string WebScraperPluginName = "WebScraper";
     public const string UtcpBridgePluginName = UtcpBridgePlugin.PluginName;
+    public const string CostReportPluginName = CostReportPlugin.PluginName;
     public const string NotifyPluginName = NotifyPlugin.PluginName;
     public const string SchedulingPluginName = SchedulingPlugin.PluginName;
     public const string ClipboardPluginName = ClipboardPlugin.PluginName;
@@ -60,6 +61,7 @@ public static class BuiltInPlugins
         EnvironmentPluginName,
         OcrPluginName,
         QrCodePluginName,
+        CostReportPluginName,
         UtcpBridgePluginName,
     ];
 
@@ -72,7 +74,8 @@ public static class BuiltInPlugins
     /// process and git plugins are added when the host supplies their dependencies, because a
     /// headless host has neither a clipboard nor a desktop nor a repository. The program control
     /// plugin is always registered and reports a localized hint when no launcher or input service
-    /// was supplied.
+    /// was supplied. The cost report plugin follows the same rule: without a usage log it answers
+    /// with a localized hint instead of failing.
     /// </summary>
     public static IReadOnlyList<(string Name, object Plugin)> Create(
         IAppSettingsService settings,
@@ -92,7 +95,9 @@ public static class BuiltInPlugins
         Func<bool>? supportsVision = null,
         IBarcodeService? barcode = null,
         IProgramLauncher? programLauncher = null,
-        IWindowInputService? windowInput = null)
+        IWindowInputService? windowInput = null,
+        IUsageLog? usageLog = null,
+        IModelMetadataSource? metadata = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -141,6 +146,11 @@ public static class BuiltInPlugins
                 barcode,
                 localization,
                 ResolveAttachmentDirectory(settings))),
+            (CostReportPluginName, new CostReportPlugin(
+                usageLog,
+                metadata,
+                workspace,
+                localization)),
         };
 
         if (decisions is not null && localization is not null)
