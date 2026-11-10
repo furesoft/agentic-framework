@@ -168,10 +168,11 @@ public sealed class PluginPermissionServiceTests
     [InlineData("16", PluginPermission.Clipboard)]
     [InlineData("32", PluginPermission.Screen)]
     [InlineData("64", PluginPermission.Processes)]
-    [InlineData("127", PluginPermission.All)]
+    [InlineData("128", PluginPermission.Input)]
+    [InlineData("255", PluginPermission.All)]
 
-    // 128 is not a defined flag, so a hand-edited file cannot grant it.
-    [InlineData("128", PluginPermission.None)]
+    // 256 is not a defined flag, so a hand-edited file cannot grant it.
+    [InlineData("256", PluginPermission.None)]
     public void Parse_AcceptsFlagStringsAndFallsBackToNone(string? value, PluginPermission expected)
     {
         Assert.Equal(expected, PluginPermissions.Parse(value));
@@ -198,6 +199,7 @@ public sealed class PluginPermissionServiceTests
                 PluginPermission.Clipboard,
                 PluginPermission.Screen,
                 PluginPermission.Processes,
+                PluginPermission.Input,
             ],
             PluginPermissions.Split(PluginPermission.All));
 

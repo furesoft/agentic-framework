@@ -191,6 +191,8 @@ public static class CoreServiceCollectionExtensions
                 screenCapture: sp.GetService<IScreenCaptureService>(),
                 ocr: sp.GetService<IOcrService>(),
                 barcode: sp.GetService<IBarcodeService>(),
+                programLauncher: sp.GetService<IProgramLauncher>(),
+                windowInput: sp.GetService<IWindowInputService>(),
                 supportsVision: () =>
                 {
                     var metadata = sp.GetService<IModelMetadataSource>();

@@ -45,6 +45,13 @@ public enum PluginPermission
     /// <summary>The plugin enumerates running processes and reads their metadata.</summary>
     Processes = 64,
 
+    /// <summary>
+    /// The plugin simulates keyboard input and therefore types into whatever window has the focus.
+    /// Separate from <see cref="Screen"/> on purpose: reading the desktop and changing another
+    /// application are two very different levels of trust.
+    /// </summary>
+    Input = 128,
+
     /// <summary>Every capability currently defined; used by plugins that cannot enumerate their needs.</summary>
-    All = FileSystem | Network | System | Scheduling | Clipboard | Screen | Processes,
+    All = FileSystem | Network | System | Scheduling | Clipboard | Screen | Processes | Input,
 }

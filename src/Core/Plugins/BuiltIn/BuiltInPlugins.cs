@@ -24,6 +24,7 @@ public static class BuiltInPlugins
     public const string ClipboardPluginName = ClipboardPlugin.PluginName;
     public const string GitPluginName = GitPlugin.PluginName;
     public const string ProcessesPluginName = ProcessesPlugin.PluginName;
+    public const string ProgramControlPluginName = ProgramControlPlugin.PluginName;
     public const string InstalledProgramsPluginName = InstalledProgramsPlugin.PluginName;
     public const string NotesPluginName = NotesPlugin.PluginName;
     public const string WindowPluginName = WindowContextPlugin.PluginName;
@@ -50,6 +51,7 @@ public static class BuiltInPlugins
         ClipboardPluginName,
         GitPluginName,
         ProcessesPluginName,
+        ProgramControlPluginName,
         InstalledProgramsPluginName,
         NotesPluginName,
         WindowPluginName,
@@ -68,7 +70,9 @@ public static class BuiltInPlugins
     /// decision service and a localization source are supplied, and the scheduling plugin only when
     /// the host has a trigger service, so hosts without UI keep working. The clipboard, window,
     /// process and git plugins are added when the host supplies their dependencies, because a
-    /// headless host has neither a clipboard nor a desktop nor a repository.
+    /// headless host has neither a clipboard nor a desktop nor a repository. The program control
+    /// plugin is always registered and reports a localized hint when no launcher or input service
+    /// was supplied.
     /// </summary>
     public static IReadOnlyList<(string Name, object Plugin)> Create(
         IAppSettingsService settings,
@@ -86,7 +90,9 @@ public static class BuiltInPlugins
         IScreenCaptureService? screenCapture = null,
         IOcrService? ocr = null,
         Func<bool>? supportsVision = null,
-        IBarcodeService? barcode = null)
+        IBarcodeService? barcode = null,
+        IProgramLauncher? programLauncher = null,
+        IWindowInputService? windowInput = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -106,6 +112,11 @@ public static class BuiltInPlugins
                 localization,
                 uiDispatcher)),
             (ProcessesPluginName, new ProcessesPlugin(processes, localization)),
+            (ProgramControlPluginName, new ProgramControlPlugin(
+                programLauncher,
+                windowInput,
+                windows,
+                localization)),
             (InstalledProgramsPluginName, new InstalledProgramsPlugin(installedPrograms, localization)),
             (GitPluginName, new GitPlugin(workspace, localization)),
             (NotesPluginName, new NotesPlugin(

@@ -145,6 +145,11 @@ public partial class App : Application
         services.AddSingleton<IWindowEnumerator, Win32WindowEnumerator>();
         services.AddSingleton<IScreenCaptureService, Win32ScreenCaptureService>();
 
+        // Starting programs and typing into them is desktop automation as well, but a destructive
+        // one: the core hands the work to these implementations so the plugin never touches Win32.
+        services.AddSingleton<IProgramLauncher, WindowsProgramLauncher>();
+        services.AddSingleton<IWindowInputService, Win32WindowInputService>();
+
         // File dialogs need the main window, so the core no-op picker is replaced here.
         services.AddSingleton<IFilePickerService, AvaloniaFilePickerService>();
 

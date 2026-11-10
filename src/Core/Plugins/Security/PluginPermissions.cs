@@ -23,6 +23,7 @@ public static class PluginPermissions
         PluginPermission.Clipboard,
         PluginPermission.Screen,
         PluginPermission.Processes,
+        PluginPermission.Input,
     ];
 
     /// <summary>
