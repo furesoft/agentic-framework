@@ -214,6 +214,14 @@ public partial class App : Application
             sp.GetRequiredService<ILocalizationService>(),
             sp.GetService<IUiThreadDispatcher>()));
 
+        // Built explicitly as well: prices are optional (a fresh install may not have the model
+        // database yet) and the ledger is only updated from the answering thread.
+        services.AddSingleton(sp => new CostDashboardViewModel(
+            sp.GetRequiredService<IUsageLog>(),
+            sp.GetService<IModelMetadataSource>(),
+            sp.GetRequiredService<ILocalizationService>(),
+            sp.GetService<IUiThreadDispatcher>()));
+
         services.AddSingleton<TriggersViewModel>();
         services.AddSingleton<TelegramViewModel>();
         services.AddSingleton<NotificationsViewModel>();

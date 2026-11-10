@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-12 | 8.6 | Token- & Kosten-Dashboard: eigene Seite zeigt Anfragen, Tokens (Prompt/Antwort) und geschätzte Kosten je Zeitraum (heute, Woche, Monat, gesamt) – gesamt sowie aufgeteilt nach Agent und Modell mit Balken relativ zur größten Zeile; Anfragen ohne bekannten Preis bleiben als unbekannt (`*`) sichtbar, lokale Modelle als „keine Kostenangabe" | ✅ |
 | 2026-11-12 | MP.12 | Kostenbericht: jede Anfrage landet in einem Nutzungsprotokoll (`usage-log.json`), das eingebaute Plugin `CostReport` beantwortet „was habe ich verbraucht" als Markdown- oder CSV-Bericht – je Zeitraum, Agent und Modell, mit Requests und Tokens; lokale Modelle erscheinen als „lokal (keine Kostenangabe)", fehlende Preise als unbekannt statt 0 | ✅ |
 | 2026-11-12 | 5.6 | Tool Execution Inspector (DevTools): eigene Seite zeigt jeden Werkzeugaufruf mit rohem Argument-JSON, Ergebnis, Dauer, Status und Sitzung, filterbar und auf Fehlschläge einschränkbar | ✅ |
 | 2026-11-10 | PLUGIN-PROGRAM-CONTROL | Eingebautes Plugin `ProgramControl`: `open_program` startet ein Programm über die Shell, `write_text_to_program` tippt Text per simulierten Tastatureingaben in ein Fenster; dafür das neue Recht `Input` | ✅ |
@@ -186,6 +187,13 @@
 ---
 
 ## Details
+
+### [2026-11-12] 8.6 – Token- & Kosten-Dashboard
+- **Status:** ✅
+- **Dateien:** `src/App/ViewModels/CostDashboardViewModel.cs` (neu), `src/App/ViewModels/CostDashboardGroupViewModel.cs` (neu), `src/App/ViewModels/UsagePeriodOption.cs` (neu), `src/App/Views/CostDashboardView.axaml`(+`.cs`) (neu), `src/App/ViewModels/MainViewModel.cs` (`CostDashboardPage`), `src/App/App.axaml.cs` (explizite Singleton-Fabrik), `src/App/Views/MainWindow.axaml` (`Nav.CostDashboard`, Icon `ChartBoxOutline`), `src/Core/Localization/Lang/{de,en}.json` (18 × `CostDashboard.*` + `Nav.CostDashboard`)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1362/1362, unverändert – siehe Entscheidungen) · `tools/Test-Localization.ps1` ✅ (697 referenzierte Schlüssel / 2 Kataloge)
+- **Entscheidungen:** Die Seite rechnet **nichts** selbst nach, sondern ruft `CostReportBuilder.Build` über `IUsageLog.Snapshot()` auf und formatiert nur das Ergebnis – Dashboard, Werkzeug `get_cost_report` und CSV-Export können damit nie unterschiedliche Zahlen zeigen. Kein Core-Code geändert. Der Zeitraum ist eine `ComboBox` über `UsagePeriodOption`-Werte statt einer Command-Reihe: die Auswahl überlebt so einen Sprachwechsel (Labels werden neu gebaut, die Auswahl wird über `Period` wiedergefunden) und bleibt per Tastatur bedienbar. Die Balken sind **relativ zur größten Zeile derselben Liste** (`BarWidth`, `FullBarWidth = 160`), nicht zum Periodentotal – sonst wäre bei vielen Agenten jede Zeile ein Haarstrich. `IModelMetadataSource` und `IUiThreadDispatcher` sind optionale Konstruktor-Parameter: eine frische Installation ohne Modelldatenbank zeigt „kein Preis bekannt" statt zu werfen, und die Log-Events kommen vom antwortenden Thread, während die gebundenen Collections der UI gehören. Bewusst **keine** neuen Tests: das Testprojekt referenziert `App` nicht (nur `Core`/`Telegram`), die Aggregation ist bereits in `CostReportBuilderTests`/`CostReportFormatterTests` abgedeckt.
+- **Gotchas:** `CostDashboardGroupViewModel`/`CostDashboardViewModel` sind in `App`, also vom Testprojekt aus **nicht** erreichbar – wer die Formatierung testen will, muesste sie nach `Core` ziehen. Unbekannte Preise erscheinen als `*`-Suffix **und** als zusätzliche Notiz (`UnknownCostNote`), lokale Modelle als eigener Hinweis – beide Notizen sind an `HasUnknownCostNote`/`HasLocalNote` gebunden, weil eine leere Zeile sonst als Zeilenumbruch sichtbar bleibt. Die Balkenfarbe ist ein Literal (`#3B82C4` / `#7A7A7A`), weil das Projekt keine `PleasantUI.*Brush`-Ressourcen verwendet (vorhandene Views nutzen ebenfalls Hex-Werte). `MaterialIcons.ChartBoxOutline` existiert in `PleasantUI.MaterialIcons` 5.2.2 – Namen vor dem Einsatz im Paket prüfen, statt zu raten.
 
 ### [2026-11-12] MP.12 – Kostenbericht & 5.6 – Tool Execution Inspector
 - **Status:** ✅

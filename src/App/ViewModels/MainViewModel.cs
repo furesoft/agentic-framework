@@ -14,6 +14,7 @@ public sealed class MainViewModel : ViewModelBase
 
     /// <param name="marketplace">Page of the plugin marketplace.</param>
     /// <param name="toolInspector">Developer page of the recorded tool calls.</param>
+    /// <param name="costDashboard">Page with the token and cost statistics.</param>
     public MainViewModel(
         ChatViewModel chat,
         AgentEditorViewModel agentEditor,
@@ -27,6 +28,7 @@ public sealed class MainViewModel : ViewModelBase
         SettingsViewModel settings,
         ToolApprovalsViewModel toolApprovals,
         ToolInspectorViewModel toolInspector,
+        CostDashboardViewModel costDashboard,
         IPluginUiRegistry pluginUiRegistry)
     {
         ArgumentNullException.ThrowIfNull(chat);
@@ -41,6 +43,7 @@ public sealed class MainViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(toolApprovals);
         ArgumentNullException.ThrowIfNull(toolInspector);
+        ArgumentNullException.ThrowIfNull(costDashboard);
         ArgumentNullException.ThrowIfNull(pluginUiRegistry);
 
         ChatPage = chat;
@@ -55,6 +58,7 @@ public sealed class MainViewModel : ViewModelBase
         SettingsPage = settings;
         ToolApprovalsPage = toolApprovals;
         ToolInspectorPage = toolInspector;
+        CostDashboardPage = costDashboard;
 
         _pluginUiRegistry = pluginUiRegistry;
         PluginPages = pluginUiRegistry.Pages;
@@ -102,6 +106,9 @@ public sealed class MainViewModel : ViewModelBase
 
     /// <summary>Developer page that shows the raw payloads of the recorded tool calls.</summary>
     public ToolInspectorViewModel ToolInspectorPage { get; }
+
+    /// <summary>Page that shows the token consumption and the estimated cost per period.</summary>
+    public CostDashboardViewModel CostDashboardPage { get; }
 
     /// <summary>
     /// Navigation pages the loaded plugins contribute. The window builds the navigation entries

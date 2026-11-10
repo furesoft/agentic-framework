@@ -1,0 +1,154 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:pui="using:PleasantUI.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
+             x:Class="AvaloniaAgentWorkspace.App.Views.CostDashboardView"
+             x:DataType="vm:CostDashboardViewModel">
+
+    <ScrollViewer Padding="24">
+        <StackPanel Spacing="20" MaxWidth="1000" HorizontalAlignment="Left">
+
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="{Binding PeriodLabel}"
+                           VerticalAlignment="Center"
+                           Opacity="0.7" />
+                <ComboBox ItemsSource="{Binding Periods}"
+                          SelectedItem="{Binding SelectedPeriod, Mode=TwoWay}"
+                          MinWidth="180" />
+                <TextBlock Text="{Binding CountText}"
+                           VerticalAlignment="Center"
+                           Opacity="0.6" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="{Binding TotalsHeading}" FontSize="18" FontWeight="SemiBold" />
+
+                <UniformGrid Columns="3" ColumnSpacing="12">
+                    <pui:PleasantBorder Margin="0,0,0,0">
+                        <StackPanel Margin="16" Spacing="4">
+                            <TextBlock Text="{Binding RequestsLabel}" FontSize="12" Opacity="0.6" />
+                            <TextBlock Text="{Binding RequestsText}" FontSize="24" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </pui:PleasantBorder>
+
+                    <pui:PleasantBorder>
+                        <StackPanel Margin="16" Spacing="4">
+                            <TextBlock Text="{Binding TokensLabel}" FontSize="12" Opacity="0.6" />
+                            <TextBlock Text="{Binding TokensText}" FontSize="24" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding TokensBreakdownText}" FontSize="12" Opacity="0.6" />
+                        </StackPanel>
+                    </pui:PleasantBorder>
+
+                    <pui:PleasantBorder>
+                        <StackPanel Margin="16" Spacing="4">
+                            <TextBlock Text="{Binding CostLabel}" FontSize="12" Opacity="0.6" />
+                            <TextBlock Text="{Binding CostText}" FontSize="24" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </pui:PleasantBorder>
+                </UniformGrid>
+
+                <!-- Both notes explain why a sum can look smaller than the request count suggests:
+                     an unpriced model and a local model must never silently read as zero. -->
+                <TextBlock Text="{Binding UnknownCostNote}"
+                           FontSize="12"
+                           Opacity="0.7"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding HasUnknownCostNote}" />
+                <TextBlock Text="{Binding LocalNote}"
+                           FontSize="12"
+                           Opacity="0.7"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding HasLocalNote}" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding EmptyState}"
+                       Opacity="0.5"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding ShowEmptyState}" />
+
+            <!-- By agent -->
+            <StackPanel Spacing="8" IsVisible="{Binding HasAgents}">
+                <TextBlock Text="{Binding ByAgentHeading}" FontSize="18" FontWeight="SemiBold" />
+
+                <ItemsControl ItemsSource="{Binding ByAgent}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CostDashboardGroupViewModel">
+                            <pui:PleasantBorder Margin="0,0,0,8">
+                                <StackPanel Margin="12" Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                        <StackPanel Grid.Column="0" Spacing="2">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding BreakdownText}" FontSize="12" Opacity="0.6" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Right">
+                                            <TextBlock Text="{Binding CostText}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                            <TextBlock Text="{Binding RequestsText}" FontSize="12" Opacity="0.6" HorizontalAlignment="Right" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Border Height="6"
+                                                Width="{Binding BarWidth}"
+                                                CornerRadius="3"
+                                                Background="#3B82C4"
+                                                VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding TokensText}"
+                                                   FontSize="12"
+                                                   Opacity="0.7"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </pui:PleasantBorder>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <!-- By model -->
+            <StackPanel Spacing="8" IsVisible="{Binding HasModels}">
+                <TextBlock Text="{Binding ByModelHeading}" FontSize="18" FontWeight="SemiBold" />
+
+                <ItemsControl ItemsSource="{Binding ByModel}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CostDashboardGroupViewModel">
+                            <pui:PleasantBorder Margin="0,0,0,8">
+                                <StackPanel Margin="12" Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                        <StackPanel Grid.Column="0" Spacing="2">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding BreakdownText}" FontSize="12" Opacity="0.6" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Right">
+                                            <TextBlock Text="{Binding CostText}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                            <TextBlock Text="{Binding RequestsText}" FontSize="12" Opacity="0.6" HorizontalAlignment="Right" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Border Height="6"
+                                                Width="{Binding BarWidth}"
+                                                CornerRadius="3"
+                                                Background="#7A7A7A"
+                                                VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding TokensText}"
+                                                   FontSize="12"
+                                                   Opacity="0.7"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </pui:PleasantBorder>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

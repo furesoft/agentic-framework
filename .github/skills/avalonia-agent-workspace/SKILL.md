@@ -403,6 +403,15 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **UI:** `ToolInspectorViewModel` (Filter + „nur Fehlschläge") → `ToolInspectorItemViewModel` → `ToolInspectorView.axaml`; Navigationseintrag `Nav.DevTools` mit `MaterialIcons.BugOutline`. Updates kommen über `IUiThreadDispatcher`, weil `Complete(...)` aus dem Kernel-Thread kommt.
 - **Gotcha:** `Complete(Guid, …)` ersetzt **in place** und feuert `EntriesChanged` nur, wenn die Id existiert – ein bereits herausgerollter Eintrag (Ringpuffer) verschwindet stillschweigend.
 
+## Kosten-Dashboard (8.6)
+
+- **Kette:** `CostDashboardViewModel` → `CostReportBuilder.Build(_log.Snapshot(), period, now, modelId => _metadata?.Find(modelId)?.Pricing)` → `CostDashboardGroupViewModel` (Zeilen) → `CostDashboardView.axaml`. Es wird **nichts** nachgerechnet: Dashboard, `get_cost_report` und CSV-Export zeigen zwangsläufig dieselben Zahlen.
+- **Zeitraumauswahl:** `ObservableCollection<UsagePeriodOption>` (`record` mit `Period` + `Label`) an einer `ComboBox`, nicht Command-Leiste – die Auswahl überlebt einen Sprachwechsel, weil `RebuildPeriods` die Labels neu baut und den Eintrag über `Period` wiedersucht.
+- **Balken:** `BarWidth = TotalTokens / max(TotalTokens der Liste) * FullBarWidth (160)` – relativ zur **größten Zeile der Liste**, nicht zum Periodentotal (sonst Haarstriche). Kein Chart-Paket, kein Converter.
+- **Optional:** `IModelMetadataSource` (fehlende Modelldatenbank ⇒ „kein Preis bekannt") und `IUiThreadDispatcher` (Log-Events kommen vom antwortenden Thread) sind optionale Ctor-Parameter; MS DI kann beides nicht auflösen ⇒ Registrierung als explizite Singleton-Fabrik in `App.axaml.cs`.
+- **Navigation:** `Nav.CostDashboard`, Icon `MaterialIcons.ChartBoxOutline` (`PleasantUI.MaterialIcons` 5.2.2).
+- **Gotcha:** Neue Seiten brauchen **drei** Stellen: `MainViewModel`-Ctor + Property, DI in `App.axaml.cs`, Navigationseintrag in `MainWindow.axaml` – fehlt eine, startet der DI-Container nicht (Ctor-Parameter ohne Registrierung) bzw. die Seite ist unsichtbar. Die App-ViewModels sind vom Testprojekt aus **nicht** erreichbar (nur `Core`/`Telegram` referenziert); Formatierung dort also nur über Core-Tests abdeckbar.
+
 ## Werkzeugaufruf als Text (TextualToolCall)
 - **Problem:** Lokale Modelle schreiben den Aufruf manchmal in die Antwort, statt `tool_calls` zu liefern (`{ "name": "Window_screenshot", "arguments": { "monitor": 0 } }`). SK sieht dann keinen `FunctionCallContent`, nichts wird ausgeführt und der Benutzer bekommt rohes JSON.
 - **Erkennung:** `TextualToolCallParser.TryParse` (in `Core/Services/TextualToolCall.cs`) akzeptiert flaches `name`/`arguments`, verschachteltes `function.name`, ```` ```json ````-Zäune und `<tool_call>…</tool_call>`. Geprüft wird nur der **Anfang** der Antwort – ein Aufruf hinter erklärendem Text bleibt Text.
