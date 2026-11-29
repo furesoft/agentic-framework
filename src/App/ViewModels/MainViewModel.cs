@@ -29,6 +29,7 @@ public sealed class MainViewModel : ViewModelBase
         ToolApprovalsViewModel toolApprovals,
         ToolInspectorViewModel toolInspector,
         CostDashboardViewModel costDashboard,
+                WorkflowsViewModel workflows,
         IPluginUiRegistry pluginUiRegistry)
     {
         ArgumentNullException.ThrowIfNull(chat);
@@ -44,6 +45,7 @@ public sealed class MainViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(toolApprovals);
         ArgumentNullException.ThrowIfNull(toolInspector);
         ArgumentNullException.ThrowIfNull(costDashboard);
+                ArgumentNullException.ThrowIfNull(workflows);
         ArgumentNullException.ThrowIfNull(pluginUiRegistry);
 
         ChatPage = chat;
@@ -59,6 +61,7 @@ public sealed class MainViewModel : ViewModelBase
         ToolApprovalsPage = toolApprovals;
         ToolInspectorPage = toolInspector;
         CostDashboardPage = costDashboard;
+        WorkflowsPage = workflows;
 
         _pluginUiRegistry = pluginUiRegistry;
         PluginPages = pluginUiRegistry.Pages;
@@ -109,6 +112,9 @@ public sealed class MainViewModel : ViewModelBase
 
     /// <summary>Page that shows the token consumption and the estimated cost per period.</summary>
     public CostDashboardViewModel CostDashboardPage { get; }
+
+        /// <summary>Page that manages agent pipelines.</summary>
+        public WorkflowsViewModel WorkflowsPage { get; }
 
     /// <summary>
     /// Navigation pages the loaded plugins contribute. The window builds the navigation entries

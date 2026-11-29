@@ -11,6 +11,7 @@ using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using AvaloniaAgentWorkspace.Core.Rag;
+using AvaloniaAgentWorkspace.Core.Workflows;
 using Microsoft.Extensions.Logging;
 
 namespace AvaloniaAgentWorkspace.Core.DependencyInjection;
@@ -204,6 +205,17 @@ public static class CoreServiceCollectionExtensions
                     sp.GetRequiredService<IEmbeddingService>(),
                     sp.GetRequiredService<RagIndexStore>(),
                     sp.GetService<ILogger<RagService>>()));
+
+                        // Workflows are stored next to the agents and run through the same kernel, so a step obeys
+                        // exactly the tool approvals and permissions of its agent.
+                        services.AddSingleton<IWorkflowStore>(sp => new JsonWorkflowStore(
+                    sp.GetRequiredService<IAppSettingsService>(),
+                    sp.GetService<ILogger<JsonWorkflowStore>>()));
+
+                        services.AddSingleton<IWorkflowService>(sp => new WorkflowService(
+                    sp.GetRequiredService<IAgentConfigStore>(),
+                    sp.GetRequiredService<ISemanticKernelService>(),
+                    sp.GetRequiredService<ILocalizationService>()));
 
         services.AddSingleton<ISemanticKernelService>(sp =>
         {

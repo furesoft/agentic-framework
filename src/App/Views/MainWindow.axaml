@@ -84,6 +84,15 @@
             </pui:NavigationViewItem.Content>
         </pui:NavigationViewItem>
 
+        <pui:NavigationViewItem x:Name="WorkflowsNavigationItem"
+                                Header="{loc:Localize Nav.Workflows}"
+                                Title="{loc:Localize Nav.Workflows}"
+                                Icon="{x:Static puiicons:MaterialIcons.SitemapOutline}">
+            <pui:NavigationViewItem.Content>
+                <views:WorkflowsView DataContext="{Binding WorkflowsPage}" />
+            </pui:NavigationViewItem.Content>
+        </pui:NavigationViewItem>
+
         <pui:NavigationViewItem x:Name="AutomationsNavigationItem"
                                 Header="{loc:Localize Nav.Triggers}"
                                 Title="{loc:Localize Nav.Triggers}"

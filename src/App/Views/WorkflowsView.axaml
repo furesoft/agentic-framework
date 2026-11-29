@@ -1,0 +1,184 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:puiicons="using:PleasantUI"
+             x:Class="AvaloniaAgentWorkspace.App.Views.WorkflowsView"
+             x:DataType="vm:WorkflowsViewModel">
+
+    <Grid Margin="24" RowDefinitions="Auto,*" RowSpacing="16">
+        <StackPanel Grid.Row="0" Spacing="4">
+            <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="280,*" ColumnSpacing="24">
+            <Grid Grid.Column="0" RowDefinitions="*,Auto" RowSpacing="8">
+                <ListBox Grid.Row="0"
+                         ItemsSource="{Binding Workflows}"
+                         SelectedItem="{Binding SelectedWorkflow, Mode=TwoWay}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:WorkflowItemViewModel">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Description}"
+                                           FontSize="12"
+                                           Opacity="0.7"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                    <Button Content="{Binding NewLabel}" Command="{Binding NewWorkflowCommand}" />
+                    <Button Content="{Binding DeleteLabel}" Command="{Binding DeleteWorkflowCommand}" />
+                </StackPanel>
+            </Grid>
+
+            <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="16"
+                            MaxWidth="720"
+                            HorizontalAlignment="Left"
+                            IsEnabled="{Binding HasSelection}">
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding NameLabel}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding SelectedWorkflow.Name, Mode=TwoWay}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding DescriptionLabel}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding SelectedWorkflow.Description, Mode=TwoWay}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding AddStepLabel}"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="1"
+                                    Content="{Binding AddStepLabel}"
+                                    Command="{Binding AddStepCommand}" />
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding SelectedWorkflow.Steps}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:WorkflowStepItemViewModel">
+                                    <Border BorderThickness="0,0,0,1"
+                                            BorderBrush="#33808080"
+                                            Padding="0,8">
+                                        <Grid ColumnDefinitions="Auto,180,*,Auto" ColumnSpacing="8">
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding Position}"
+                                                       VerticalAlignment="Center"
+                                                       FontWeight="SemiBold" />
+
+                                            <ComboBox Grid.Column="1"
+                                                      HorizontalAlignment="Stretch"
+                                                      ItemsSource="{Binding Agents}"
+                                                      SelectedItem="{Binding SelectedAgent, Mode=TwoWay}">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:AgentChoiceOption">
+                                                        <TextBlock Text="{Binding Caption}" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+
+                                            <TextBox Grid.Column="2"
+                                                     Text="{Binding Instruction, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                     AcceptsReturn="True"
+                                                     TextWrapping="Wrap"
+                                                     MinHeight="60"
+                                                     VerticalContentAlignment="Top" />
+
+                                            <StackPanel Grid.Column="3"
+                                                        Orientation="Horizontal"
+                                                        Spacing="2"
+                                                        VerticalAlignment="Top">
+                                                <Button Command="{Binding MoveUpCommand}">
+                                                    <PathIcon Data="{x:Static puiicons:MaterialIcons.ChevronUp}" />
+                                                </Button>
+                                                <Button Command="{Binding MoveDownCommand}">
+                                                    <PathIcon Data="{x:Static puiicons:MaterialIcons.ChevronDown}" />
+                                                </Button>
+                                                <Button Command="{Binding RemoveCommand}">
+                                                    <PathIcon Data="{x:Static puiicons:MaterialIcons.DeleteOutline}" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <ItemsControl ItemsSource="{Binding ValidationIssues}"
+                                      IsVisible="{Binding HasValidationIssues}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <TextBlock Text="{Binding}"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{Binding RunInputLabel}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding RunInput, Mode=TwoWay}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 Height="90"
+                                 PlaceholderText="{Binding InstructionHint}"
+                                 VerticalContentAlignment="Top" />
+
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="{Binding RunLabel}" Command="{Binding RunWorkflowCommand}" />
+                            <Button Content="{Binding CancelLabel}"
+                                    Command="{Binding CancelRunCommand}"
+                                    IsVisible="{Binding IsRunning}" />
+                        </StackPanel>
+
+                        <TextBlock Text="{Binding RunStatus}"
+                                   IsVisible="{Binding HasRunStatus}"
+                                   Opacity="0.8"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{Binding ResultsLabel}" FontWeight="SemiBold" />
+                        <ItemsControl ItemsSource="{Binding RunResults}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:WorkflowResultItemViewModel">
+                                    <Border BorderThickness="1"
+                                            BorderBrush="#33808080"
+                                            CornerRadius="6"
+                                            Padding="10"
+                                            Margin="0,0,0,8">
+                                        <StackPanel Spacing="6">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Text="{Binding Position}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding AgentName}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding StatusText}" Opacity="0.7" />
+                                                <TextBlock Text="{Binding DurationText}" Opacity="0.5" />
+                                            </StackPanel>
+                                            <SelectableTextBlock Text="{Binding Output}"
+                                                                 IsVisible="{Binding HasOutput}"
+                                                                 TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Error}"
+                                                       IsVisible="{Binding HasError}"
+                                                       FontWeight="SemiBold"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

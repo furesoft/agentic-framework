@@ -105,7 +105,6 @@ AvaloniaAgentWorkspace/
 
 | # | Feature | Priority | Notes |
 |---|---------|----------|-------|
-| 8.1 | Multi-Agent Workflows / Agent Swarm | P1 | Pipeline: Agent A → B → C (setzt auf **Phase SA** auf: Delegation und Anzeige existieren dann bereits) |
 | 8.2 | Visual Graph Editor (NodeNetwork/PanAndZoom) | P2 | Drag-drop agent pipelines |
 
 ---

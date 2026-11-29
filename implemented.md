@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-29 | 8.1 | Workflows: Agenten als Pipeline A → B → C, jeder Schritt bekommt das Ergebnis des vorherigen, Verwaltung und Lauf auf einer eigenen Seite | ✅ |
 | 2026-11-29 | SA.4 | Agent-Editor: Subagenten freigeben (Mehrfachauswahl), Grenzen für Tiefe/Läufe/Timeout setzen, lokalisierte Validierung; ohne Freigabe sieht das Modell die Delegations-Werkzeuge nicht | ✅ |
 | 2026-11-29 | 8.4 | Lokales RAG: Wissensbasis indexiert Textordner im Prozess (Chunking, Embeddings über den aktiven Provider, Kosinus-Suche) mit Werkzeug `Knowledge` und Verwaltung in den Einstellungen | ✅ |
 | 2026-11-29 | UPDATE-RELEASE-NOTES | Release-Notizen des passenden GitHub-Releases vor der Installation im Update-Dialog anzeigen | ✅ |
@@ -3203,6 +3204,14 @@
 - **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx --no-restore` ✅ (0 Warnungen/0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1423 Tests, davon 14 neue) · `tools/Test-Localization.ps1` ✅ (756 referenzierte Schlüssel)
 - **Entscheidungen:** Delegation ist **opt-in**: `AgentFunctionSelector.IsPluginVisible` filtert `SubAgent` aus der Funktionsauswahl, solange `AllowedSubagentIds` leer ist – das Modell sieht die Werkzeuge dann gar nicht, statt bei jedem Versuch einen Fehler zu bekommen. Der Filter sitzt bewusst in Core und ist SK-frei, damit die Regel ohne Kernel testbar bleibt; die Kernel-Registrierung bleibt prozessweit. Grenzen und Meldungen liegen in `SubagentLimits`/`AgentSubagentValidator`, damit Editor, Selbstkonfiguration und Tests dieselbe Definition nutzen. Die Ziel-Auswahl sind Checkboxen über alle Agenten (der eigene ist erlaubt, Tiefe und Budget deckeln das), Änderungen persistieren sofort.
 - **Gotchas:** `NumericUpDown` begrenzt die Eingabe bereits und `ToModel` clampt zusätzlich – Validierungswarnungen erscheinen deshalb vor allem bei importierten Agenten-Karten oder handbearbeiteten JSON-Dateien. Verwaiste IDs werden gemeldet, **nicht** automatisch entfernt. `SubAgent` bleibt in `BuiltInPlugins.KnownNames`, sonst würden Agenten-Karten den Plugin-Namen als unbekannt markieren.
+- **Neue Pakete:** Keine.
+
+### [2026-11-29] 8.1 – Workflows (Agenten als Pipeline)
+- **Status:** ✅
+- **Dateien:** `src/Core/Workflows/{WorkflowDefinition,WorkflowRunStatus,WorkflowStepResult,WorkflowRunResult,WorkflowStepUpdate,WorkflowIssue,WorkflowPromptComposer,WorkflowValidator,WorkflowService,JsonWorkflowStore}.cs` (neu), `src/Core/Interfaces/{IWorkflowStore,IWorkflowService}.cs` (neu), `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/App/ViewModels/{WorkflowsViewModel,WorkflowItemViewModel,WorkflowStepItemViewModel,WorkflowResultItemViewModel,AgentChoiceOption}.cs` (neu), `src/App/Views/WorkflowsView.axaml`(+`.cs`) (neu), `src/App/ViewModels/MainViewModel.cs`, `src/App/Views/MainWindow.axaml`, `src/App/App.axaml.cs`, `src/Core/Localization/Lang/{de,en}.json`, `tests/AvaloniaAgentWorkspace.Tests/WorkflowTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx --no-restore` ✅ (0 Warnungen/0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1435 Tests, davon 12 neue) · `tools/Test-Localization.ps1` ✅ (772 referenzierte Schlüssel)
+- **Entscheidungen:** Eine Pipeline, kein Graph: `WorkflowDefinition` ist eine geordnete Liste von Schritten, jeder Schritt ist **ein** `SendAsync` an seinen Agenten. Der Prompt entsteht in `WorkflowPromptComposer` mit den Platzhaltern `{input}`/`{previous}`; benutzt ein Schritt keinen davon, wird die Eingabe (erster Schritt) bzw. das vorherige Ergebnis angehängt – sonst würde eine einfache Anweisung die Daten nie sehen. Ein fehlgeschlagener Schritt bricht den Lauf ab und markiert die restlichen als `Skipped`, damit kein halbwahres Ergebnis weiterläuft. Grenzen (max. 8 Schritte) und Meldungen liegen in `WorkflowValidator`; gespeichert wird `workflows.json` atomar über `.tmp`.
+- **Gotchas:** `IAgentConfigStore.AgentsChanged` kommt vom Thread-Pool – die Seite marshallt den Neuaufbau über `IUiThreadDispatcher`, sonst kracht die Bindung. Der Agenten-Picker nutzt `SelectedItem` auf `AgentChoiceOption` (kein Index-Binding), weil die Liste bei jeder Agentenänderung neu aufgebaut wird; die Auswahl wird über `AgentId` wiederhergestellt. `WorkflowsView` liegt wie alle Seiten als Instanz in `NavigationViewItem.Content`; fehlt der Eintrag in `MainViewModel`, startet der DI-Container nicht.
 - **Neue Pakete:** Keine.
 
 <!--

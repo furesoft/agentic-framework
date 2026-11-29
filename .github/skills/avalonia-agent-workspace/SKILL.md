@@ -114,6 +114,22 @@ Gotchas:
 - **Eine Lehre aus dem Test:** Der InMemory-Skip-Vergleich (Größe + Zeit) ist korrekt – schlägt er fehl, liegt meist die Indexdatei selbst im Scanbereich.
 - **Tests brauchen kein Modell:** `KeywordEmbeddingService` bildet Schlüsselwörter auf Achsen ab; Suche und Ranking sind damit deterministisch prüfbar.
 
+## Workflows (8.1 abgeschlossen)
+
+Eine Pipeline, kein Graph: `WorkflowDefinition` = Name + geordnete `WorkflowStep` (AgentId + Instruction). Jeder Schritt ist **ein** `ISemanticKernelService.SendAsync` an seinen Agenten – Werkzeug-Freigaben und Rechte gelten damit unverändert pro Schritt.
+
+- **Prompt:** `WorkflowPromptComposer.Compose` ersetzt `{input}` und `{previous}`. Benutzt ein Schritt keinen Platzhalter, wird die Eingabe (erster Schritt) bzw. das vorherige Ergebnis angehängt – sonst sähe eine einfache Anweisung die Daten nie.
+- **Abbruchverhalten:** Ein fehlgeschlagener Schritt stoppt den Lauf; die restlichen Schritte werden als `Skipped` gemeldet, nicht ausgeführt. `WorkflowRunResult.FinalOutput` liefert das letzte tatsächlich erzeugte Ergebnis.
+- **Grenzen:** `WorkflowValidator.MaxSteps = 8`, Pflichtfelder Name/Agent/Anweisung, unbekannte Agenten werden gemeldet. Die Meldungen (`Workflows.Validation.*`) liegen wie die Laufzeitfehler (`Workflows.Error.*`) in beiden Katalogen.
+- **Persistenz:** `JsonWorkflowStore` schreibt `workflows.json` im Datenverzeichnis, atomar über `.tmp`, und überspringt unveränderte Saves per JSON-Vergleich.
+- **UI:** Seite `WorkflowsView` (Navigation `Nav.Workflows`, Icon `SitemapOutline`): Liste, Editor mit Schritten (Agent-ComboBox, Anweisung, Hoch/Runter/Entfernen), Eingabefeld, Ausführen/Abbrechen und Ergebniskarten je Schritt.
+
+Gotchas:
+- **`IAgentConfigStore.AgentsChanged` kommt vom Thread-Pool** → die Seite baut ihre gebundenen Collections nur über `IUiThreadDispatcher` neu auf (gleiche Regel wie `TriggersViewModel`).
+- **Agent-Picker:** `SelectedItem` bindet auf `AgentChoiceOption`; die Liste wird bei jeder Agentenänderung neu erzeugt, die Auswahl wird über `AgentId` wiedergefunden (kein Index-Binding, kein `SelectedItem` auf Strings).
+- **Neue Seite = drei Stellen:** `MainViewModel`-Ctor + Property, DI in `App.axaml.cs`, `NavigationViewItem` in `MainWindow.axaml`. Fehlt eine, startet der Container nicht bzw. die Seite ist unsichtbar.
+- **Tests ohne Modell:** `EchoKernelService` gibt den Prompt als Antwort zurück, damit die Verkettung (Schritt 2 enthält die Ausgabe von Schritt 1) direkt prüfbar ist.
+
 ## Versionierung (GitVersion)
 
 Alle Projekte bekommen ihre Version aus `GitVersion.yml` (Repo-Root) über `Directory.Build.props` → `GitVersion.MsBuild` **6.8.2** (`PrivateAssets="all"`). Kein `<Version>` in den `.csproj`!

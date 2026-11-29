@@ -228,6 +228,16 @@ public partial class App : Application
         services.AddSingleton<TelegramViewModel>();
         services.AddSingleton<NotificationsViewModel>();
         services.AddSingleton<SettingsViewModel>();
+
+                // Built explicitly: the agent store raises its change event from a worker thread, so the
+                // page needs the UI dispatcher to rebuild its bound collections.
+                services.AddSingleton(sp => new WorkflowsViewModel(
+                    sp.GetRequiredService<IWorkflowStore>(),
+                    sp.GetRequiredService<IWorkflowService>(),
+                    sp.GetRequiredService<IAgentConfigStore>(),
+                    sp.GetRequiredService<ILocalizationService>(),
+                    sp.GetService<IUiThreadDispatcher>()));
+
         services.AddSingleton<ToolApprovalsViewModel>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
