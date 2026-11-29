@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Services;
 using Microsoft.SemanticKernel;
 
 namespace AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
@@ -62,6 +63,7 @@ public sealed class SubAgentPlugin
             Depth: 1,
             ParentMessage: null,
             ApprovalContext: null),
+            progress: SubagentRunScope.Progress,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return JsonSerializer.Serialize(new

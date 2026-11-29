@@ -42,6 +42,13 @@ public sealed class ChatMessageModel
 
     public List<ToolCallRecord> ToolCalls { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets the subagent runs started while this answer was being generated. The value
+    /// remains <see langword="null"/> for older messages and messages without subagent activity.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<SubagentRunRecord>? SubagentRuns { get; set; }
+
 
     /// <summary>
     /// Gets or sets the tokens the provider reported for the prompt of this exchange. Only an

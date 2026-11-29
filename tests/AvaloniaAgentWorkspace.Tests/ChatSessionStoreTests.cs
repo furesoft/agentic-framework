@@ -105,6 +105,120 @@ public sealed class ChatSessionStoreTests
     }
 
     [Fact]
+    public void SaveAndLoad_PreservesSubagentRunOrderNestingAndToolCalls()
+    {
+        var store = CreateStore(out var directory);
+
+        try
+        {
+            var parent = new SubagentRunRecord(
+                "parent",
+                null,
+                1,
+                "research",
+                "Research",
+                "Research the release",
+                SubagentRunStatus.Succeeded,
+                FixedCreatedAt,
+                FixedUpdatedAt,
+                TimeSpan.FromSeconds(4),
+                [new ToolActivity("Files.read_file", """{"path":"README.md"}""", ToolActivityState.Succeeded, "notes", TimeSpan.FromSeconds(1))],
+                new ChatTokenUsage(12, 8),
+                "Research complete");
+            var child = new SubagentRunRecord(
+                "child",
+                parent.Id,
+                2,
+                "writer",
+                "Writer",
+                "Summarize the findings",
+                SubagentRunStatus.Cancelled,
+                FixedCreatedAt.AddSeconds(1),
+                FixedUpdatedAt,
+                TimeSpan.FromSeconds(2),
+                [],
+                null,
+                "Cancelled");
+            var session = CreateSession();
+            session.Messages.Add(new ChatMessageModel
+            {
+                Role = ChatRole.Assistant,
+                Content = "Done",
+                SubagentRuns = [parent, child],
+            });
+
+            store.Save(CreateDocument(session));
+
+            var loaded = Assert.Single(store.Load().Sessions);
+            var runs = Assert.Single(loaded.Messages.Skip(1)).SubagentRuns;
+
+            Assert.NotNull(runs);
+            Assert.Equal(["parent", "child"], runs!.Select(run => run.Id));
+            Assert.Equal("parent", runs[1].ParentId);
+            Assert.Equal(2, runs[1].Depth);
+            Assert.Equal("Files.read_file", Assert.Single(runs[0].ToolCalls).FunctionName);
+            Assert.Equal(20, runs[0].TokenUsage?.TotalTokens);
+        }
+        finally
+        {
+            DeleteDirectory(directory);
+        }
+    }
+
+    [Fact]
+    public void Load_MarksRunningSubagentAsCancelled()
+    {
+        var store = CreateStore(out var directory);
+
+        try
+        {
+            var session = CreateSession();
+            session.Messages.Add(new ChatMessageModel
+            {
+                Role = ChatRole.Assistant,
+                SubagentRuns =
+                [
+                    new SubagentRunRecord(
+                        "running",
+                        null,
+                        1,
+                        "target",
+                        "Target",
+                        "Still working",
+                        SubagentRunStatus.Running,
+                        FixedCreatedAt,
+                        null,
+                        TimeSpan.FromSeconds(3),
+                        [],
+                        null,
+                        null),
+                ],
+            });
+            store.Save(CreateDocument(session));
+
+            var run = Assert.Single(Assert.Single(store.Load().Sessions).Messages.Skip(1).Single().SubagentRuns!);
+
+            Assert.Equal(SubagentRunStatus.Cancelled, run.Status);
+            Assert.NotNull(run.EndedAt);
+            Assert.Equal(TimeSpan.FromSeconds(3), run.Duration);
+        }
+        finally
+        {
+            DeleteDirectory(directory);
+        }
+    }
+
+    [Fact]
+    public void Serializer_LeavesSubagentRunsOmittedForLegacyMessages()
+    {
+        var json = ChatSessionSerializer.Serialize(CreateDocument(CreateSession()));
+
+        Assert.DoesNotContain("\"subagentRuns\"", json, StringComparison.Ordinal);
+        var message = Assert.Single(ChatSessionSerializer.Deserialize(json).Sessions[0].Messages);
+        Assert.Null(message.SubagentRuns);
+    }
+
+    [Fact]
     public void Load_ReturnsEmptyDocumentWhenFileIsMissing()
     {
         var store = CreateStore(out var directory);

@@ -82,6 +82,27 @@ public static class ChatSessionSerializer
 
             message.Content ??= string.Empty;
             message.ToolCalls ??= [];
+
+            if (message.SubagentRuns is { } runs)
+            {
+                for (var index = 0; index < runs.Count; index++)
+                {
+                    var run = runs[index];
+                    if (run.Status == SubagentRunStatus.Running)
+                    {
+                        runs[index] = run with
+                        {
+                            Status = SubagentRunStatus.Cancelled,
+                            EndedAt = run.EndedAt ?? DateTimeOffset.UtcNow,
+                        };
+                    }
+
+                    if (runs[index].ToolCalls is null)
+                    {
+                        runs[index] = runs[index] with { ToolCalls = [] };
+                    }
+                }
+            }
         }
 
         // Drop entries the deserializer produced as null; downstream code assumes a complete list.

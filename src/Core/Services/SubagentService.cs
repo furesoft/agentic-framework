@@ -55,22 +55,71 @@ public sealed class SubagentService : ISubagentService
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        using var implicitAnswerScope = SubagentRunScope.StateLocal.Value is null
+            ? SubagentRunScope.Begin(request.Caller.MaxSubagentsPerAnswer)
+            : null;
+
         var runId = Guid.NewGuid().ToString("N");
         var started = DateTimeOffset.UtcNow;
         var target = _store.Load().FirstOrDefault(
             agent => string.Equals(agent.Id, request.SubagentId, StringComparison.OrdinalIgnoreCase));
+        var parentId = SubagentRunScope.CurrentRunId;
+        var depth = parentId is null
+            ? Math.Max(1, request.Depth)
+            : Math.Max(request.Depth, SubagentRunScope.CurrentDepth + 1);
+        var toolCalls = new List<ToolActivity>();
+        var reportSync = new object();
+        var run = new SubagentRunRecord(
+            runId,
+            parentId,
+            depth,
+            target?.Id ?? request.SubagentId,
+            target?.Name ?? request.SubagentId,
+            request.Task,
+            SubagentRunStatus.Pending,
+            started,
+            null,
+            TimeSpan.Zero,
+            [],
+            null,
+            null);
+
+        void Report(
+            SubagentRunStatus status,
+            TimeSpan duration,
+            IReadOnlyList<ToolActivity> calls,
+            ChatTokenUsage? usage,
+            string? result,
+            bool completed)
+        {
+            lock (reportSync)
+            {
+                run = run with
+                {
+                    Status = status,
+                    Duration = duration,
+                    ToolCalls = calls,
+                    TokenUsage = usage,
+                    Result = result,
+                    EndedAt = completed ? DateTimeOffset.UtcNow : null,
+                };
+                progress?.Report(new SubagentRunUpdate(run));
+            }
+        }
+
+        IReadOnlyList<ToolActivity> SnapshotToolCalls()
+        {
+            lock (reportSync)
+            {
+                return [.. toolCalls];
+            }
+        }
 
         if (target is null)
         {
-            var result = new SubagentResult(
-                _localization["Subagent.Unknown"],
-                _localization["Subagent.Unknown"],
-                SubagentRunStatus.Failed,
-                TimeSpan.Zero,
-                [],
-                null);
-            progress?.Report(new SubagentRunUpdate(runId, SubagentRunStatus.Failed, TimeSpan.Zero, [], null, result.EndText));
-            return result;
+            var text = _localization["Subagent.Unknown"];
+            Report(SubagentRunStatus.Failed, TimeSpan.Zero, [], null, text, completed: true);
+            return new SubagentResult(text, text, SubagentRunStatus.Failed, TimeSpan.Zero, [], null);
         }
 
         var allowed = new HashSet<string>(
@@ -78,46 +127,28 @@ public sealed class SubagentService : ISubagentService
             StringComparer.OrdinalIgnoreCase);
         if (!allowed.Contains(target.Id))
         {
-            var result = new SubagentResult(
-                _localization["Subagent.NotAllowed"],
-                _localization["Subagent.NotAllowed"],
-                SubagentRunStatus.Failed,
-                TimeSpan.Zero,
-                [],
-                null);
-            progress?.Report(new SubagentRunUpdate(runId, SubagentRunStatus.Failed, TimeSpan.Zero, [], null, result.EndText));
-            return result;
+            var text = _localization["Subagent.NotAllowed"];
+            Report(SubagentRunStatus.Failed, TimeSpan.Zero, [], null, text, completed: true);
+            return new SubagentResult(text, text, SubagentRunStatus.Failed, TimeSpan.Zero, [], null);
         }
 
-        if (request.Depth >= request.Caller.MaxSubagentDepth)
+        if (depth >= request.Caller.MaxSubagentDepth)
         {
-            var result = new SubagentResult(
-                _localization["Subagent.MaxDepth"],
-                _localization["Subagent.MaxDepth"],
-                SubagentRunStatus.Failed,
-                TimeSpan.Zero,
-                [],
-                null);
-            progress?.Report(new SubagentRunUpdate(runId, SubagentRunStatus.Failed, TimeSpan.Zero, [], null, result.EndText));
-            return result;
+            var text = _localization["Subagent.MaxDepth"];
+            Report(SubagentRunStatus.Failed, TimeSpan.Zero, [], null, text, completed: true);
+            return new SubagentResult(text, text, SubagentRunStatus.Failed, TimeSpan.Zero, [], null);
         }
 
         if (!SubagentRunScope.TryReserve(request.Caller.MaxSubagentsPerAnswer))
         {
-            var result = new SubagentResult(
-                _localization["Subagent.Budget"],
-                _localization["Subagent.Budget"],
-                SubagentRunStatus.Failed,
-                TimeSpan.Zero,
-                [],
-                null);
-            progress?.Report(new SubagentRunUpdate(runId, SubagentRunStatus.Failed, TimeSpan.Zero, [], null, result.EndText));
-            return result;
+            var text = _localization["Subagent.Budget"];
+            Report(SubagentRunStatus.Failed, TimeSpan.Zero, [], null, text, completed: true);
+            return new SubagentResult(text, text, SubagentRunStatus.Failed, TimeSpan.Zero, [], null);
         }
 
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        var toolCalls = new List<ToolActivity>();
-        progress?.Report(new SubagentRunUpdate(runId, SubagentRunStatus.Running, TimeSpan.Zero, [], null, null));
+        using var runScope = SubagentRunScope.BeginRun(runId, depth);
+        Report(SubagentRunStatus.Running, TimeSpan.Zero, [], null, null, completed: false);
 
         using var timeout = new CancellationTokenSource(
             TimeSpan.FromSeconds(Math.Clamp(request.Caller.SubagentTimeoutSeconds, 1, 600)));
@@ -139,42 +170,31 @@ public sealed class SubagentService : ISubagentService
                 toolImages: null,
                 toolObserver: activity =>
                 {
-                    lock (toolCalls)
+                    lock (reportSync)
                     {
                         var index = toolCalls.FindIndex(call =>
                             call.FunctionName == activity.FunctionName
-                            && call.Arguments == activity.Arguments);
+                            && call.Arguments == activity.Arguments
+                            && call.State == ToolActivityState.Started);
                         if (index >= 0)
                             toolCalls[index] = activity;
                         else
                             toolCalls.Add(activity);
-                    }
 
-                    IReadOnlyList<ToolActivity> snapshot;
-                    lock (toolCalls)
-                        snapshot = [.. toolCalls];
-                    progress?.Report(new SubagentRunUpdate(
-                        runId,
-                        SubagentRunStatus.Running,
-                        stopwatch.Elapsed,
-                        snapshot,
-                        null,
-                        null));
+                        run = run with
+                        {
+                            Duration = stopwatch.Elapsed,
+                            ToolCalls = [.. toolCalls],
+                        };
+                        progress?.Report(new SubagentRunUpdate(run));
+                    }
                 }).ConfigureAwait(false);
 
             stopwatch.Stop();
-            IReadOnlyList<ToolActivity> completedCalls;
-            lock (toolCalls)
-                completedCalls = [.. toolCalls];
+            var completedCalls = SnapshotToolCalls();
 
             var summary = BuildSummary(text);
-            progress?.Report(new SubagentRunUpdate(
-                runId,
-                SubagentRunStatus.Succeeded,
-                stopwatch.Elapsed,
-                completedCalls,
-                null,
-                text));
+            Report(SubagentRunStatus.Succeeded, stopwatch.Elapsed, completedCalls, null, text, completed: true);
 
             return new SubagentResult(
                 text,
@@ -188,22 +208,25 @@ public sealed class SubagentService : ISubagentService
         {
             stopwatch.Stop();
             var text = _localization["Subagent.Timeout"];
-            progress?.Report(new SubagentRunUpdate(runId, SubagentRunStatus.Cancelled, stopwatch.Elapsed, [], null, text));
-            return new SubagentResult(text, text, SubagentRunStatus.Cancelled, stopwatch.Elapsed, [], null);
+            var completedCalls = SnapshotToolCalls();
+            Report(SubagentRunStatus.Cancelled, stopwatch.Elapsed, completedCalls, null, text, completed: true);
+            return new SubagentResult(text, text, SubagentRunStatus.Cancelled, stopwatch.Elapsed, completedCalls, null);
         }
         catch (OperationCanceledException)
         {
             stopwatch.Stop();
             var text = _localization["Subagent.Cancelled"];
-            progress?.Report(new SubagentRunUpdate(runId, SubagentRunStatus.Cancelled, stopwatch.Elapsed, [], null, text));
-            return new SubagentResult(text, text, SubagentRunStatus.Cancelled, stopwatch.Elapsed, [], null);
+            var completedCalls = SnapshotToolCalls();
+            Report(SubagentRunStatus.Cancelled, stopwatch.Elapsed, completedCalls, null, text, completed: true);
+            return new SubagentResult(text, text, SubagentRunStatus.Cancelled, stopwatch.Elapsed, completedCalls, null);
         }
         catch (Exception)
         {
             stopwatch.Stop();
             var text = _localization["Subagent.Failed"];
-            progress?.Report(new SubagentRunUpdate(runId, SubagentRunStatus.Failed, stopwatch.Elapsed, [], null, text));
-            return new SubagentResult(text, text, SubagentRunStatus.Failed, stopwatch.Elapsed, [], null);
+            var completedCalls = SnapshotToolCalls();
+            Report(SubagentRunStatus.Failed, stopwatch.Elapsed, completedCalls, null, text, completed: true);
+            return new SubagentResult(text, text, SubagentRunStatus.Failed, stopwatch.Elapsed, completedCalls, null);
         }
     }
 

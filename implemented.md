@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-29 | SA.2 | Persistenz und Live-Modell der Subagenten-Läufe pro Chatnachricht, inklusive Wiederherstellung und stabiler Parent-/Run-IDs | ✅ |
 | 2026-11-29 | DOTNET-11 | Upgrade auf .NET 11: alle Projekte/Plugins/Tests auf net11.0, Windows-App auf net11.0-windows, SDK 11.0.100, Preview-Sprachfeatures und Pkcs 11.0.0 | ✅ |
 | 2026-11-29 | SA.1 | Delegations-Vertrag und Ausführung: Kernel-Plugin `SubAgent`, erlaubte Agenten, Tiefe/Budget/Timeout und Live-Laufupdates in Core | ✅ |
 | 2026-11-29 | 4.9 | Selbstkonfiguration: Agent ändert seine Konfiguration nur nach bestätigtem PleasantUI-Dialog über das Kernel-Plugin `AgentConfig`, inklusive Feld-Registry, Validierung und Sitzungsprotokoll | ✅ |
@@ -2933,6 +2934,16 @@
   - **Kein `PleasantTitleBar`-Control:** `PleasantWindow` bringt Titelleiste, Caption-Buttons und (optional) Splashscreen selbst mit; `TitleContent`/`Subtitle` sind Properties des Fensters.
   - **`NavigationView` bringt kein Padding für den Content:** `PlaceholderView` und `SettingsView` brauchen ihr eigenes `Margin`/`Padding` (24), sonst klebt der Inhalt am Rand.
   - **`Nav.Header` ist entfallen:** Ohne `ListBox`-Kopfzeile gibt es keinen Header-Eintrag mehr – der Key wurde aus beiden Katalogen entfernt (Paritäts-Test bleibt grün).
+
+### [2026-11-29] SA.2 – Persistenz und Live-Modell der Subagenten-Läufe
+- **Status:** ✅
+- **Dateien:** `src/Core/Models/ChatMessageModel.cs`, `src/Core/Models/SubagentModels.cs`, `src/Core/Services/ChatSessionSerializer.cs`, `src/Core/Services/SubagentRunScope.cs`, `src/Core/Services/SubagentService.cs`, `src/Core/Plugins/BuiltIn/SubAgentPlugin.cs`, `src/App/ViewModels/ChatMessageItemViewModel.cs`, `src/App/ViewModels/ChatViewModel.cs`, `tests/AvaloniaAgentWorkspace.Tests/ChatSessionStoreTests.cs`, `tests/AvaloniaAgentWorkspace.Tests/SubagentServiceTests.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx --no-restore -warnaserror` ✅ (0 Warnungen) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1378 Tests) · `tools/Test-Localization.ps1` ✅ (717 referenzierte Keys, 2 Kataloge)
+- **Entscheidungen:** Lauf-Updates enthalten jeweils einen vollständigen `SubagentRunRecord` und werden anhand stabiler IDs in der Nachrichten-VM aktualisiert; `ParentId`/Tiefe bilden verschachtelte Aufrufe ab. Laufzustände werden während der Antwort persistiert, Summen bleiben berechnete ViewModel-Werte.
+- **Gotchas:** `SubagentRunScope` muss den vorherigen AsyncLocal-Wert einschließlich `null` beim Dispose wiederherstellen; ein Root-Budget darf Antworten nicht überleben. Deserialisierte `Running`-Runs werden als `Cancelled` mit Endzeit normalisiert.
+- **Neue Pakete:** Keine.
+
+---
 
 ### [2026-11-29] DOTNET-11 – Upgrade auf .NET 11
 - **Status:** ✅

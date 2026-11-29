@@ -1518,11 +1518,47 @@ public sealed partial class ChatViewModel : ViewModelBase
             });
         }
 
+        void ObserveSubagent(SubagentRunUpdate update)
+        {
+            void ApplyUpdate()
+            {
+                if (!Messages.Contains(answer))
+                {
+                    return;
+                }
+
+                answer.ApplySubagentRunUpdate(update);
+
+                if (session is not null && ReferenceEquals(session, ActiveSession))
+                {
+                    SyncSessionMessages(session);
+                    PersistSessions();
+                }
+            }
+
+            if (_uiDispatcher is null)
+            {
+                ApplyUpdate();
+                return;
+            }
+
+            _ = _uiDispatcher.InvokeAsync(() =>
+            {
+                ApplyUpdate();
+                return Task.CompletedTask;
+            });
+        }
+
         try
         {
+            var requestAgent = ResolveRequestAgent();
+            using var subagentScope = SubagentRunScope.Begin(
+                requestAgent?.MaxSubagentsPerAnswer ?? 5,
+                ObserveSubagent);
+
             await foreach (var fragment in _kernel.StreamAsync(
                 history,
-                ResolveRequestAgent(),
+                requestAgent,
                 cancellation.Token,
                 CreateToolApprovalContext(),
                 todoList: ActiveSession?.Todos,
@@ -2195,7 +2231,8 @@ public sealed partial class ChatViewModel : ViewModelBase
                 message.Usage,
                 message.EstimatedCost,
                 ResolveStoredImages(message),
-                message.AttachedText));
+                message.AttachedText,
+                subagentRuns: message.SubagentRuns));
 
             foreach (var call in message.ToolCalls ?? [])
             {

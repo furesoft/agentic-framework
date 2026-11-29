@@ -27,11 +27,64 @@ public sealed class SubagentServiceTests
 
         var result = await service.RunAsync(
             new SubagentRequest(caller, "target", "Investigate", 1, "parent"),
-            new Progress<SubagentRunUpdate>(updates.Add));
+            new RecordingProgress<SubagentRunUpdate>(updates.Add));
 
         Assert.Equal(SubagentRunStatus.Succeeded, result.Status);
         Assert.Equal("Subagent answer", result.EndText);
-        Assert.Contains(updates, update => update.Status == SubagentRunStatus.Succeeded);
+        Assert.Equal(
+            [SubagentRunStatus.Running, SubagentRunStatus.Succeeded],
+            updates.Select(update => update.Run.Status));
+        Assert.All(updates, update => Assert.Equal(updates[0].Run.Id, update.Run.Id));
+        Assert.NotNull(updates[^1].Run.EndedAt);
+        Assert.Equal("Investigate", updates[^1].Run.Task);
+    }
+
+    [Fact]
+    public async Task RunAsync_ReportsNestedRunWithParentAndExecutionDepth()
+    {
+        var caller = CreateCaller();
+        caller.MaxSubagentDepth = 3;
+        var service = new SubagentService(
+            new MemoryAgentStore([caller, CreateTarget()]),
+            new FakeSemanticKernelService("nested answer"),
+            new EchoLocalization());
+        var updates = new List<SubagentRunUpdate>();
+
+        using (SubagentRunScope.Begin(5))
+        using (SubagentRunScope.BeginRun("parent-run", 1))
+        {
+            await service.RunAsync(
+                new SubagentRequest(caller, "target", "Nested task", 1, null),
+                new RecordingProgress<SubagentRunUpdate>(updates.Add));
+        }
+
+        var run = updates[^1].Run;
+        Assert.Equal("parent-run", run.ParentId);
+        Assert.Equal(2, run.Depth);
+        Assert.Equal(SubagentRunStatus.Succeeded, run.Status);
+    }
+
+    [Fact]
+    public async Task RunAsync_ReportsThroughActiveRunScope()
+    {
+        var caller = CreateCaller();
+        var service = new SubagentService(
+            new MemoryAgentStore([caller, CreateTarget()]),
+            new FakeSemanticKernelService("answer"),
+            new EchoLocalization());
+        var updates = new List<SubagentRunUpdate>();
+
+        using (SubagentRunScope.Begin(5, updates.Add))
+        {
+            await service.RunAsync(
+                new SubagentRequest(caller, "target", "Task", 1, null),
+                SubagentRunScope.Progress);
+        }
+
+        Assert.Equal(
+            [SubagentRunStatus.Running, SubagentRunStatus.Succeeded],
+            updates.Select(update => update.Run.Status));
+        Assert.Single(updates.Select(update => update.Run.Id).Distinct());
     }
 
     [Fact]
@@ -71,6 +124,25 @@ public sealed class SubagentServiceTests
             var second = await service.RunAsync(new SubagentRequest(caller, "target", "Second", 1, null));
             Assert.Equal(SubagentRunStatus.Succeeded, first.Status);
             Assert.Equal(SubagentRunStatus.Failed, second.Status);
+        }
+    }
+
+    [Fact]
+    public void RunScope_RestoresRootStateAndDoesNotLeakBudgetAcrossAnswers()
+    {
+        using (SubagentRunScope.Begin(1))
+        {
+            Assert.True(SubagentRunScope.TryReserve(1));
+
+            using (SubagentRunScope.Begin(5))
+            {
+                Assert.False(SubagentRunScope.TryReserve(5));
+            }
+        }
+
+        using (SubagentRunScope.Begin(1))
+        {
+            Assert.True(SubagentRunScope.TryReserve(1));
         }
     }
 
@@ -138,6 +210,11 @@ public sealed class SubagentServiceTests
         public bool StoreExists => true;
         public IReadOnlyList<AgentConfig> Load() => _agents;
         public void Save(IReadOnlyList<AgentConfig> agents) => throw new NotSupportedException();
+    }
+
+    private sealed class RecordingProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
     }
 
     private sealed class EchoLocalization : ILocalizationService

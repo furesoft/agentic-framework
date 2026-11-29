@@ -51,10 +51,4 @@ public sealed record SubagentRunRecord(
     ChatTokenUsage? TokenUsage,
     string? Result);
 
-public sealed record SubagentRunUpdate(
-    string Id,
-    SubagentRunStatus Status,
-    TimeSpan Duration,
-    IReadOnlyList<ToolActivity> ToolCalls,
-    ChatTokenUsage? TokenUsage,
-    string? Result);
+public sealed record SubagentRunUpdate(SubagentRunRecord Run);

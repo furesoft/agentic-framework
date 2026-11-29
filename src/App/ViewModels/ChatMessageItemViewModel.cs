@@ -48,6 +48,7 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     /// <param name="images">Images a restored message carries, if any.</param>
     /// <param name="attachedText">Text of the files that were sent with the message, if any.</param>
     /// <param name="attachedFileNames">Names of the files a user message carries, if any.</param>
+    /// <param name="subagentRuns">Subagent runs restored with this message, if any.</param>
     public ChatMessageItemViewModel(
         ILocalizationService localization,
         IClipboardWriter clipboardWriter,
@@ -58,7 +59,8 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         decimal? estimatedCost = null,
         IEnumerable<ChatMessageImage>? images = null,
         string? attachedText = null,
-        IEnumerable<string>? attachedFileNames = null)
+        IEnumerable<string>? attachedFileNames = null,
+        IEnumerable<SubagentRunRecord>? subagentRuns = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(clipboardWriter);
@@ -85,6 +87,11 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         foreach (var name in attachedFileNames ?? [])
         {
             AttachedFileNames.Add(name);
+        }
+
+        foreach (var run in subagentRuns ?? [])
+        {
+            SubagentRuns.Add(run);
         }
     }
 
@@ -121,6 +128,27 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     /// <summary>Gets a value indicating whether the bubble has to show a tool log.</summary>
     public bool HasToolCalls => ToolCalls.Count > 0;
 
+    /// <summary>Gets the subagent runs started while this message was generated.</summary>
+    public ObservableCollection<SubagentRunRecord> SubagentRuns { get; } = [];
+
+    /// <summary>Gets whether this message has any subagent runs.</summary>
+    public bool HasSubagentRuns => SubagentRuns.Count > 0;
+
+    /// <summary>Gets the number of subagent runs in this message.</summary>
+    public int SubagentRunCount => SubagentRuns.Count;
+
+    /// <summary>Gets the sum of the durations reported by the subagent runs.</summary>
+    public TimeSpan TotalSubagentDuration
+        => SubagentRuns.Aggregate(TimeSpan.Zero, static (duration, run) => duration + run.Duration);
+
+    /// <summary>Gets the known token total reported by the subagent runs.</summary>
+    public long? TotalSubagentTokens
+        => SubagentRuns.Any(static run => run.TokenUsage is not null)
+            ? SubagentRuns.Sum(static run => run.TokenUsage is { } usage
+                ? (long)usage.PromptTokens + usage.CompletionTokens
+                : 0)
+            : null;
+
     /// <summary>
     /// Applies one event of a tool call: the first event opens an entry, a later event fills in the
     /// result of the still running entry of the same function.
@@ -150,6 +178,38 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
 
         ToolCalls.Add(new ToolCallViewModel(_localization, record));
         OnPropertyChanged(nameof(HasToolCalls));
+    }
+
+    /// <summary>Applies an update to its existing run, or appends the first update in arrival order.</summary>
+    /// <param name="update">The complete current state of a subagent run.</param>
+    public void ApplySubagentRunUpdate(SubagentRunUpdate update)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        ArgumentNullException.ThrowIfNull(update.Run);
+
+        var index = -1;
+        for (var candidate = 0; candidate < SubagentRuns.Count; candidate++)
+        {
+            if (string.Equals(SubagentRuns[candidate].Id, update.Run.Id, StringComparison.Ordinal))
+            {
+                index = candidate;
+                break;
+            }
+        }
+
+        if (index < 0)
+        {
+            SubagentRuns.Add(update.Run);
+        }
+        else
+        {
+            SubagentRuns[index] = update.Run;
+        }
+
+        OnPropertyChanged(nameof(HasSubagentRuns));
+        OnPropertyChanged(nameof(SubagentRunCount));
+        OnPropertyChanged(nameof(TotalSubagentDuration));
+        OnPropertyChanged(nameof(TotalSubagentTokens));
     }
 
     private ToolCallViewModel? FindRunning(string functionName)
@@ -505,6 +565,7 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         EstimatedCost = _estimatedCost,
         Attachments = Images.Count == 0 ? null : Images.Select(static image => image.Attachment).ToList(),
         AttachedText = AttachedText,
+        SubagentRuns = SubagentRuns.Count == 0 ? null : [.. SubagentRuns],
         ToolCalls = ToolCalls.Count == 0
             ? []
             : ToolCalls
