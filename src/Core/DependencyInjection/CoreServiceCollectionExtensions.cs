@@ -1,5 +1,6 @@
 using System;
 using AvaloniaAgentWorkspace.Core.Interfaces;
+using AvaloniaAgentWorkspace.Core.Models;
 using AvaloniaAgentWorkspace.Core.Localization;
 using AvaloniaAgentWorkspace.Core.Plugins.BuiltIn;
 using AvaloniaAgentWorkspace.Core.Plugins.Composition;
@@ -51,6 +52,11 @@ public static class CoreServiceCollectionExtensions
             new JsonAgentConfigStore(
                 sp.GetRequiredService<IAppSettingsService>(),
                 sp.GetService<ILogger<JsonAgentConfigStore>>()));
+
+        services.AddSingleton<AgentConfigFieldCatalog>();
+        services.AddSingleton<IAgentSelfConfigContext, AgentSelfConfigContext>();
+        services.AddSingleton<IAgentConfigChangeLog, AgentConfigChangeLog>();
+        services.TryAddSingleton<IAgentSelfConfigDialogService, NullAgentSelfConfigDialogService>();
 
         services.AddSingleton<IChatSessionStore>(sp =>
             new JsonChatSessionStore(
@@ -184,7 +190,8 @@ public static class CoreServiceCollectionExtensions
                 sp.GetService<IOcrService>(),
                 sp.GetService<IBarcodeService>(),
                 sp.GetService<IUsageLog>(),
-                sp.GetService<IToolCallLog>());
+                sp.GetService<IToolCallLog>(),
+                sp.GetService<IAgentSelfConfigContext>());
 
             foreach (var (name, plugin) in BuiltInPlugins.Create(
                 settingsService,
@@ -206,6 +213,11 @@ public static class CoreServiceCollectionExtensions
                 windowInput: sp.GetService<IWindowInputService>(),
                 usageLog: sp.GetService<IUsageLog>(),
                 metadata: sp.GetService<IModelMetadataSource>(),
+                agentStore: sp.GetService<IAgentConfigStore>(),
+                agentConfigContext: sp.GetService<IAgentSelfConfigContext>(),
+                agentConfigDialog: sp.GetService<IAgentSelfConfigDialogService>(),
+                agentConfigChangeLog: sp.GetService<IAgentConfigChangeLog>(),
+                agentConfigFields: sp.GetService<AgentConfigFieldCatalog>(),
                 supportsVision: () =>
                 {
                     var metadata = sp.GetService<IModelMetadataSource>();

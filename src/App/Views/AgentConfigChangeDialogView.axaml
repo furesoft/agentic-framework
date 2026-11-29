@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:interfaces="using:AvaloniaAgentWorkspace.Core.Interfaces"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="460"
+             x:Class="AvaloniaAgentWorkspace.App.Views.AgentConfigChangeDialogView"
+             x:DataType="vm:AgentConfigChangeDialogViewModel"
+             Width="460">
+    <StackPanel Spacing="12">
+        <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" />
+        <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="{Binding AgentLabel}" Opacity="0.6" />
+            <TextBlock Text="{Binding AgentName}" FontWeight="SemiBold" />
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Changes}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="interfaces:AgentConfigFieldChange">
+                    <Grid ColumnDefinitions="*,*" Margin="0,4">
+                        <TextBlock Grid.Column="0" Text="{Binding OldValue}" TextWrapping="Wrap" Opacity="0.7" />
+                        <StackPanel Grid.Column="1" Spacing="2" Margin="8,0,0,0">
+                            <TextBlock Text="{Binding Field}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding NewValue}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

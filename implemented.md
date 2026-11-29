@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-29 | 4.9 | Selbstkonfiguration: Agent ändert seine Konfiguration nur nach bestätigtem PleasantUI-Dialog über das Kernel-Plugin `AgentConfig`, inklusive Feld-Registry, Validierung und Sitzungsprotokoll | ✅ |
 | 2026-11-12 | 8.6 | Token- & Kosten-Dashboard: eigene Seite zeigt Anfragen, Tokens (Prompt/Antwort) und geschätzte Kosten je Zeitraum (heute, Woche, Monat, gesamt) – gesamt sowie aufgeteilt nach Agent und Modell mit Balken relativ zur größten Zeile; Anfragen ohne bekannten Preis bleiben als unbekannt (`*`) sichtbar, lokale Modelle als „keine Kostenangabe" | ✅ |
 | 2026-11-12 | MP.12 | Kostenbericht: jede Anfrage landet in einem Nutzungsprotokoll (`usage-log.json`), das eingebaute Plugin `CostReport` beantwortet „was habe ich verbraucht" als Markdown- oder CSV-Bericht – je Zeitraum, Agent und Modell, mit Requests und Tokens; lokale Modelle erscheinen als „lokal (keine Kostenangabe)", fehlende Preise als unbekannt statt 0 | ✅ |
 | 2026-11-12 | 5.6 | Tool Execution Inspector (DevTools): eigene Seite zeigt jeden Werkzeugaufruf mit rohem Argument-JSON, Ergebnis, Dauer, Status und Sitzung, filterbar und auf Fehlschläge einschränkbar | ✅ |
@@ -2930,6 +2931,16 @@
   - **Kein `PleasantTitleBar`-Control:** `PleasantWindow` bringt Titelleiste, Caption-Buttons und (optional) Splashscreen selbst mit; `TitleContent`/`Subtitle` sind Properties des Fensters.
   - **`NavigationView` bringt kein Padding für den Content:** `PlaceholderView` und `SettingsView` brauchen ihr eigenes `Margin`/`Padding` (24), sonst klebt der Inhalt am Rand.
   - **`Nav.Header` ist entfallen:** Ohne `ListBox`-Kopfzeile gibt es keinen Header-Eintrag mehr – der Key wurde aus beiden Katalogen entfernt (Paritäts-Test bleibt grün).
+
+### [2026-11-29] 4.9 – Selbstkonfiguration von Agenten
+- **Status:** ✅
+- **Dateien:** `src/Core/Models/AgentConfigFieldCatalog.cs`, `src/Core/Interfaces/IAgentSelfConfig.cs`, `src/Core/Models/AgentConfigChangeRecord.cs`, `src/Core/Services/AgentSelfConfigContext.cs`, `src/Core/Services/AgentConfigChangeLog.cs`, `src/Core/Services/NullAgentSelfConfigDialogService.cs`, `src/Core/Plugins/BuiltIn/AgentConfigPlugin.cs`, `src/App/Services/PleasantAgentSelfConfigDialogService.cs`, `src/App/ViewModels/AgentConfigChangeDialogViewModel.cs`, `src/App/Views/AgentConfigChangeDialogView.axaml`, `src/App/Views/AgentConfigChangeDialogView.axaml.cs`, `src/Core/Localization/Lang/de.json`, `src/Core/Localization/Lang/en.json`, `tests/AvaloniaAgentWorkspace.Tests/AgentSelfConfigurationTests.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1367 Tests)
+- **Entscheidungen:** Das UI-freie `AgentConfigFieldCatalog` ist die gemeinsame Registry für Konfiguration, Vorschlag und Dialog. Der aktuell gewählte Agent und die Sitzungs-ID werden über `AsyncLocal` in den laufenden Request eingebracht. Änderungen werden erst nach Bestätigung über `IAgentConfigStore.Save` persistiert; Ablehnung und Validierungsfehler landen als lokalisierte Funktionsergebnisse und Sitzungsänderungsprotokoll vor.
+- **Gotchas:** Das Plugin darf keinen Agent-Id-Parameter anbieten; der Ziel-Agent kommt ausschließlich aus dem aktuellen Chat-Scope. Ein Host ohne PleasantUI-Dialog erhält die Null-Umsetzung und lehnt jede Änderung ab.
+- **Neue Pakete:** Keine.
+
+---
 
 ### [2026-11-07] UI.1 – PleasantUI-Theme, `MaterialIcons` und `ToolKit` aktiviert
 - **Status:** ✅

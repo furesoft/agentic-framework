@@ -1069,5 +1069,21 @@
   "CostDashboard.UnknownNote": "{0} requests have no known model price and count as unknown cost (marked with *).",
   "CostDashboard.LocalNote": "{0} requests ran on a local model and cost nothing.",
   "CostDashboard.Count": "Log: {0} of at most {1} requests",
-  "Settings.Speech.Unavailable": "This system has no speech engine installed. It can be added in the Windows settings under \"Speech\"."
+  "Settings.Speech.Unavailable": "This system has no speech engine installed. It can be added in the Windows settings under \"Speech\".",
+  "AgentConfig.NoSelectedAgent": "No agent is selected in the chat.",
+  "AgentConfig.UnknownField": "Unknown configuration field: {0}",
+  "AgentConfig.InvalidJson": "The proposed changes are not valid JSON.",
+  "AgentConfig.EmptyProposal": "The proposal contains no changed fields.",
+  "AgentConfig.InvalidName": "The agent name must not be empty.",
+  "AgentConfig.InvalidModel": "The model name must not be empty.",
+  "AgentConfig.InvalidTemperature": "Temperature must be between 0 and 2.",
+  "AgentConfig.InvalidMaxTokens": "Max tokens must be greater than 0.",
+  "AgentConfig.InvalidReasoningEffort": "Reasoning effort must be Default, Off, Low, Medium or High.",
+  "AgentConfig.UnknownPlugins": "Unknown plugin names: {0}",
+  "AgentConfig.Rejected": "The user rejected the configuration change.",
+  "AgentConfig.Applied": "The configuration change was applied.",
+  "AgentSelfEdit.Title": "Apply agent configuration?",
+  "AgentSelfEdit.Agent": "Agent:",
+  "AgentSelfEdit.Apply": "Apply",
+  "AgentSelfEdit.Reject": "Reject"
 }

@@ -50,6 +50,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     private readonly IBarcodeService? _barcode;
     private readonly IUsageLog? _usageLog;
     private readonly IToolCallLog? _toolCallLog;
+    private readonly IAgentSelfConfigContext? _agentSelfConfigContext;
     private readonly BarcodeTextFormatter _barcodeFormatter;
     private readonly List<KernelPlugin> _plugins = [];
     private readonly Lock _sync = new();
@@ -117,7 +118,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         IOcrService? ocr = null,
         IBarcodeService? barcode = null,
         IUsageLog? usageLog = null,
-        IToolCallLog? toolCallLog = null)
+        IToolCallLog? toolCallLog = null,
+        IAgentSelfConfigContext? agentSelfConfigContext = null)
     {
         _settings = settings;
         _providers = providers;
@@ -130,6 +132,7 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         _barcode = barcode;
         _usageLog = usageLog;
         _toolCallLog = toolCallLog;
+        _agentSelfConfigContext = agentSelfConfigContext;
         _barcodeFormatter = new BarcodeTextFormatter(localization);
 
         // A profile switch must not be hidden behind a stale kernel, and the service cannot know
@@ -246,6 +249,9 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         ICollection<ToolImage>? toolImages = null,
         Action<ToolActivity>? toolObserver = null)
     {
+        using var agentScope = _agentSelfConfigContext?.BeginScope(
+            agent,
+            approvalContext?.SessionId);
         var kernel = GetKernel();
         var chat = await BuildChatHistoryAsync(history, agent, systemHint, cancellationToken).ConfigureAwait(false);
         var executionSettings = CreateExecutionSettings(kernel, agent);
@@ -294,6 +300,9 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         ICollection<ToolImage>? toolImages = null,
         Action<ToolActivity>? toolObserver = null)
     {
+        using var agentScope = _agentSelfConfigContext?.BeginScope(
+            agent,
+            approvalContext?.SessionId);
         var kernel = GetKernel();
         var chat = await BuildChatHistoryAsync(history, agent, systemHint, cancellationToken).ConfigureAwait(false);
         var executionSettings = CreateExecutionSettings(kernel, agent);

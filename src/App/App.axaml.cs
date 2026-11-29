@@ -156,6 +156,8 @@ public partial class App : Application
         // The permission dialog is a PleasantUI ContentDialog, which only exists in the app layer.
         services.AddSingleton<IPluginPermissionDialogService, PleasantPluginPermissionDialogService>();
 
+        services.AddSingleton<IAgentSelfConfigDialogService, PleasantAgentSelfConfigDialogService>();
+
         // Same for the tool approval question of the chat. Registered as the *modal* interface on
         // purpose: the core router stays the single IToolApprovalPrompt and forwards a request to
         // this dialog only when the run does not come from Telegram.

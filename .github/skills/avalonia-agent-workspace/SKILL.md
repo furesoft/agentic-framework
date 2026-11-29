@@ -205,6 +205,13 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **`MSB4186`:** `$([System.Environment]::GetFolderPath('ApplicationData'))` funktioniert nicht – `$([System.Environment]::GetEnvironmentVariable('APPDATA'))` verwenden.
 - **Kein Auto-Load:** Plugins werden ausschließlich über den Plugin-Manager aktiviert; ein bloßer Build deployt nur die Dateien.
 
+## Selbstkonfiguration von Agenten (4.9)
+
+- **Registry statt Einzelfelder:** `AgentConfigFieldCatalog` ist die einzige Feldquelle für `get_configuration`, Vorschläge und Dialog. Neue Agent-Felder werden per `Register(...)` ergänzt; bestehende Felder lesen/schreiben über `AgentConfigField.GetValue/SetValue`.
+- **Asynclocaler Request-Kontext:** `IAgentSelfConfigContext` bekommt bei jedem `SendAsync`/`StreamAsync` den gewählten Agenten und die Sitzungs-ID. Das Kernel-Plugin `AgentConfig` verwendet nie eine Agent-Id als Funktionsparameter.
+- **Keine Speicherung ohne Dialog:** `apply_change` prüft Werte, zeigt `IAgentSelfConfigDialogService` und persistiert erst bei Zustimmung über `IAgentConfigStore.Save`; Ablehnung und ungültige Werte werden in `IAgentConfigChangeLog` protokolliert.
+- **Host-Grenze:** Core enthält Vertrag/Null-Umsetzung, App liefert die PleasantUI-`ContentDialog`-Implementierung.
+
 ## Tool-Freigabestufe (5.12)
 
 - **Drei Stufen:** `ToolApprovalMode` = `Autopilot` (nie fragen) · `Manual` (jeder Aufruf fragt) · `AllowForSession` (einmal fragen, dann still erlaubt). Gespeichert an `ChatSession.ToolApprovalMode` (JSON-Konverter `ToolApprovalModeJsonConverter`, unbekannte Werte → `Autopilot`).

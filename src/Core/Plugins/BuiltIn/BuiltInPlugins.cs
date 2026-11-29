@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using AvaloniaAgentWorkspace.Core.Interfaces;
+using AvaloniaAgentWorkspace.Core.Models;
 using AvaloniaAgentWorkspace.Core.Services;
 using AvaloniaAgentWorkspace.Core.Settings;
 
@@ -34,6 +35,7 @@ public static class BuiltInPlugins
     public const string QrCodePluginName = QrCodePlugin.PluginName;
     public const string ArchivePluginName = ArchivePlugin.PluginName;
     public const string EnvironmentPluginName = EnvironmentPlugin.PluginName;
+    public const string AgentConfigPluginName = AgentConfigPlugin.PluginName;
 
     /// <summary>
     /// Gets the names of all bundled plugins. Used to tell built-in references in an agent card
@@ -62,6 +64,7 @@ public static class BuiltInPlugins
         OcrPluginName,
         QrCodePluginName,
         CostReportPluginName,
+        AgentConfigPluginName,
         UtcpBridgePluginName,
     ];
 
@@ -97,7 +100,12 @@ public static class BuiltInPlugins
         IProgramLauncher? programLauncher = null,
         IWindowInputService? windowInput = null,
         IUsageLog? usageLog = null,
-        IModelMetadataSource? metadata = null)
+        IModelMetadataSource? metadata = null,
+        IAgentConfigStore? agentStore = null,
+        IAgentSelfConfigContext? agentConfigContext = null,
+        IAgentSelfConfigDialogService? agentConfigDialog = null,
+        IAgentConfigChangeLog? agentConfigChangeLog = null,
+        AgentConfigFieldCatalog? agentConfigFields = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -164,6 +172,23 @@ public static class BuiltInPlugins
                 triggers,
                 scheduleParser ?? new ScheduleExpressionParser(),
                 localization)));
+        }
+
+        if (agentStore is not null
+            && agentConfigContext is not null
+            && agentConfigDialog is not null
+            && agentConfigChangeLog is not null
+            && agentConfigFields is not null
+            && localization is not null)
+        {
+            plugins.Add((AgentConfigPluginName, new AgentConfigPlugin(
+                agentStore,
+                agentConfigContext,
+                agentConfigDialog,
+                agentConfigChangeLog,
+                localization,
+                agentConfigFields,
+                () => [.. KnownNames])));
         }
 
         plugins.Add((UtcpBridgePluginName, UtcpBridgePlugin.FromPlugins(plugins)));

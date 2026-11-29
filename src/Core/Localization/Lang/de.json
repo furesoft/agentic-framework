@@ -1071,5 +1071,21 @@
   "CostDashboard.UnknownNote": "{0} Anfragen ohne bekannten Modellpreis zaehlen bei den Kosten als unbekannt (mit * markiert).",
   "CostDashboard.LocalNote": "{0} Anfragen liefen auf einem lokalen Modell und verursachen keine Kosten.",
   "CostDashboard.Count": "Protokoll: {0} von hoechstens {1} Anfragen",
-  "Settings.Speech.Unavailable": "Auf diesem System ist keine Sprachausgabe installiert. Sie lässt sich in den Windows-Einstellungen unter „Sprache“ nachinstallieren."
+  "Settings.Speech.Unavailable": "Auf diesem System ist keine Sprachausgabe installiert. Sie lässt sich in den Windows-Einstellungen unter „Sprache“ nachinstallieren.",
+  "AgentConfig.NoSelectedAgent": "In diesem Chat ist kein Agent ausgewählt.",
+  "AgentConfig.UnknownField": "Unbekanntes Konfigurationsfeld: {0}",
+  "AgentConfig.InvalidJson": "Die vorgeschlagenen Änderungen sind kein gültiges JSON.",
+  "AgentConfig.EmptyProposal": "Der Vorschlag enthält keine geänderten Felder.",
+  "AgentConfig.InvalidName": "Der Agentenname darf nicht leer sein.",
+  "AgentConfig.InvalidModel": "Der Modellname darf nicht leer sein.",
+  "AgentConfig.InvalidTemperature": "Die Temperatur muss zwischen 0 und 2 liegen.",
+  "AgentConfig.InvalidMaxTokens": "Max. Tokens muss größer als 0 sein.",
+  "AgentConfig.InvalidReasoningEffort": "Der Denkaufwand muss Default, Off, Low, Medium oder High sein.",
+  "AgentConfig.UnknownPlugins": "Unbekannte Plugin-Namen: {0}",
+  "AgentConfig.Rejected": "Der Benutzer hat die Konfigurationsänderung verworfen.",
+  "AgentConfig.Applied": "Die Konfigurationsänderung wurde übernommen.",
+  "AgentSelfEdit.Title": "Agent-Konfiguration übernehmen?",
+  "AgentSelfEdit.Agent": "Agent:",
+  "AgentSelfEdit.Apply": "Übernehmen",
+  "AgentSelfEdit.Reject": "Verwerfen"
 }
