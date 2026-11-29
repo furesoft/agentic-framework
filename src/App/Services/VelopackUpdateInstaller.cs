@@ -16,12 +16,14 @@ using Velopack.Sources;
 namespace AvaloniaAgentWorkspace.App.Services;
 
 /// <summary>
-/// Talks to the release feed described by <see cref="UpdateFeedSettings"/> through Velopack.
+/// Talks to the GitHub releases of <see cref="UpdateFeedSettings.ReleaseRepositoryUrl"/> through
+/// Velopack.
 /// </summary>
 /// <remarks>
-/// The feed values must match the arguments <c>tools/Pack-Release.ps1</c> passes to <c>vpk pack</c>:
-/// Velopack looks for <c>releases.{channel}.json</c> below <see cref="UpdateFeedSettings.FeedUrl"/>
-/// and compares the packaged id against the installed one.
+/// The release workflow uploads the packages with <c>vpk upload github</c>, so the GitHub releases
+/// of the repository are the single update source. The pack id and channel still have to match the
+/// arguments <c>tools/Pack-Release.ps1</c> passes to <c>vpk pack</c>, otherwise the client looks for
+/// a channel the release does not contain.
 /// </remarks>
 public sealed class VelopackUpdateInstaller : IUpdateInstaller
 {
@@ -137,7 +139,11 @@ public sealed class VelopackUpdateInstaller : IUpdateInstaller
     {
         try
         {
-            var source = new SimpleWebSource(new Uri(_settings.FeedUrl, UriKind.Absolute));
+            var source = new GithubSource(
+                            _settings.ReleaseRepositoryUrl,
+                            accessToken: null,
+                            prerelease: _settings.IncludePrerelease);
+
             var options = new UpdateOptions { ExplicitChannel = _settings.Channel };
             var manager = new UpdateManager(source, options);
 

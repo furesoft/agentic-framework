@@ -60,7 +60,7 @@ Ein Job, **`ubuntu-latest`** (der einzige verfügbare Runner), Trigger `push` au
 - **`vpk download github` vor `vpk pack`** liefert die Vorgänger-Pakete nach `artifacts/releases`: nötig für Delta-Pakete und dafür, dass `releases.win.json` **alle** Remote-Pakete spiegelt. Erstes Release → `continue-on-error: true` + Warnung.
 - **`--merge` ist Pflicht**, sobald ein Release existiert; ohne das Flag ersetzt der Upload die Assets und der Feed verliert ältere Einträge.
 - **Optionale Code-Signierung (7.6):** Der Schritt *Prepare code signing* (vor dem Packen) liest `secrets.WINDOWS_SIGNING_CERTIFICATE_BASE64` / `…_PASSWORD` / `…_TIMESTAMP_URL` / `…_SIGNPARAMS` / `…_TEMPLATE` und schreibt sie als `SIGNING_*` nach `$GITHUB_ENV`; `Pack-Release.ps1` wertet sie aus. **Signierung aktiviert man also nur durch Pflege der Secrets – ohne Workflow-Änderung.** Kein Zertifikat ⇒ `::notice::` und unsignierter Release (kein Fehlschlag).
-- **Feed-Kopplung:** `UpdateFeedSettings.DefaultFeedUrl` muss auf den Host zeigen, auf den der Workflow hochlädt (GitHub-Variante: `https://github.com/{owner}/{repo}/releases/latest/download`).
+- **Release-Quelle:** Der Updater liest die **GitHub-Releases** von `UpdateFeedSettings.ReleaseRepositoryUrl` (`GithubSource`, ohne Token für öffentliche Repos). Der Workflow lädt mit `vpk upload github` genau dorthin, also sind Release, Pakete und Notizen auf demselben Host.
 - **Kein GitHub-Remote:** der Workflow ist vorbereitet, läuft hier aber nicht (siehe CI-Abschnitt).
 
 ## Packaging (Velopack)
@@ -75,7 +75,7 @@ Ein Job, **`ubuntu-latest`** (der einzige verfügbare Runner), Trigger `push` au
 
 - **Ablauf:** `dotnet publish src/App -c Release -r win-x64 --self-contained true -o artifacts/publish` → `vpk pack --packId AvaloniaAgentWorkspace --packVersion <GitVersion.FullSemVer> --packDir … --mainExe AvaloniaAgentWorkspace.App.exe --runtime win-x64 --channel win --outputDir artifacts/releases`.
 - **Artefakte** (in `artifacts/releases`, gitignored): `AvaloniaAgentWorkspace-<version>-full.nupkg`, `AvaloniaAgentWorkspace-win-Setup.exe`, `releases.win.json`, `assets.win.json`.
-- **Update-Feed:** `src/Core/Updates/UpdateFeedSettings.cs` hält `PackId`, `Channel` (`win`) und `FeedUrl` (statischer Feed, Basis-URL zu `releases.{channel}.json`). Diese Werte **müssen** mit den `vpk`-Argumenten übereinstimmen, sonst sucht die App auf einem nicht existierenden Feed.
+- **Update-Quelle:** `src/Core/Updates/UpdateFeedSettings.cs` hält `PackId`, `Channel` (`win`), `ReleaseRepositoryUrl` und `IncludePrerelease`. `VelopackUpdateInstaller` baut daraus einen `GithubSource` (öffentliches Repo ⇒ `accessToken: null`); diese Werte **müssen** mit den `vpk`-Argumenten übereinstimmen.
 - **Signing ist optional (Task 7.6 abgeschlossen):** `tools/Pack-Release.ps1` kennt `-SignTemplate`, `-AzureTrustedSignFile`, `-SignParams` sowie `-CertificatePath`/`-CertificatePassword`/`-TimestampUrl` (baubar aus `-CertificatePath`, Default-Zeitstempel `http://timestamp.digicert.com`) und `-SkipSigning`; jedes Argument hat ein Env-Gegenstück (`SIGNING_TEMPLATE`, `SIGNING_AZURE_FILE`, `SIGNING_SIGNPARAMS`, `SIGNING_PFX_PATH`, `SIGNING_PFX_PASSWORD`, `SIGNING_TIMESTAMP_URL`). `Resolve-SigningArguments` prüft in der Reihenfolge **Template > Azure > SignParams**, ob `signtool` überhaupt vorhanden ist, und **degradiert** sonst auf unsigniert (Log/`Reason`) – der Release scheitert nie an fehlender Signierung. Auf dem Linux-Runner gibt es kein `signtool`, dort nur `-SignTemplate` (z. B. `osslsigncode sign -in {{file}} -out {{file}}`) verwenden.
 
 ## Updates (Update-Check zur Laufzeit)
@@ -92,10 +92,10 @@ Schichten: `IUpdateInstaller` (Port zum Paketierer) → `UpdateService` (Fassade
 Gotchas:
 - `dotnet run` ist **kein** Velopack-Build → kein Dialog, keine Exception. Der Update-Dialog lässt sich nur mit einem paketierten Build wirklich verifizieren.
 - `manager.ApplyUpdatesAndRestart(...)` beendet den Prozess sofort; nach dem Aufruf läuft kein Code mehr.
-- `UpdateFeedSettings` (`PackId`, `Channel`, `FeedUrl`) muss exakt zu den `vpk pack`-Argumenten passen.
+- `UpdateFeedSettings` (`PackId`, `Channel`, `ReleaseRepositoryUrl`) muss exakt zu den `vpk pack`/`vpk upload`-Argumenten passen.
 - `ShowDialog` braucht einen **sichtbaren** Owner, sonst `Show()`.
 - Im Dialog-Fenster `DataContext` **vor** `InitializeComponent()` setzen (gleiches Muster wie `ChatOverlayWindow`).
-- `UpdateFeedSettings.ReleaseRepositoryUrl` ist unabhängig von `FeedUrl`; die Release-Notizen kommen per öffentlicher GitHub-API. Ein Fehler oder fehlender Notes-Body lässt das Update verfügbar und zeigt den lokalisierten „nicht verfügbar“-Hinweis.
+- `UpdateFeedSettings.ReleaseRepositoryUrl` ist die **einzige** Quelle: Update-Check (`GithubSource`) und Release-Notizen (`GitHubReleaseNotesClient`) lesen dasselbe Repository. Ein Fehler oder fehlender Notes-Body lässt das Update verfügbar und zeigt den lokalisierten „nicht verfügbar“-Hinweis.
 
 ## Lokale Wissensbasis (RAG, 8.4 abgeschlossen)
 
@@ -609,7 +609,7 @@ PleasantUIs `ContentDialog` hat **keinen** `Title` und **keine** Button-Properti
 - **[Overlay]** Ecke unten rechts: `Screens.ScreenFromWindow(this) ?? Screens.Primary`, `Bounds` sind **DIPs**, `WorkingArea` ist in **Pixel** – `Position` nur mit `* screen.Scaling` berechnen, sonst sitzt das Fenster bei 125 %/150 % außerhalb.
 - **[Tray]** Tray-Icon und Overlay müssen das Hauptfenster überleben: `desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown` setzen und `MainWindow.Closing` abfangen (`e.Cancel = true` + `Hide()`). Ein echtes Schließen ist keine Option – ein zerstörtes Avalonia-Fenster lässt sich nicht erneut `Show()`en, womit „Hauptfenster anzeigen“ aus dem Tray dauerhaft tot wäre. Ein `bool`-Flag (`_isExiting`), gesetzt im `ShutdownRequested`-Handler, unterscheidet Nutzer-Schließen vom echten Beenden.
 - **[Release]** `vpk upload github` ohne `--merge` überschreibt die Assets des Releases, statt sie zu ergänzen – der Feed verliert dann alle älteren Einträge. `vpk pack` ohne vorheriges `vpk download` erzeugt weder Delta-Pakete noch einen vollständigen Feed.
-- **[Release]** Feed-URL und Upload-Ziel sind **eine** Entscheidung: `UpdateFeedSettings.DefaultFeedUrl` (aktuell `git.furesoft.de`) muss zum publizierenden Host passen, sonst prüft die App (Task 7.5) gegen einen toten Feed.
+- **[Release]** Release-Quelle und Upload-Ziel sind **eine** Entscheidung: `UpdateFeedSettings.ReleaseRepositoryUrl` (`https://github.com/furesoft/agentic-framework`) muss das Repository sein, in das `vpk upload github` schreibt. Der alte statische Forgejo-Feed ist entfallen (`SimpleWebSource` → `GithubSource`), weil er nicht anonym erreichbar war.
 - **[Velopack]** Paketversion muss beim Upload **höher** sein als die zuletzt veröffentlichte – GitVersion (`0.1.0-56`) erledigt das lokal, im Release-Workflow kommt sie aus dem Tag.
 - **[Localization]** Beim Sprachwechsel muss das UI neu binden; `LocalizeExtension` liefert eine `Binding` auf ein `LocalizedText`-Objekt (INPC), das auf `CultureChanged` hört.
 - **[Localization]** `SetCulture` feuert zusätzlich `PropertyChanged("Item[]")` + `PropertyChanged(nameof(CurrentCulture))` – nötig für Indexer-/`CurrentCulture`-Bindings.

@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-29 | UPDATE-GH-RELEASE | Updater liest GitHub-Releases (`GithubSource`) statt des nicht erreichbaren Forgejo-Feeds; Repository ist die einzige Quelle für Pakete und Notizen | ✅ |
 | 2026-11-29 | PA.1 | Beitrags-Vertrag für Plugin-Agenten: `IPluginAgentProvider` mit Definition, Kontext, Funktionsrolle und Datenabruf-Typen – ohne UI-, Kernel- oder Host-Typen | ✅ |
 | 2026-11-29 | 8.1 | Workflows: Agenten als Pipeline A → B → C, jeder Schritt bekommt das Ergebnis des vorherigen, Verwaltung und Lauf auf einer eigenen Seite | ✅ |
 | 2026-11-29 | SA.4 | Agent-Editor: Subagenten freigeben (Mehrfachauswahl), Grenzen für Tiefe/Läufe/Timeout setzen, lokalisierte Validierung; ohne Freigabe sieht das Modell die Delegations-Werkzeuge nicht | ✅ |
@@ -3222,6 +3223,14 @@
 - **Entscheidungen:** Der Vertrag ist bewusst **datengetrieben**: eine `PluginAgentDefinition` beschreibt Id, Prompt, Funktionsauswahl (`null` = alle), Icon-Key, Sortierung, Tags und die `PluginAgentContextStrategy`; Inhalte werden nie in den Systemprompt eingebettet, der Default `OnDemand` erzwingt den Abruf über Werkzeuge. `PluginAgentFunction` trägt Rolle (`Search`/`Get`/`Action`) plus Deckel (`DefaultLimit`, `SnippetLength`), damit der Host die Grenzen kennt, bevor ein Plugin sie selbst setzt. `PluginDataQuery`/`PluginDataResult` liefern nur kompakte Treffer (`Id`, `Titel`, `Auszug`) und melden `Truncated`, statt stillschweigend zu kürzen. Keine Avalonia-, Semantic-Kernel- oder Host-Service-Typen im Vertrag – damit bleibt Core UI-frei und ein Plugin ohne Host-Referenz kompilierbar.
 - **Gotchas:** Der Test `Contracts_ReferenceNoUiOrKernelTypes` prüft Namensräume gegen Präfixe; `StartsWith("Avalonia")` traf auch `AvaloniaAgentWorkspace.Core` – deshalb wird auf `"Avalonia."` (mit Punkt) geprüft. MEF-Komposition im Test läuft über ein `AssemblyCatalog` der Test-Assembly, damit die Kontraktidentität dieselbe bleibt.
 - **Neue Pakete:** Keine.
+
+### [2026-11-29] UPDATE-GH-RELEASE – Updater auf GitHub-Releases umgestellt
+- **Status:** ✅
+- **Dateien:** `src/Core/Updates/UpdateFeedSettings.cs`, `src/App/Services/VelopackUpdateInstaller.cs`, `.github/workflows/release.yml` (Kommentar), `.github/skills/avalonia-agent-workspace/SKILL.md`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx --no-restore` ✅ (0 Warnungen/0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1442 Tests) · Paketierung über `tools/Pack-Release.ps1` ✅ (siehe Folgeeintrag)
+- **Entscheidungen:** Der Update-Check nutzt jetzt `GithubSource` gegen `UpdateFeedSettings.ReleaseRepositoryUrl` (`https://github.com/furesoft/agentic-framework`, ohne Token, weil das Repository öffentlich ist). Damit fallen Update-Quelle und Release-Notizen auf denselben Host – der alte Weg über `SimpleWebSource` zeigte auf den statischen Forgejo-Feed, der anonym nur `403`/`404` lieferte. `FeedUrl`/`DefaultFeedUrl` sind ersatzlos entfallen, damit keine zweite, tote Feed-Konfiguration übrig bleibt; neu ist `IncludePrerelease` (Default `false`), sodass eine stabile Installation nicht versehentlich auf eine Vorabversion springt.
+- **Gotchas:** `GithubSource` liest ausschließlich **veröffentlichte** Releases (keine Drafts); der Workflow veröffentlicht mit `vpk upload github --publish --merge`. Ein `accessToken: null` funktioniert nur für öffentliche Repositories und unterliegt dem anonymen Rate-Limit (60 Anfragen/Stunde). Channel (`win`) muss weiter zu `vpk pack --channel` passen.
+- **Neue Pakete:** Keine (`Velopack` war bereits referenziert).
 
 <!--
 TEMPLATE – pro abgeschlossenem Task ein Block:

@@ -14,29 +14,29 @@ public sealed class UpdateFeedSettings
     public const string DefaultChannel = "win";
 
     /// <summary>
-    /// Base url that hosts the static feed (<c>releases.{channel}.json</c>) next to the packages.
-    /// It has to point at the host that <c>.github/workflows/release.yml</c> uploads to; when the
-    /// project is published as GitHub releases instead, this becomes
-    /// <c>https://github.com/{owner}/{repo}/releases/latest/download</c>.
+    /// Public GitHub repository whose releases are the update source. The release workflow uploads
+    /// the Velopack assets with <c>vpk upload github</c>, so this is also where the packages live.
     /// </summary>
-    public const string DefaultFeedUrl =
-        "https://git.furesoft.de/filmee24/agentic-framework/-/releases/latest/download";
-
-    /// <summary>Public repository URL used to retrieve the matching release notes.</summary>
     public const string DefaultReleaseRepositoryUrl =
         "https://github.com/furesoft/agentic-framework";
 
     /// <summary>Unique application id used by the installer and the update check.</summary>
     public string PackId { get; init; } = DefaultPackId;
 
-    /// <summary>Channel whose feed is queried.</summary>
+    /// <summary>Channel whose releases are queried.</summary>
     public string Channel { get; init; } = DefaultChannel;
 
-    /// <summary>Base url of the release feed.</summary>
-    public string FeedUrl { get; init; } = DefaultFeedUrl;
-
-    /// <summary>Repository whose releases contain the update notes.</summary>
+    /// <summary>
+    /// GitHub repository that hosts the releases. It is used for both the update check and the
+    /// release notes, so a build cannot look for packages and notes on two different hosts.
+    /// </summary>
     public string ReleaseRepositoryUrl { get; init; } = DefaultReleaseRepositoryUrl;
+
+    /// <summary>
+    /// Whether pre-releases may be offered as updates. The default is <see langword="false"/> so a
+    /// stable installation only moves to stable builds.
+    /// </summary>
+    public bool IncludePrerelease { get; init; }
 
     /// <summary>Returns the settings a packaged build ships with.</summary>
     public static UpdateFeedSettings Default => new();

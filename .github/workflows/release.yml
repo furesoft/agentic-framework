@@ -9,7 +9,8 @@ name: Release
 #   "no matching runner online", so every job has to stay Linux-compatible.
 # - Packaging runs on ubuntu-latest: vpk is a managed .NET tool and `vpk pack --runtime win-x64`
 #   produces the Windows Setup.exe cross-platform. Only MSI installers require a Windows runner.
-# - The published feed url has to match UpdateFeedSettings.DefaultFeedUrl in the application,
+# - The in-app updater reads the GitHub releases of this repository (UpdateFeedSettings
+#   .ReleaseRepositoryUrl), so the upload target and the update source are the same place.
 #   otherwise released builds look for updates on a host that does not serve them (see task 7.5).
 on:
   push:
