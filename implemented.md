@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-29 | SA.4 | Agent-Editor: Subagenten freigeben (Mehrfachauswahl), Grenzen für Tiefe/Läufe/Timeout setzen, lokalisierte Validierung; ohne Freigabe sieht das Modell die Delegations-Werkzeuge nicht | ✅ |
 | 2026-11-29 | 8.4 | Lokales RAG: Wissensbasis indexiert Textordner im Prozess (Chunking, Embeddings über den aktiven Provider, Kosinus-Suche) mit Werkzeug `Knowledge` und Verwaltung in den Einstellungen | ✅ |
 | 2026-11-29 | UPDATE-RELEASE-NOTES | Release-Notizen des passenden GitHub-Releases vor der Installation im Update-Dialog anzeigen | ✅ |
 | 2026-11-29 | SA.3 | Lokalisierte Subagenten-Blöcke in der Chat-Aktivitätsfolge mit Status, Dauer, verschachtelten Werkzeugen und Markdown-Ergebnis | ✅ |
@@ -3195,6 +3196,14 @@
 - **Entscheidungen:** Kein Vector-Store-Paket: die Semantic-Kernel-Connectoren (`InMemory`, `SqliteVec`) existieren ausschließlich als `1.74.0-preview` und ziehen `sqlite-vec` 0.1.7-alpha bzw. `VectorData.Abstractions` 10.1.0, während SK selbst stabil auf 1.82 läuft. Stattdessen ein eigener Index in Core: `TextChunker` (absatzbewusst, 1200 Zeichen, 200 Overlap), `VectorCodec` (base64 über float32) und Kosinus-Suche über alle Chunks – bei Workspace-Größe schneller als jeder Roundtrip und ohne native Abhängigkeit (der CI-Job läuft auf Linux). Embeddings kommen über `ProviderEmbeddingService` vom aktiven Provider (`AppSettings.EmbeddingModel`, LM Studio/Ollama `/v1`), damit es keine zweite Netzwerk-Konfiguration gibt. Der Index liegt als `rag-index.json` im Datenverzeichnis und wird atomar über `.tmp` geschrieben; unveränderte Dateien werden über Größe + Änderungszeit übersprungen. Fehlt das Embedding-Modell, meldet `NullEmbeddingService`/`IsAvailable == false` einen lokalisierten Hinweis statt einer Ausnahme.
 - **Gotchas:** Die Indexdatei kann im indexierten Ordner liegen – `RagService` überspringt deshalb `StorePath` und `StorePath.tmp`, sonst indexiert sich der Index selbst und jede Speicherung erzeugt einen neuen Lauf. `OpenAITextEmbeddingGenerationService` ist in SK 1.82 als veraltet markiert (`CS0618`, im CI Warnung-als-Fehler) → `OpenAIClient` + `AsIEmbeddingGenerator()` verwenden; der Connector hat **keine** Custom-Endpoint-Überladung für den Generator. Das Testprojekt referenziert nur `Core`/`Telegram`, die Einstellungsseite bleibt daher ohne eigene Tests; die Engine ist vollständig in Core abgedeckt.
 - **Neue Pakete:** Keine (`Microsoft.Extensions.AI.OpenAI` kommt transitiv über den OpenAI-Connector).
+
+### [2026-11-29] SA.4 – Subagenten im Agent-Editor freigeben
+- **Status:** ✅
+- **Dateien:** `src/Core/Models/{SubagentLimits,AgentSubagentIssue}.cs` (neu), `src/Core/Services/{AgentSubagentValidator,AgentFunctionSelector}.cs` (neu), `src/Core/Services/SemanticKernelService.cs`, `src/App/ViewModels/{AgentItemViewModel,AgentEditorViewModel,SubagentTargetOption}.cs`, `src/App/Views/AgentEditorView.axaml`, `src/Core/Localization/Lang/{de,en}.json`, `tests/AvaloniaAgentWorkspace.Tests/AgentSubagentSettingsTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx --no-restore` ✅ (0 Warnungen/0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1423 Tests, davon 14 neue) · `tools/Test-Localization.ps1` ✅ (756 referenzierte Schlüssel)
+- **Entscheidungen:** Delegation ist **opt-in**: `AgentFunctionSelector.IsPluginVisible` filtert `SubAgent` aus der Funktionsauswahl, solange `AllowedSubagentIds` leer ist – das Modell sieht die Werkzeuge dann gar nicht, statt bei jedem Versuch einen Fehler zu bekommen. Der Filter sitzt bewusst in Core und ist SK-frei, damit die Regel ohne Kernel testbar bleibt; die Kernel-Registrierung bleibt prozessweit. Grenzen und Meldungen liegen in `SubagentLimits`/`AgentSubagentValidator`, damit Editor, Selbstkonfiguration und Tests dieselbe Definition nutzen. Die Ziel-Auswahl sind Checkboxen über alle Agenten (der eigene ist erlaubt, Tiefe und Budget deckeln das), Änderungen persistieren sofort.
+- **Gotchas:** `NumericUpDown` begrenzt die Eingabe bereits und `ToModel` clampt zusätzlich – Validierungswarnungen erscheinen deshalb vor allem bei importierten Agenten-Karten oder handbearbeiteten JSON-Dateien. Verwaiste IDs werden gemeldet, **nicht** automatisch entfernt. `SubAgent` bleibt in `BuiltInPlugins.KnownNames`, sonst würden Agenten-Karten den Plugin-Namen als unbekannt markieren.
+- **Neue Pakete:** Keine.
 
 <!--
 TEMPLATE – pro abgeschlossenem Task ein Block:

@@ -659,18 +659,18 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
     /// </summary>
     private static FunctionChoiceBehavior CreateFunctionChoiceBehavior(Kernel kernel, AgentConfig? agent)
     {
-        if (agent is null || agent.EnabledPlugins.Count == 0)
+            // Nothing to enumerate when the agent may use every plugin anyway.
+            if (agent is null
+                || (agent.EnabledPlugins.Count == 0 && SubagentLimits.AllowsDelegation(agent)))
         {
             return FunctionChoiceBehavior.Auto(autoInvoke: true);
         }
-
-        var enabled = new HashSet<string>(agent.EnabledPlugins, StringComparer.OrdinalIgnoreCase);
 
         var functions = new List<KernelFunction>();
 
         foreach (var plugin in kernel.Plugins)
         {
-            if (enabled.Contains(plugin.Name))
+                if (AgentFunctionSelector.IsPluginVisible(plugin.Name, agent))
             {
                 functions.AddRange(plugin);
             }

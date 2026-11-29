@@ -141,6 +141,71 @@
                                  PlaceholderText="{Binding PluginsHint}" />
                     </StackPanel>
 
+                                        <!-- Delegation is opt-in: a granted target is what activates the tools. -->
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="{Binding SubagentLabel}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding SubagentHint}"
+                                                       FontSize="12"
+                                                       Opacity="0.6"
+                                                       TextWrapping="Wrap" />
+
+                                            <TextBlock Text="{Binding SubagentNoneLabel}"
+                                                       IsVisible="{Binding HasNoSubagentTargets}"
+                                                       FontSize="12"
+                                                       Opacity="0.6"
+                                                       TextWrapping="Wrap" />
+
+                                            <ItemsControl ItemsSource="{Binding SubagentTargets}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:SubagentTargetOption">
+                                                        <CheckBox Content="{Binding Name}"
+                                                                  IsChecked="{Binding IsSelected, Mode=TwoWay}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="16">
+                                                <StackPanel Grid.Column="0" Spacing="4">
+                                                    <TextBlock Text="{Binding SubagentDepthLabel}" FontSize="12" FontWeight="SemiBold" />
+                                                    <NumericUpDown Value="{Binding SelectedAgent.MaxSubagentDepth, Mode=TwoWay}"
+                                                                   Minimum="0"
+                                                                   Maximum="3"
+                                                                   Increment="1"
+                                                                   FormatString="0" />
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="1" Spacing="4">
+                                                    <TextBlock Text="{Binding SubagentBudgetLabel}" FontSize="12" FontWeight="SemiBold" />
+                                                    <NumericUpDown Value="{Binding SelectedAgent.MaxSubagentsPerAnswer, Mode=TwoWay}"
+                                                                   Minimum="1"
+                                                                   Maximum="20"
+                                                                   Increment="1"
+                                                                   FormatString="0" />
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="2" Spacing="4">
+                                                    <TextBlock Text="{Binding SubagentTimeoutLabel}" FontSize="12" FontWeight="SemiBold" />
+                                                    <NumericUpDown Value="{Binding SelectedAgent.SubagentTimeoutSeconds, Mode=TwoWay}"
+                                                                   Minimum="1"
+                                                                   Maximum="600"
+                                                                   Increment="10"
+                                                                   FormatString="0" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <ItemsControl ItemsSource="{Binding SubagentIssues}"
+                                                          IsVisible="{Binding HasSubagentIssues}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="x:String">
+                                                        <TextBlock Text="{Binding}"
+                                                                   FontSize="12"
+                                                                   FontWeight="SemiBold"
+                                                                   TextWrapping="Wrap" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+
                     <StackPanel Spacing="4">
                         <TextBlock Text="{Binding StorageHint}"
                                    FontSize="12"

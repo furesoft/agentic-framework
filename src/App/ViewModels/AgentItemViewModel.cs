@@ -64,6 +64,25 @@ public sealed partial class AgentItemViewModel : ObservableObject
     [ObservableProperty]
     private string _pluginList = string.Empty;
 
+        /// <summary>
+        /// Gets or sets the agents this agent may delegate to. An empty list turns delegation off,
+        /// which also hides the delegation tools from the model.
+        /// </summary>
+        [ObservableProperty]
+        private List<string> _allowedSubagentIds = [];
+
+        /// <summary>Gets or sets the maximum delegation depth (0-3).</summary>
+        [ObservableProperty]
+        private decimal? _maxSubagentDepth = 2;
+
+        /// <summary>Gets or sets how many subagent runs one answer may start.</summary>
+        [ObservableProperty]
+        private decimal? _maxSubagentsPerAnswer = 5;
+
+        /// <summary>Gets or sets the time limit of a single subagent run in seconds.</summary>
+        [ObservableProperty]
+        private decimal? _subagentTimeoutSeconds = 120;
+
     /// <summary>Creates a view model from an existing configuration.</summary>
     /// <param name="config">Configuration to project.</param>
     /// <returns>A new <see cref="AgentItemViewModel"/> instance.</returns>
@@ -84,6 +103,10 @@ public sealed partial class AgentItemViewModel : ObservableObject
             MaxTokens = config.MaxTokens is null ? null : config.MaxTokens.Value,
             ReasoningEffort = config.ReasoningEffort,
             PluginList = string.Join(", ", config.EnabledPlugins),
+                        AllowedSubagentIds = [.. config.AllowedSubagentIds],
+                        MaxSubagentDepth = config.MaxSubagentDepth,
+                        MaxSubagentsPerAnswer = config.MaxSubagentsPerAnswer,
+                        SubagentTimeoutSeconds = config.SubagentTimeoutSeconds,
         };
     }
 
@@ -102,7 +125,26 @@ public sealed partial class AgentItemViewModel : ObservableObject
         MaxTokens = MaxTokens is null ? null : (int)MaxTokens.Value,
         ReasoningEffort = ReasoningEffort,
         EnabledPlugins = ParsePlugins(PluginList),
+                AllowedSubagentIds = [.. AllowedSubagentIds],
+                MaxSubagentDepth = Clamp(MaxSubagentDepth, 0, SubagentLimits.MaxDepth, 2),
+                MaxSubagentsPerAnswer = Clamp(MaxSubagentsPerAnswer, SubagentLimits.MinBudget, SubagentLimits.MaxBudget, 5),
+                SubagentTimeoutSeconds = Clamp(
+                    SubagentTimeoutSeconds,
+                    SubagentLimits.MinTimeoutSeconds,
+                    SubagentLimits.MaxTimeoutSeconds,
+                    120),
     };
+
+            /// <summary>Rounds a numeric editor field into the allowed range.</summary>
+            /// <param name="value">Value from the editor; <see langword="null"/> keeps the fallback.</param>
+            /// <param name="minimum">Lowest allowed value.</param>
+            /// <param name="maximum">Highest allowed value.</param>
+            /// <param name="fallback">Value used when the field is empty.</param>
+            /// <returns>The clamped value.</returns>
+            private static int Clamp(decimal? value, int minimum, int maximum, int fallback)
+                => value is null
+                    ? fallback
+                    : Math.Clamp((int)Math.Round(value.Value), minimum, maximum);
 
     private static List<string> ParsePlugins(string pluginList) =>
         [.. pluginList

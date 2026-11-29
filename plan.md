@@ -79,16 +79,6 @@ AvaloniaAgentWorkspace/
 
 ---
 
-## 🤝 Phase SA: Subagenten (Agenten delegieren an Agenten)
-
-> **Ziel:** Ein Agent kann während einer Antwort andere Agenten als **Subagenten** beauftragen – wie Copilots `runSubagent`. Der Chat zeigt jeden Aufruf als einklappbaren Block **innerhalb** der Assistenten-Nachricht (Name, Aufgabe, Status, Dauer, verschachtelte Tool-Aufrufe, Ergebnis); Subagenten-Läufe erscheinen **nicht** als eigene Chat-Nachrichten. Vertrag, Ausführung und Protokoll liegen UI-frei in `Core`, die Darstellung ausschließlich in `src/App`.
-> **Abgrenzung:** Kein frei verketteter Graph und keine Pipeline zwischen Agenten – das bleibt 8.1/8.2. Subagenten erben Rechte-Freigabe (3.9/3.10) **und** Freigabestufe (5.12) des aufrufenden Agenten; **keine** Rechteausweitung. Die Blockdarstellung baut auf den Tool-Logs aus 5.4 auf.
-
-| # | Task | Status | Priority | Dependencies | Acceptance Criteria |
-|---|------|--------|----------|--------------|---------------------|
-| SA.4 | Agent-Editor: Subagenten erlauben und Grenzen setzen | ☐ | P2 | SA.1, 4.9 | `AgentConfig` erhält `AllowedSubagentIds` (Mehrfachauswahl), `MaxSubagentDepth` (0–3, Default 2), `MaxSubagentsPerAnswer` (Default 5) und `SubagentTimeoutSeconds` (Default 120); alle vier Felder sind in der Feld-Registry aus 4.9 registriert und damit selbstkonfigurierbar · ist die Liste leer, wird das `SubAgent`-Plugin für diesen Agenten **gar nicht** registriert (das Modell sieht die Funktion nicht) · Validierung inline und lokalisiert (Tiefe 0 = keine Delegation, Budget ≥ 1, Timeout im sinnvollen Bereich) · Änderungen gelten ab der nächsten Antwort, ohne Neustart · ein Agent kann sich selbst als Subagent wählen – das ist erlaubt, aber durch Tiefen- und Budgetgrenze gedeckelt · Deaktivieren/Entfernen eines Subagenten im Agent-Editor wird im aufrufenden Agenten als ungültige ID behandelt (Fehlertext an das Modell, kein Absturz) · alle Texte lokalisiert (`AgentEditor.Subagent*`) · Tests für Validierung und Plugin-Registrierung grün |
-
----
 ## 🔌 Phase PA: Plugin-gelieferte Agenten (dynamisch + Token-sparende Datenbeschaffung)
 
 > **Ziel:** Ein Plugin stellt dem Host **eigene Agenten zur Verfügung** – statisch (feste Definitionen) oder dynamisch aus seinen Daten (Beispiel BookStack: ein Agent pro Buch, ein Agent über alle Bücher). Die Agenten erscheinen im Agent-Picker unter dem Plugin, sind sofort nutzbar und verschwinden beim Deaktivieren des Plugins wieder. Inhalte aus dem Plugin werden **nicht** vorab in den Systemprompt geschrieben, sondern vom Agenten **gezielt nachgeladen** (Tool-Aufruf, Ergebnis als Funktionsnachricht) – dadurch zahlen Sitzungen nur die Tokens, die sie wirklich benötigen. Verträge, Katalog und Policy liegen UI-frei in `Core`, Darstellung und Dialoge in `src/App`.

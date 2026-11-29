@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Agents;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -29,6 +30,7 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
     private readonly IFilePickerService _filePicker;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
     private bool _isLoading;
+        private bool _isSyncingSubagents;
 
     /// <summary>Initializes a new instance of the <see cref="AgentEditorViewModel"/> class.</summary>
     /// <param name="localization">Localization service.</param>
@@ -76,6 +78,18 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
     /// <summary>Gets the built-in agents that can be added as an editable copy.</summary>
     public ObservableCollection<BuiltInAgentOption> BuiltInAgents { get; }
 
+        /// <summary>Gets the agents the selected agent may delegate to.</summary>
+        public ObservableCollection<SubagentTargetOption> SubagentTargets { get; } = [];
+
+        /// <summary>Gets the localized validation findings of the delegation settings.</summary>
+        public ObservableCollection<string> SubagentIssues { get; } = [];
+
+        /// <summary>Gets a value indicating whether the delegation settings have findings.</summary>
+        public bool HasSubagentIssues => SubagentIssues.Count > 0;
+
+        /// <summary>Gets a value indicating whether there is no candidate to delegate to.</summary>
+        public bool HasNoSubagentTargets => SubagentTargets.Count == 0;
+
     /// <summary>Gets a value indicating whether an agent is selected.</summary>
     public bool HasSelection => SelectedAgent is not null;
 
@@ -117,6 +131,24 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
 
     /// <summary>Gets the localized hint of the plugin field.</summary>
     public string PluginsHint => _localization["AgentEditor.PluginsHint"];
+
+        /// <summary>Gets the localized heading of the delegation section.</summary>
+        public string SubagentLabel => _localization["AgentEditor.Subagent"];
+
+        /// <summary>Gets the localized explanation of the delegation switch.</summary>
+        public string SubagentHint => _localization["AgentEditor.SubagentHint"];
+
+        /// <summary>Gets the localized message shown when there is no candidate agent.</summary>
+        public string SubagentNoneLabel => _localization["AgentEditor.SubagentNone"];
+
+        /// <summary>Gets the localized label of the depth limit.</summary>
+        public string SubagentDepthLabel => _localization["AgentEditor.SubagentDepth"];
+
+        /// <summary>Gets the localized label of the runs-per-answer limit.</summary>
+        public string SubagentBudgetLabel => _localization["AgentEditor.SubagentBudget"];
+
+        /// <summary>Gets the localized label of the run timeout.</summary>
+        public string SubagentTimeoutLabel => _localization["AgentEditor.SubagentTimeout"];
 
     /// <summary>Gets the localized label of the create button.</summary>
     public string NewLabel => _localization["AgentEditor.NewAgent"];
@@ -162,6 +194,12 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(DeleteCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportCardCommand))]
     private AgentItemViewModel? _selectedAgent;
+
+        partial void OnSelectedAgentChanged(AgentItemViewModel? value)
+        {
+            RebuildSubagentTargets();
+            RefreshSubagentValidation();
+        }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedBuiltInAgent))]
@@ -425,7 +463,85 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
         }
     }
 
-    /// <summary>Creates a localized, editable agent from a built-in definition.</summary>
+    /// <summary>Rebuilds the delegation targets of the selected agent.</summary>
+        private void RebuildSubagentTargets()
+        {
+            _isSyncingSubagents = true;
+
+            try
+            {
+                SubagentTargets.Clear();
+
+                if (SelectedAgent is not { } selected)
+                {
+                    return;
+                }
+
+                var granted = new HashSet<string>(selected.AllowedSubagentIds, StringComparer.Ordinal);
+
+                foreach (var candidate in Agents)
+                {
+                    SubagentTargets.Add(new SubagentTargetOption(
+                        candidate.Id,
+                        string.IsNullOrWhiteSpace(candidate.Name) ? candidate.Id : candidate.Name,
+                        granted.Contains(candidate.Id),
+                        OnSubagentTargetToggled));
+                }
+            }
+            finally
+            {
+                _isSyncingSubagents = false;
+                OnPropertyChanged(nameof(HasNoSubagentTargets));
+            }
+        }
+
+        /// <summary>Stores a changed checkbox in the selected agent.</summary>
+        /// <param name="option">Row whose selection changed.</param>
+        /// <param name="isSelected">New selection state.</param>
+        private void OnSubagentTargetToggled(SubagentTargetOption option, bool isSelected)
+        {
+            if (_isSyncingSubagents || SelectedAgent is not { } selected)
+            {
+                return;
+            }
+
+            var ids = new List<string>(selected.AllowedSubagentIds);
+
+            if (isSelected)
+            {
+                if (!ids.Contains(option.AgentId, StringComparer.Ordinal))
+                {
+                    ids.Add(option.AgentId);
+                }
+            }
+            else
+            {
+                ids.RemoveAll(id => string.Equals(id, option.AgentId, StringComparison.Ordinal));
+            }
+
+            selected.AllowedSubagentIds = ids;
+            RefreshSubagentValidation();
+        }
+
+        /// <summary>Re-renders the validation findings of the delegation settings.</summary>
+        private void RefreshSubagentValidation()
+        {
+            SubagentIssues.Clear();
+
+            if (SelectedAgent is { } selected)
+            {
+                var knownIds = Agents.Select(static agent => agent.Id).ToList();
+
+                foreach (var issue in AgentSubagentValidator.Validate(selected.ToModel(), knownIds))
+                {
+                    SubagentIssues.Add(_localization.Get(issue.MessageKey, issue.Arguments));
+                }
+            }
+
+            OnPropertyChanged(nameof(HasSubagentIssues));
+        }
+
+        /// <summary>Creates a localized, editable agent from a built-in definition.</summary>
     /// <param name="definition">Definition to materialize.</param>
     /// <returns>A new configuration; the caller owns it and may edit it freely.</returns>
     private AgentConfig CreateFromDefinition(BuiltInAgentDefinition definition) => new()
@@ -458,12 +574,38 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasAgents));
         ExportPackageCommand.NotifyCanExecuteChanged();
 
+                if (!_isLoading)
+                {
+                    RebuildSubagentTargets();
+                    RefreshSubagentValidation();
+                }
+
         Persist();
     }
 
     /// <summary>Writes the list after an edit of a single agent.</summary>
     private void OnAgentPropertyChanged(object? sender, PropertyChangedEventArgs args)
-        => Persist();
+            {
+                if (!_isLoading)
+                {
+                    // Renaming another agent changes the label of a target row; a changed limit changes the
+                    // findings. Both are cheap to recompute and keep the section honest.
+                    if (args.PropertyName == nameof(AgentItemViewModel.Name))
+                    {
+                        RebuildSubagentTargets();
+                    }
+
+                    if (args.PropertyName is nameof(AgentItemViewModel.MaxSubagentDepth)
+                        or nameof(AgentItemViewModel.MaxSubagentsPerAnswer)
+                        or nameof(AgentItemViewModel.SubagentTimeoutSeconds)
+                        or nameof(AgentItemViewModel.AllowedSubagentIds))
+                    {
+                        RefreshSubagentValidation();
+                    }
+                }
+
+                Persist();
+            }
 
     /// <summary>Writes the current list to the store and records a failure instead of throwing.</summary>
     private void Persist()
@@ -499,6 +641,12 @@ public sealed partial class AgentEditorViewModel : ViewModelBase
         OnPropertyChanged(nameof(ReasoningHint));
         OnPropertyChanged(nameof(PluginsLabel));
         OnPropertyChanged(nameof(PluginsHint));
+                OnPropertyChanged(nameof(SubagentLabel));
+                OnPropertyChanged(nameof(SubagentHint));
+                OnPropertyChanged(nameof(SubagentNoneLabel));
+                OnPropertyChanged(nameof(SubagentDepthLabel));
+                OnPropertyChanged(nameof(SubagentBudgetLabel));
+                OnPropertyChanged(nameof(SubagentTimeoutLabel));
         OnPropertyChanged(nameof(NewLabel));
         OnPropertyChanged(nameof(BuiltInLabel));
         OnPropertyChanged(nameof(AddBuiltInLabel));
