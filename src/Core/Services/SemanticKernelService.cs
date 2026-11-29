@@ -249,6 +249,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         ICollection<ToolImage>? toolImages = null,
         Action<ToolActivity>? toolObserver = null)
     {
+        using var subagentScope = SubagentRunScope.Begin(
+            agent?.MaxSubagentsPerAnswer ?? 5);
         using var agentScope = _agentSelfConfigContext?.BeginScope(
             agent,
             approvalContext?.SessionId);
@@ -300,6 +302,8 @@ public sealed class SemanticKernelService : ISemanticKernelService, IDisposable
         ICollection<ToolImage>? toolImages = null,
         Action<ToolActivity>? toolObserver = null)
     {
+        using var subagentScope = SubagentRunScope.Begin(
+            agent?.MaxSubagentsPerAnswer ?? 5);
         using var agentScope = _agentSelfConfigContext?.BeginScope(
             agent,
             approvalContext?.SessionId);

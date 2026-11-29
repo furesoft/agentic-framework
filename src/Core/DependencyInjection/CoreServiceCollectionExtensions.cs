@@ -58,6 +58,8 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<IAgentConfigChangeLog, AgentConfigChangeLog>();
         services.TryAddSingleton<IAgentSelfConfigDialogService, NullAgentSelfConfigDialogService>();
 
+        services.AddSingleton<ISubagentService, SubagentService>();
+
         services.AddSingleton<IChatSessionStore>(sp =>
             new JsonChatSessionStore(
                 sp.GetRequiredService<IAppSettingsService>(),
@@ -218,6 +220,8 @@ public static class CoreServiceCollectionExtensions
                 agentConfigDialog: sp.GetService<IAgentSelfConfigDialogService>(),
                 agentConfigChangeLog: sp.GetService<IAgentConfigChangeLog>(),
                 agentConfigFields: sp.GetService<AgentConfigFieldCatalog>(),
+                subagentService: sp.GetService<ISubagentService>(),
+                subagentContext: sp.GetService<IAgentSelfConfigContext>(),
                 supportsVision: () =>
                 {
                     var metadata = sp.GetService<IModelMetadataSource>();

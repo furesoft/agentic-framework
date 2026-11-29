@@ -40,6 +40,18 @@ public sealed class AgentConfig
     /// <summary>Names of the plugins exposed to this agent.</summary>
     public List<string> EnabledPlugins { get; set; } = [];
 
+    /// <summary>Identifiers of agents this agent may delegate work to.</summary>
+    public List<string> AllowedSubagentIds { get; set; } = [];
+
+    /// <summary>Maximum subagent recursion depth.</summary>
+    public int MaxSubagentDepth { get; set; } = 2;
+
+    /// <summary>Maximum subagent runs for one answer.</summary>
+    public int MaxSubagentsPerAnswer { get; set; } = 5;
+
+    /// <summary>Timeout for a single subagent run, in seconds.</summary>
+    public int SubagentTimeoutSeconds { get; set; } = 120;
+
     /// <summary>Creation timestamp (UTC).</summary>
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 

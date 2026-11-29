@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace AvaloniaAgentWorkspace.Core.Models;
@@ -39,6 +40,23 @@ public sealed class AgentConfigFieldCatalog
             }),
             new("enabledPlugins", "enabledPlugins", true, static agent => string.Join(',', agent.EnabledPlugins), static (agent, value) =>
                 agent.EnabledPlugins = [.. value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase)]),
+            new("allowedSubagentIds", "allowedSubagentIds", true, static agent => string.Join(',', agent.AllowedSubagentIds), static (agent, value) =>
+                agent.AllowedSubagentIds = [.. value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase)]),
+            new("maxSubagentDepth", "maxSubagentDepth", true, static agent => agent.MaxSubagentDepth.ToString(CultureInfo.InvariantCulture), static (agent, value) =>
+            {
+                if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var depth))
+                    agent.MaxSubagentDepth = depth;
+            }),
+            new("maxSubagentsPerAnswer", "maxSubagentsPerAnswer", true, static agent => agent.MaxSubagentsPerAnswer.ToString(CultureInfo.InvariantCulture), static (agent, value) =>
+            {
+                if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var budget))
+                    agent.MaxSubagentsPerAnswer = budget;
+            }),
+            new("subagentTimeoutSeconds", "subagentTimeoutSeconds", true, static agent => agent.SubagentTimeoutSeconds.ToString(CultureInfo.InvariantCulture), static (agent, value) =>
+            {
+                if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var timeout))
+                    agent.SubagentTimeoutSeconds = timeout;
+            }),
         };
 
         _fields = fields.ToDictionary(static field => field.Key, StringComparer.OrdinalIgnoreCase);

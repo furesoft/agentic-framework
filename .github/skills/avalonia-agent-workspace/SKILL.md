@@ -212,6 +212,13 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **Keine Speicherung ohne Dialog:** `apply_change` prüft Werte, zeigt `IAgentSelfConfigDialogService` und persistiert erst bei Zustimmung über `IAgentConfigStore.Save`; Ablehnung und ungültige Werte werden in `IAgentConfigChangeLog` protokolliert.
 - **Host-Grenze:** Core enthält Vertrag/Null-Umsetzung, App liefert die PleasantUI-`ContentDialog`-Implementierung.
 
+## Subagenten (SA)
+
+- **Kernvertrag:** `ISubagentService` bleibt UI-frei und führt Ziel-Agenten über `ISemanticKernelService.SendAsync` aus. `SubagentRequest` enthält nur Core-Daten; `SubagentResult`/`SubagentRunUpdate` sind records für Status, Dauer, Tool-Aktivitäten und optionales Token-Usage.
+- **Freigabemenge:** `AgentConfig.AllowedSubagentIds` begrenzt `list_subagents` und `run_subagent`; unbekannte oder nicht freigegebene Ziele ergeben lokalisierte Funktionsergebnisse, keine Exceptions.
+- **Antwortgrenze:** `SubagentRunScope` hält pro Antwort einen Budget-Counter über `AsyncLocal`. Tiefe beginnt bei 1, Timeout/Budget/Tiefe werden im Service geprüft und als `Failed`/`Cancelled` zurückgemeldet.
+- **Abbruch:** Haupt-`CancellationToken` wird über `CancellationTokenSource.CreateLinkedTokenSource` an den Ziel-Request gereicht.
+
 ## Tool-Freigabestufe (5.12)
 
 - **Drei Stufen:** `ToolApprovalMode` = `Autopilot` (nie fragen) · `Manual` (jeder Aufruf fragt) · `AllowForSession` (einmal fragen, dann still erlaubt). Gespeichert an `ChatSession.ToolApprovalMode` (JSON-Konverter `ToolApprovalModeJsonConverter`, unbekannte Werte → `Autopilot`).

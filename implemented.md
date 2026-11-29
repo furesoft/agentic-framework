@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-29 | SA.1 | Delegations-Vertrag und Ausführung: Kernel-Plugin `SubAgent`, erlaubte Agenten, Tiefe/Budget/Timeout und Live-Laufupdates in Core | ✅ |
 | 2026-11-29 | 4.9 | Selbstkonfiguration: Agent ändert seine Konfiguration nur nach bestätigtem PleasantUI-Dialog über das Kernel-Plugin `AgentConfig`, inklusive Feld-Registry, Validierung und Sitzungsprotokoll | ✅ |
 | 2026-11-12 | 8.6 | Token- & Kosten-Dashboard: eigene Seite zeigt Anfragen, Tokens (Prompt/Antwort) und geschätzte Kosten je Zeitraum (heute, Woche, Monat, gesamt) – gesamt sowie aufgeteilt nach Agent und Modell mit Balken relativ zur größten Zeile; Anfragen ohne bekannten Preis bleiben als unbekannt (`*`) sichtbar, lokale Modelle als „keine Kostenangabe" | ✅ |
 | 2026-11-12 | MP.12 | Kostenbericht: jede Anfrage landet in einem Nutzungsprotokoll (`usage-log.json`), das eingebaute Plugin `CostReport` beantwortet „was habe ich verbraucht" als Markdown- oder CSV-Bericht – je Zeitraum, Agent und Modell, mit Requests und Tokens; lokale Modelle erscheinen als „lokal (keine Kostenangabe)", fehlende Preise als unbekannt statt 0 | ✅ |
@@ -2931,6 +2932,16 @@
   - **Kein `PleasantTitleBar`-Control:** `PleasantWindow` bringt Titelleiste, Caption-Buttons und (optional) Splashscreen selbst mit; `TitleContent`/`Subtitle` sind Properties des Fensters.
   - **`NavigationView` bringt kein Padding für den Content:** `PlaceholderView` und `SettingsView` brauchen ihr eigenes `Margin`/`Padding` (24), sonst klebt der Inhalt am Rand.
   - **`Nav.Header` ist entfallen:** Ohne `ListBox`-Kopfzeile gibt es keinen Header-Eintrag mehr – der Key wurde aus beiden Katalogen entfernt (Paritäts-Test bleibt grün).
+
+### [2026-11-29] SA.1 – Subagent-Delegation in Core
+- **Status:** ✅
+- **Dateien:** `src/Core/Models/SubagentModels.cs`, `src/Core/Interfaces/ISubagentService.cs`, `src/Core/Services/SubagentService.cs`, `src/Core/Services/SubagentRunScope.cs`, `src/Core/Plugins/BuiltIn/SubAgentPlugin.cs`, `src/Core/Models/AgentConfig.cs`, `src/Core/Models/AgentConfigFieldCatalog.cs`, `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/Core/Services/SemanticKernelService.cs`, `src/Core/Localization/Lang/de.json`, `src/Core/Localization/Lang/en.json`, `tests/AvaloniaAgentWorkspace.Tests/SubagentServiceTests.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1372 Tests)
+- **Entscheidungen:** Delegation läuft ausschließlich über Core-Verträge. Das Kernel-Plugin stellt `list_subagents` und `run_subagent` bereit; der Service prüft Bekanntheit, Freigabe, Tiefe, Antwort-Budget und Timeout. Werkzeugaktivitäten werden live beobachtet und Laufzustände über `IProgress<SubagentRunUpdate>` gemeldet.
+- **Gotchas:** Das Haupt-`CancellationToken` wird durchgereicht und ein Timeout wird als abgebrochener Lauf gemeldet. Das vollständige Persistenz-/UI-Modell kommt erst in SA.2/SA.3; SA.1 enthält bewusst noch keine `ChatMessageModel.SubagentRuns`.
+- **Neue Pakete:** Keine.
+
+---
 
 ### [2026-11-29] 4.9 – Selbstkonfiguration von Agenten
 - **Status:** ✅

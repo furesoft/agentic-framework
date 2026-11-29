@@ -36,6 +36,7 @@ public static class BuiltInPlugins
     public const string ArchivePluginName = ArchivePlugin.PluginName;
     public const string EnvironmentPluginName = EnvironmentPlugin.PluginName;
     public const string AgentConfigPluginName = AgentConfigPlugin.PluginName;
+    public const string SubAgentPluginName = SubAgentPlugin.PluginName;
 
     /// <summary>
     /// Gets the names of all bundled plugins. Used to tell built-in references in an agent card
@@ -65,6 +66,7 @@ public static class BuiltInPlugins
         QrCodePluginName,
         CostReportPluginName,
         AgentConfigPluginName,
+        SubAgentPluginName,
         UtcpBridgePluginName,
     ];
 
@@ -105,7 +107,9 @@ public static class BuiltInPlugins
         IAgentSelfConfigContext? agentConfigContext = null,
         IAgentSelfConfigDialogService? agentConfigDialog = null,
         IAgentConfigChangeLog? agentConfigChangeLog = null,
-        AgentConfigFieldCatalog? agentConfigFields = null)
+        AgentConfigFieldCatalog? agentConfigFields = null,
+        ISubagentService? subagentService = null,
+        IAgentSelfConfigContext? subagentContext = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -189,6 +193,15 @@ public static class BuiltInPlugins
                 localization,
                 agentConfigFields,
                 () => [.. KnownNames])));
+        }
+
+        if (subagentService is not null
+            && subagentContext is not null
+            && localization is not null)
+        {
+            plugins.Add((SubAgentPluginName, new SubAgentPlugin(
+                subagentService,
+                subagentContext)));
         }
 
         plugins.Add((UtcpBridgePluginName, UtcpBridgePlugin.FromPlugins(plugins)));

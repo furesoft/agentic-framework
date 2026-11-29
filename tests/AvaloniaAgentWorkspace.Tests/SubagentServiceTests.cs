@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using AvaloniaAgentWorkspace.Core.Interfaces;
+using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Services;
+using Microsoft.SemanticKernel;
+using Xunit;
+
+namespace AvaloniaAgentWorkspace.Tests;
+
+public sealed class SubagentServiceTests
+{
+    [Fact]
+    public async Task RunAsync_SucceedsAndReportsProgress()
+    {
+        var caller = CreateCaller();
+        var store = new MemoryAgentStore([caller, CreateTarget()]);
+        var kernel = new FakeSemanticKernelService("Subagent answer");
+        var updates = new List<SubagentRunUpdate>();
+        var service = new SubagentService(store, kernel, new EchoLocalization());
+
+        var result = await service.RunAsync(
+            new SubagentRequest(caller, "target", "Investigate", 1, "parent"),
+            new Progress<SubagentRunUpdate>(updates.Add));
+
+        Assert.Equal(SubagentRunStatus.Succeeded, result.Status);
+        Assert.Equal("Subagent answer", result.EndText);
+        Assert.Contains(updates, update => update.Status == SubagentRunStatus.Succeeded);
+    }
+
+    [Fact]
+    public async Task RunAsync_RejectsUnknownAndUnallowedAgents()
+    {
+        var caller = CreateCaller();
+        var store = new MemoryAgentStore([caller, CreateTarget()]);
+        var service = new SubagentService(store, new FakeSemanticKernelService(""), new EchoLocalization());
+
+        var unknown = await service.RunAsync(new SubagentRequest(caller, "missing", "Task", 1, null));
+        var callerWithoutGrant = CreateCaller();
+        callerWithoutGrant.AllowedSubagentIds = [];
+        var unallowed = await service.RunAsync(new SubagentRequest(callerWithoutGrant, "target", "Task", 1, null));
+
+        Assert.Equal(SubagentRunStatus.Failed, unknown.Status);
+        Assert.Equal(SubagentRunStatus.Failed, unallowed.Status);
+    }
+
+    [Fact]
+    public async Task RunAsync_RejectsExcessDepthAndBudget()
+    {
+        var caller = CreateCaller();
+        caller.MaxSubagentDepth = 1;
+        caller.MaxSubagentsPerAnswer = 1;
+        var service = new SubagentService(
+            new MemoryAgentStore([caller, CreateTarget()]),
+            new FakeSemanticKernelService("ok"),
+            new EchoLocalization());
+
+        var depth = await service.RunAsync(new SubagentRequest(caller, "target", "Task", 1, null));
+        Assert.Equal(SubagentRunStatus.Failed, depth.Status);
+
+        caller.MaxSubagentDepth = 2;
+        using (SubagentRunScope.Begin(1))
+        {
+            var first = await service.RunAsync(new SubagentRequest(caller, "target", "First", 1, null));
+            var second = await service.RunAsync(new SubagentRequest(caller, "target", "Second", 1, null));
+            Assert.Equal(SubagentRunStatus.Succeeded, first.Status);
+            Assert.Equal(SubagentRunStatus.Failed, second.Status);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_CancellationReturnsCancelled()
+    {
+        var caller = CreateCaller();
+        var kernel = new FakeSemanticKernelService("slow")
+        {
+            Delay = TimeSpan.FromSeconds(5),
+        };
+        var service = new SubagentService(
+            new MemoryAgentStore([caller, CreateTarget()]),
+            kernel,
+            new EchoLocalization());
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(25));
+        var result = await service.RunAsync(
+            new SubagentRequest(caller, "target", "Wait", 1, null),
+            cancellationToken: cancellation.Token);
+
+        Assert.Equal(SubagentRunStatus.Cancelled, result.Status);
+    }
+
+    [Fact]
+    public async Task GetAvailableAsync_ReturnsOnlyAllowedAgents()
+    {
+        var caller = CreateCaller();
+        var target = CreateTarget();
+        var other = new AgentConfig { Id = "other", Name = "Other" };
+        var service = new SubagentService(
+            new MemoryAgentStore([caller, target, other]),
+            new FakeSemanticKernelService(""),
+            new EchoLocalization());
+
+        var available = await service.GetAvailableAsync(caller);
+
+        Assert.Single(available);
+        Assert.Equal("target", available[0].Id);
+    }
+
+    private static AgentConfig CreateCaller() => new()
+    {
+        Id = "caller",
+        Name = "Caller",
+        AllowedSubagentIds = ["target"],
+        MaxSubagentDepth = 2,
+        MaxSubagentsPerAnswer = 5,
+        SubagentTimeoutSeconds = 120,
+    };
+
+    private static AgentConfig CreateTarget() => new()
+    {
+        Id = "target",
+        Name = "Target",
+    };
+
+    private sealed class MemoryAgentStore : IAgentConfigStore
+    {
+        private readonly IReadOnlyList<AgentConfig> _agents;
+
+        public MemoryAgentStore(IReadOnlyList<AgentConfig> agents) => _agents = agents;
+        public event EventHandler? AgentsChanged;
+        public string StorePath => "memory";
+        public bool StoreExists => true;
+        public IReadOnlyList<AgentConfig> Load() => _agents;
+        public void Save(IReadOnlyList<AgentConfig> agents) => throw new NotSupportedException();
+    }
+
+    private sealed class EchoLocalization : ILocalizationService
+    {
+        public string this[string key] => key;
+        public CultureInfo CurrentCulture => CultureInfo.InvariantCulture;
+        public IReadOnlyList<CultureInfo> AvailableCultures => [CultureInfo.InvariantCulture];
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public event EventHandler<CultureChangedEventArgs>? CultureChanged;
+        public void SetCulture(string cultureName) { }
+        public void SetCulture(CultureInfo culture) { }
+        public string Get(string key, params object?[] arguments)
+            => arguments.Length == 0 ? key : string.Format(CultureInfo.InvariantCulture, key, arguments);
+    }
+
+    private sealed class FakeSemanticKernelService : ISemanticKernelService
+    {
+        private readonly string _answer;
+
+        public FakeSemanticKernelService(string answer) => _answer = answer;
+        public TimeSpan Delay { get; set; } = TimeSpan.Zero;
+        public IReadOnlyList<string> RegisteredPlugins => [];
+        public IReadOnlyList<ToolCatalogEntry> RegisteredTools => [];
+
+        public Task<string> SendAsync(
+            IEnumerable<ChatMessageModel> history,
+            AgentConfig? agent = null,
+            CancellationToken cancellationToken = default,
+            ToolApprovalContext? approvalContext = null,
+            string? systemHint = null,
+            TodoList? todoList = null,
+            ICollection<ToolImage>? toolImages = null,
+            Action<ToolActivity>? toolObserver = null)
+            => SendAsyncCore(cancellationToken);
+
+        private async Task<string> SendAsyncCore(CancellationToken cancellationToken)
+        {
+            await Task.Delay(Delay, cancellationToken);
+            return _answer;
+        }
+
+        public async IAsyncEnumerable<ChatStreamFragment> StreamAsync(
+            IEnumerable<ChatMessageModel> history,
+            AgentConfig? agent = null,
+            CancellationToken cancellationToken = default,
+            ToolApprovalContext? approvalContext = null,
+            string? systemHint = null,
+            TodoList? todoList = null,
+            ICollection<ToolImage>? toolImages = null,
+            Action<ToolActivity>? toolObserver = null)
+        {
+            await Task.Yield();
+            yield return new ChatStreamFragment(Text: _answer);
+        }
+
+        public Task<bool> TestConnectionAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(true);
+        public void ResetKernel() { }
+        public void RegisterPlugin(object plugin, string? pluginName = null) { }
+        public void RegisterKernelPlugin(KernelPlugin plugin) { }
+        public bool UnregisterPlugin(string pluginName) => true;
+    }
+}
