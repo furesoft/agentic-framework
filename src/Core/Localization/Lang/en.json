@@ -423,6 +423,7 @@
   "Plugins.Example.Calculator.Title": "Calculator",
   "Plugins.Example.Calculator.PageDescription": "Evaluates +, -, *, / and brackets including decimal separators.",
   "Plugins.Example.Calculator.ExpressionLabel": "Expression",
+  "Plugins.Example.Calculator.ExpressionPlaceholder": "2 + 2 * (3 - 1)",
   "Plugins.Example.Calculator.Calculate": "Calculate",
   "Plugins.Example.Calculator.ResultLabel": "Result",
   "Plugins.Example.Calculator.Hint": "Example: (2 + 3) * 4,5",

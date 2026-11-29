@@ -36,7 +36,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <TextBox Width="320"
                              Text="{Binding Filter, Mode=TwoWay}"
-                             Watermark="{Binding FilterLabel}" />
+                             PlaceholderText="{Binding FilterLabel}" />
                     <CheckBox Content="{Binding ShowOnlyFailuresLabel}"
                               IsChecked="{Binding ShowOnlyFailures, Mode=TwoWay}" />
                     <Button Content="{Binding ClearLabel}"

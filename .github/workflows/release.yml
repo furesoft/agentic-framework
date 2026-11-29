@@ -52,13 +52,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The .slnx solution format requires the .NET 10 SDK; the projects target net9.0.
+      # The .slnx solution format requires the .NET 11 SDK; the projects target net11.0.
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
-            9.0.x
-            10.0.x
+            11.0.x
 
       - name: Install Velopack CLI
         run: dotnet tool install --global vpk --version "$VPK_VERSION"

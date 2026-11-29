@@ -142,7 +142,7 @@ public sealed class JsonUsageLog : IUsageLog
 
             if (document?.Entries is { Count: > 0 } entries)
             {
-                _entries.AddRange(entries.OfType<UsageLogEntry>());
+                _entries.AddRange(entries);
 
                 if (_entries.Count > MaxEntries)
                 {
@@ -183,6 +183,6 @@ public sealed class JsonUsageLog : IUsageLog
     private sealed class UsageLogDocument
     {
         /// <summary>Gets or sets the stored requests, oldest first.</summary>
-        public List<UsageLogEntry?>? Entries { get; set; }
+        public List<UsageLogEntry>? Entries { get; set; }
     }
 }

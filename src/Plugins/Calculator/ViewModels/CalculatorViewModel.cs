@@ -44,6 +44,9 @@ public sealed partial class CalculatorViewModel : ObservableObject
     /// <summary>Localized label of the expression box.</summary>
     public string ExpressionLabel => Localization.Get("Plugins.Example.Calculator.ExpressionLabel", "Expression");
 
+    /// <summary>Localized placeholder of the expression box.</summary>
+    public string Placeholder => Localization.Get("Plugins.Example.Calculator.ExpressionPlaceholder", "2 + 2 * (3 - 1)");
+
     /// <summary>Localized caption of the calculate button.</summary>
     public string CalculateLabel => Localization.Get("Plugins.Example.Calculator.Calculate", "Calculate");
 
@@ -72,6 +75,7 @@ public sealed partial class CalculatorViewModel : ObservableObject
     private void OnCultureChanged(object? sender, CultureChangedEventArgs e)
     {
         OnPropertyChanged(nameof(ExpressionLabel));
+        OnPropertyChanged(nameof(Placeholder));
         OnPropertyChanged(nameof(CalculateLabel));
         OnPropertyChanged(nameof(ResultLabel));
         OnPropertyChanged(nameof(Hint));

@@ -45,8 +45,6 @@ public sealed partial class InstalledPluginItemViewModel : ObservableObject
     private readonly IPluginPermissionDialogService _dialog;
 
     private PluginPermissionDeclaration? _declaration;
-    private string? _author;
-    private string? _description;
     private string? _failure;
     private string? _actionFailure;
     private string? _settingsFailure;
@@ -434,8 +432,8 @@ public sealed partial class InstalledPluginItemViewModel : ObservableObject
         {
             PackageId = PackageId,
             Version = Version,
-            Author = _author,
-            Description = _description,
+            Author = null,
+            Description = null,
             Declaration = value,
             GrantedCapabilities = _permissions.GetGranted(PackageId),
             GrantedCustomIds = _permissions.GetGrantedCustom(PackageId),

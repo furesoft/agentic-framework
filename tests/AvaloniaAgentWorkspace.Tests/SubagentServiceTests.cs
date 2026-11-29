@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
@@ -181,7 +182,7 @@ public sealed class SubagentServiceTests
         public async IAsyncEnumerable<ChatStreamFragment> StreamAsync(
             IEnumerable<ChatMessageModel> history,
             AgentConfig? agent = null,
-            CancellationToken cancellationToken = default,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default,
             ToolApprovalContext? approvalContext = null,
             string? systemHint = null,
             TodoList? todoList = null,

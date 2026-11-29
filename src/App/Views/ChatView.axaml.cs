@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using AvaloniaAgentWorkspace.App.ViewModels;
@@ -346,7 +347,7 @@ public partial class ChatView : UserControl
                 e.Handled = true;
 
                 using var buffer = new MemoryStream();
-                bitmap.Save(buffer);
+                bitmap.Save(buffer, PngBitmapEncoderOptions.Default);
                 _viewModel.AddPastedImage(buffer.ToArray(), $"image-{DateTime.Now:yyyyMMdd-HHmmss}.png");
 
                 return;

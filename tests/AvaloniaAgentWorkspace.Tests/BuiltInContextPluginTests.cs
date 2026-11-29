@@ -103,7 +103,7 @@ public sealed class BuiltInContextPluginTests : IDisposable
 
         var plugin = new FileIOPlugin(_root);
 
-        Assert.Equal(1, plugin.SearchFiles("hit", glob: "*.md").Count);
+        Assert.Single(plugin.SearchFiles("hit", glob: "*.md"));
 
         var limited = plugin.SearchFiles("hit", maxResults: 1);
 

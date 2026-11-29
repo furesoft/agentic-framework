@@ -209,7 +209,7 @@ public sealed class Win32ScreenCaptureService : IScreenCaptureService
         using var stream = new MemoryStream();
         if (maxEdge <= 0 || (width <= maxEdge && height <= maxEdge))
         {
-            source.Save(stream);
+            source.Save(stream, PngBitmapEncoderOptions.Default);
             return stream.ToArray();
         }
 
@@ -223,7 +223,7 @@ public sealed class Win32ScreenCaptureService : IScreenCaptureService
             context.DrawImage(source, new Rect(0, 0, width, height), new Rect(0, 0, targetWidth, targetHeight));
         }
 
-        scaled.Save(stream);
+        scaled.Save(stream, PngBitmapEncoderOptions.Default);
         return stream.ToArray();
     }
 

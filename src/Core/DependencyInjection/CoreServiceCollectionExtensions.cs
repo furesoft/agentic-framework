@@ -329,7 +329,14 @@ public static class CoreServiceCollectionExtensions
 
         // The installed-program list is a host capability as well; it reads the Windows uninstall
         // registry keys and stays empty on platforms without such a catalog.
-        services.TryAddSingleton<IInstalledProgramProvider, SystemInstalledProgramProvider>();
+        if (OperatingSystem.IsWindows())
+        {
+            services.TryAddSingleton<IInstalledProgramProvider, SystemInstalledProgramProvider>();
+        }
+        else
+        {
+            services.TryAddSingleton<IInstalledProgramProvider, NullInstalledProgramProvider>();
+        }
 
         // Same override contract: the app layer swaps in a picker backed by the window's storage
         // provider, while headless hosts keep the no-op implementation.

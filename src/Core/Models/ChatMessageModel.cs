@@ -42,6 +42,7 @@ public sealed class ChatMessageModel
 
     public List<ToolCallRecord> ToolCalls { get; set; } = [];
 
+
     /// <summary>
     /// Gets or sets the tokens the provider reported for the prompt of this exchange. Only an
     /// answer carries them; older session files deserialize the value as <see langword="null"/>.

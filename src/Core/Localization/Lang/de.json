@@ -423,6 +423,7 @@
   "Plugins.Example.Calculator.Title": "Rechner",
   "Plugins.Example.Calculator.PageDescription": "Wertet +, -, *, / und Klammern inklusive Dezimalkomma aus.",
   "Plugins.Example.Calculator.ExpressionLabel": "Ausdruck",
+  "Plugins.Example.Calculator.ExpressionPlaceholder": "2 + 2 * (3 - 1)",
   "Plugins.Example.Calculator.Calculate": "Berechnen",
   "Plugins.Example.Calculator.ResultLabel": "Ergebnis",
   "Plugins.Example.Calculator.Hint": "Beispiel: (2 + 3) * 4,5",

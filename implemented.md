@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-29 | DOTNET-11 | Upgrade auf .NET 11: alle Projekte/Plugins/Tests auf net11.0, Windows-App auf net11.0-windows, SDK 11.0.100, Preview-Sprachfeatures und Pkcs 11.0.0 | ✅ |
 | 2026-11-29 | SA.1 | Delegations-Vertrag und Ausführung: Kernel-Plugin `SubAgent`, erlaubte Agenten, Tiefe/Budget/Timeout und Live-Laufupdates in Core | ✅ |
 | 2026-11-29 | 4.9 | Selbstkonfiguration: Agent ändert seine Konfiguration nur nach bestätigtem PleasantUI-Dialog über das Kernel-Plugin `AgentConfig`, inklusive Feld-Registry, Validierung und Sitzungsprotokoll | ✅ |
 | 2026-11-12 | 8.6 | Token- & Kosten-Dashboard: eigene Seite zeigt Anfragen, Tokens (Prompt/Antwort) und geschätzte Kosten je Zeitraum (heute, Woche, Monat, gesamt) – gesamt sowie aufgeteilt nach Agent und Modell mit Balken relativ zur größten Zeile; Anfragen ohne bekannten Preis bleiben als unbekannt (`*`) sichtbar, lokale Modelle als „keine Kostenangabe" | ✅ |
@@ -2932,6 +2933,16 @@
   - **Kein `PleasantTitleBar`-Control:** `PleasantWindow` bringt Titelleiste, Caption-Buttons und (optional) Splashscreen selbst mit; `TitleContent`/`Subtitle` sind Properties des Fensters.
   - **`NavigationView` bringt kein Padding für den Content:** `PlaceholderView` und `SettingsView` brauchen ihr eigenes `Margin`/`Padding` (24), sonst klebt der Inhalt am Rand.
   - **`Nav.Header` ist entfallen:** Ohne `ListBox`-Kopfzeile gibt es keinen Header-Eintrag mehr – der Key wurde aus beiden Katalogen entfernt (Paritäts-Test bleibt grün).
+
+### [2026-11-29] DOTNET-11 – Upgrade auf .NET 11
+- **Status:** ✅
+- **Dateien:** `Directory.Build.props`, `src/Core/*.csproj`, `src/Telegram/*.csproj`, `src/App/*.csproj`, `src/Plugins/Directory.Build.props`, `tests/*.csproj`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`
+- **Verifikation:** SDK 11.0.100 · `dotnet build AvaloniaAgentWorkspace.slnx -warnaserror` ✅ 0 Warnungen/0 Fehler · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ 1372/1372 · Lokalisierungscheck ✅ · keine vulnerablen NuGet-Pakete
+- **Entscheidungen:** Alle Projekt-TFMs auf net11.0 bzw. net11.0-windows10.0.19041.0, Plugins auf net11.0, CI/Release auf .NET 11. `<LangVersion>preview</LangVersion>` aktiviert verfügbare neue C#-Features; Native Union-Syntax wurde nicht erfunden oder erzogen, da kein verifizierter Compilervertrag vorliegt.
+- **Gotchas:** PleasantUI 5.3.1 prüft `.resx` und meldet die JSON-Ressourcen als PUILOC102/PUILOC002; gezielte Suppression im App-Projekt, übrige Build-/Nullable-/Plattformwarnungen bleiben als Fehler aktiv. `System.Security.Cryptography.Pkcs` wurde auf 11.0.0 gepinnt.
+- **Neue Pakete:** `System.Security.Cryptography.Pkcs` 11.0.0, Begründung: ersetzt anfälliges transitive 8.0.1.
+
+---
 
 ### [2026-11-29] SA.1 – Subagent-Delegation in Core
 - **Status:** ✅

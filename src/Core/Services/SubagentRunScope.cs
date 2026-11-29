@@ -21,10 +21,7 @@ public sealed class SubagentRunScope : IDisposable
 
     public static SubagentRunScope Begin(int maximumRuns)
     {
-        var previous = StateLocal.Value;
-        var next = previous ?? new State(maximumRuns);
-        if (previous is null)
-            return new SubagentRunScope(StateLocal, previous, next);
+        var previous = StateLocal.Value ?? new State(maximumRuns);
         return new SubagentRunScope(StateLocal, previous, previous);
     }
 

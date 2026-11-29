@@ -172,14 +172,14 @@ public sealed class SpeechTextFormatterTests
     }
 
     [Fact]
-    public void NullSpeechSynthesisService_ReportsUnavailable()
+    public async Task NullSpeechSynthesisService_ReportsUnavailable()
     {
         var service = NullSpeechSynthesisService.Instance;
 
         Assert.False(service.IsAvailable);
-        Assert.Empty(service.GetVoicesAsync().GetAwaiter().GetResult());
-        Assert.True(service.SpeakAsync("Text").IsCompletedSuccessfully);
-        Assert.True(service.StopAsync().IsCompletedSuccessfully);
+        Assert.Empty(await service.GetVoicesAsync());
+        await service.SpeakAsync("Text");
+        await service.StopAsync();
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security;
+using System.Runtime.Versioning;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using Microsoft.Win32;
 
@@ -19,6 +20,7 @@ namespace AvaloniaAgentWorkspace.Core.Services;
 /// consistency check, can take minutes and changes machine state. Registry reads are fast and
 /// side-effect free. Other platforms have no equivalent catalog here, so the list stays empty.
 /// </remarks>
+[SupportedOSPlatform("windows")]
 public sealed class SystemInstalledProgramProvider : IInstalledProgramProvider
 {
     private const string UninstallKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";

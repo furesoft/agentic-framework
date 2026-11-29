@@ -16,8 +16,9 @@ public sealed class SubAgentPlugin
 
     private readonly ISubagentService _service;
     private readonly IAgentSelfConfigContext _context;
-
-    public SubAgentPlugin(ISubagentService service, IAgentSelfConfigContext context)
+    public SubAgentPlugin(
+        ISubagentService service,
+        IAgentSelfConfigContext context)
     {
         _service = service;
         _context = context;
@@ -60,7 +61,8 @@ public sealed class SubAgentPlugin
             task.Trim(),
             Depth: 1,
             ParentMessage: null,
-            ApprovalContext: null), cancellationToken: cancellationToken).ConfigureAwait(false);
+            ApprovalContext: null),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return JsonSerializer.Serialize(new
         {

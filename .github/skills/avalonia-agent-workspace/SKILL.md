@@ -11,8 +11,8 @@ description: 'Architektur-, Build- und Gotcha-Wissen für das Avalonia AI-Agent 
 
 | Thema | Fakt |
 |-------|------|
-| Solution | `AvaloniaAgentWorkspace.slnx` (neues XML-Format, SDK 10) – **nicht** `.sln` |
-| Target | `net9.0`, SDK 10.0.4xx installiert |
+| Solution | `AvaloniaAgentWorkspace.slnx` (neues XML-Format, SDK 11) – **nicht** `.sln` |
+| Target | `net11.0`, SDK 11.x |
 | Avalonia | 12.1.5 (Templates: `dotnet new install Avalonia.Templates`) |
 | LLM-Endpoint | LM Studio, OpenAI-kompatibel: `http://localhost:1234/v1` |
 | DI | `AddCoreServices()` in `Core/DependencyInjection`, Verbrauch in `App.axaml.cs` |
@@ -22,6 +22,13 @@ description: 'Architektur-, Build- und Gotcha-Wissen für das Avalonia AI-Agent 
 | Packaging | Velopack 1.2.161 (`tools/Pack-Release.ps1` → `vpk pack`), Update-Feed als statisches `releases.win.json` |
 | Tests | `tests/AvaloniaAgentWorkspace.Tests` inkl. `LocalizationTests` (Key-Parität, keine leeren Werte) |
 | App-Icon | `src/App/Assets/app.ico`, **generiert** via `tools/New-AppIcon.ps1` – nicht von Hand editieren |
+
+## .NET-11-Upgrade
+
+- SDK 11.0.100 ist kompatibel; alle Produkt-, Test- und Plugin-Projekte zielen auf `net11.0`, die Windows-App auf `net11.0-windows10.0.19041.0`.
+- Neue C#-Syntax läuft mit `<LangVersion>preview</LangVersion>`; native Union-Typen werden nicht eingesetzt, solange der Compiler keinen verifizierten Syntax-/Typvertrag bereitstellt.
+- PleasantUI 5.3.1 erzeugt bei der JSON-Lokalisierung `PUILOC002`/`PUILOC102`; für die App sind nur diese beiden Analyzer-Kategorien gezielt in `NoWarn` gesetzt.
+- `System.Security.Cryptography.Pkcs` wird über `Directory.Build.props` auf 11.0.0 gepinnt.
 
 ## Build & Verifikation
 

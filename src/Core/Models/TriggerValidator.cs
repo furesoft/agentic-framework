@@ -24,7 +24,7 @@ public static class TriggerValidator
     /// <returns>The findings; empty when the trigger is usable.</returns>
     public static IReadOnlyList<TriggerValidationIssue> Validate(
         AgentTrigger trigger,
-        IEnumerable<string>? knownAgentIds = null)
+        IEnumerable<string?>? knownAgentIds = null)
     {
         ArgumentNullException.ThrowIfNull(trigger);
 

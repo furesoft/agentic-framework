@@ -135,7 +135,9 @@ public sealed class GrepPluginTests : IDisposable
         var result = _plugin.GrepSearch("needle", maxResults: 1);
 
         Assert.Contains("Only the first 1", result);
-        Assert.Single(result.Split(Environment.NewLine).Where(line => line.StartsWith("a.txt:", StringComparison.Ordinal)));
+        Assert.Single(
+            result.Split(Environment.NewLine),
+            line => line.StartsWith("a.txt:", StringComparison.Ordinal));
     }
 
     [Fact]
