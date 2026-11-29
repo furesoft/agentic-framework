@@ -29,7 +29,10 @@ public sealed class UpdateServiceTests
     {
         var installer = new StubInstaller
         {
-            CheckResult = UpdateCheckResult.Available("2.0.0", "1.0.0"),
+            CheckResult = UpdateCheckResult.Available(
+                "2.0.0",
+                "1.0.0",
+                releaseNotes: "## Changes"),
         };
         using var service = new UpdateService(installer);
 
@@ -41,6 +44,7 @@ public sealed class UpdateServiceTests
         var single = Assert.Single(published);
         Assert.Equal(UpdateCheckStatus.UpdateAvailable, single.Status);
         Assert.Equal("2.0.0", single.AvailableVersion);
+        Assert.Equal("## Changes", single.ReleaseNotes);
         Assert.True(service.LastResult.IsUpdateAvailable);
         Assert.Equal(1, installer.CheckCalls);
     }

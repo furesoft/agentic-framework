@@ -45,9 +45,24 @@ public sealed record UpdateCheckResult(
     /// <summary>Gets a value indicating whether the UI should offer the found release.</summary>
     public bool IsUpdateAvailable => Status == UpdateCheckStatus.UpdateAvailable;
 
+    /// <summary>Gets the release notes Markdown, when the release provides a body.</summary>
+    public string? ReleaseNotes { get; init; }
+
     /// <summary>Creates a result for a release newer than <paramref name="currentVersion"/>.</summary>
-    public static UpdateCheckResult Available(string availableVersion, string? currentVersion = null, string? detail = null)
-        => new(UpdateCheckStatus.UpdateAvailable, availableVersion, currentVersion, detail);
+    /// <param name="availableVersion">The version published on the update feed.</param>
+    /// <param name="currentVersion">The version currently running.</param>
+    /// <param name="detail">Optional diagnostic detail.</param>
+    /// <param name="releaseNotes">Markdown body from the matching release, when available.</param>
+    /// <returns>A result describing the available update.</returns>
+    public static UpdateCheckResult Available(
+        string availableVersion,
+        string? currentVersion = null,
+        string? detail = null,
+        string? releaseNotes = null)
+        => new(UpdateCheckStatus.UpdateAvailable, availableVersion, currentVersion, detail)
+        {
+            ReleaseNotes = releaseNotes,
+        };
 
     /// <summary>Creates a result for a build that is already current.</summary>
     public static UpdateCheckResult UpToDate(string? currentVersion = null)

@@ -573,6 +573,8 @@
   "Settings.Updates.Failed": "Update check failed: {0}",
   "Update.Dialog.HeadingAvailable": "Update available",
   "Update.Dialog.MessageAvailable": "Version {0} is available. Currently installed: {1}.",
+  "Update.Dialog.ReleaseNotesHeading": "Release notes",
+  "Update.Dialog.ReleaseNotesUnavailable": "Release notes are not available.",
   "Update.Dialog.Install": "Install",
   "Update.Dialog.Later": "Later",
   "Update.Dialog.Downloading": "Downloading the update …",

@@ -1,7 +1,12 @@
 using System;
+using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.Core.Interfaces;
+using AvaloniaAgentWorkspace.Core.Services;
 using AvaloniaAgentWorkspace.Core.Updates;
 using Microsoft.Extensions.Logging;
 using Velopack;
@@ -20,8 +25,11 @@ namespace AvaloniaAgentWorkspace.App.Services;
 /// </remarks>
 public sealed class VelopackUpdateInstaller : IUpdateInstaller
 {
+    private static readonly HttpClient ReleaseNotesHttpClient = CreateReleaseNotesHttpClient();
+
     private readonly UpdateFeedSettings _settings;
     private readonly ILogger<VelopackUpdateInstaller>? _logger;
+    private readonly GitHubReleaseNotesClient _releaseNotesClient;
 
     // Building the manager reads the local installation state, so it is deferred until the first
     // use and repeated on every access only when it succeeded before.
@@ -37,6 +45,9 @@ public sealed class VelopackUpdateInstaller : IUpdateInstaller
     {
         _settings = settings ?? UpdateFeedSettings.Default;
         _logger = logger;
+        _releaseNotesClient = new GitHubReleaseNotesClient(
+            ReleaseNotesHttpClient,
+            _settings.ReleaseRepositoryUrl);
         _manager = new Lazy<UpdateManager?>(CreateManager);
     }
 
@@ -70,7 +81,26 @@ public sealed class VelopackUpdateInstaller : IUpdateInstaller
         }
 
         var available = update.TargetFullRelease.Version?.ToString() ?? string.Empty;
-        return UpdateCheckResult.Available(available, current);
+        string? releaseNotes = null;
+        if (!string.IsNullOrWhiteSpace(available))
+        {
+            try
+            {
+                releaseNotes = await _releaseNotesClient
+                    .GetReleaseNotesAsync(available, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger?.LogWarning(ex, "Timed out retrieving release notes for version {Version}.", available);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidDataException)
+            {
+                _logger?.LogWarning(ex, "Could not retrieve release notes for version {Version}.", available);
+            }
+        }
+
+        return UpdateCheckResult.Available(available, current, releaseNotes: releaseNotes);
     }
 
     /// <inheritdoc />
@@ -131,5 +161,17 @@ public sealed class VelopackUpdateInstaller : IUpdateInstaller
             _logger?.LogInformation(ex, "No Velopack installation was found; the update check is disabled.");
             return null;
         }
+    }
+
+    private static HttpClient CreateReleaseNotesHttpClient()
+    {
+        var client = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(8),
+        };
+        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("AvaloniaAgentWorkspace");
+        client.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
+        return client;
     }
 }

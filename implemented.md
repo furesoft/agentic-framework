@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-29 | UPDATE-RELEASE-NOTES | Release-Notizen des passenden GitHub-Releases vor der Installation im Update-Dialog anzeigen | ✅ |
 | 2026-11-29 | SA.3 | Lokalisierte Subagenten-Blöcke in der Chat-Aktivitätsfolge mit Status, Dauer, verschachtelten Werkzeugen und Markdown-Ergebnis | ✅ |
 | 2026-11-29 | SA.2 | Persistenz und Live-Modell der Subagenten-Läufe pro Chatnachricht, inklusive Wiederherstellung und stabiler Parent-/Run-IDs | ✅ |
 | 2026-11-29 | DOTNET-11 | Upgrade auf .NET 11: alle Projekte/Plugins/Tests auf net11.0, Windows-App auf net11.0-windows, SDK 11.0.100, Preview-Sprachfeatures und Pkcs 11.0.0 | ✅ |
@@ -3177,6 +3178,14 @@
 - **Verifikation:** `dotnet build` ✅; Sprachtests folgen mit 1.11
 - **Entscheidungen:** **JSON** statt `.resx` (diff-freundlich, kein Designer, Override-Verzeichnis für Nutzer-Übersetzungen) · Ressourcen als `EmbeddedResource` mit Prefix `AvaloniaAgentWorkspace.Core.Localization.Lang.` · Key-Schema `Area.SubArea.Key` · Fallback-Kette gespeicherte Sprache → System → `en` · `SetCulture` feuert `PropertyChanged("Item[]")`, damit Avalonia-Indexer-Bindings neu auswerten
 - **Gotchas:** Statische Anonyme Funktionen dürfen keine lokalen Variablen capturen (CS8820) – bei `FirstOrDefault(...)` auf `static` achten · `LocalizationLocator` ist die Brücke für die spätere `LocalizeExtension` (kein DI im MarkupExtension-Konstruktor)
+
+### [2026-11-29] UPDATE-RELEASE-NOTES – Release-Notizen vor der Installation
+- **Status:** ✅
+- **Dateien:** `src/Core/Services/GitHubReleaseNotesClient.cs`, `src/Core/Updates/UpdateCheckResult.cs`, `src/Core/Updates/UpdateFeedSettings.cs`, `src/App/Services/VelopackUpdateInstaller.cs`, `src/App/ViewModels/UpdateDialogViewModel.cs`, `src/App/Views/UpdateDialogWindow.axaml`, `src/Core/Localization/Lang/{de,en}.json`, `tests/AvaloniaAgentWorkspace.Tests/GitHubReleaseNotesClientTests.cs`, `tests/AvaloniaAgentWorkspace.Tests/UpdateServiceTests.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx --no-restore` ✅ (0 Warnungen/0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx --no-build` ✅ (1392 Tests) · `tools/Test-Localization.ps1` ✅ (1104 Schlüssel je Katalog). Das öffentliche GitHub-Repository ist erreichbar; aktuell gibt es dort noch keine Releases, daher war keine Live-Dialogprüfung mit echten Notes möglich.
+- **Entscheidungen:** Die Notizen werden über die öffentliche GitHub-API für exakt das Velopack-Tag `v{version}` geladen und als Markdown im scrollbar begrenzten Dialog gerendert. Fehlende Notes oder API-/Netzwerkfehler verhindern das Update nicht; stattdessen wird ein lokalisierter Hinweis gezeigt und der Fehler protokolliert. Die bestehende Velopack-Feed-URL bleibt unverändert.
+- **Gotchas:** Das GitHub-Repository muss ein Release für das passende Tag veröffentlichen; ein fehlendes Release liefert HTTP 404. `dotnet run` ist kein Velopack-Build und öffnet den Dialog nicht.
+- **Neue Pakete:** Keine.
 
 <!--
 TEMPLATE – pro abgeschlossenem Task ein Block:

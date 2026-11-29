@@ -22,6 +22,10 @@ public sealed class UpdateFeedSettings
     public const string DefaultFeedUrl =
         "https://git.furesoft.de/filmee24/agentic-framework/-/releases/latest/download";
 
+    /// <summary>Public repository URL used to retrieve the matching release notes.</summary>
+    public const string DefaultReleaseRepositoryUrl =
+        "https://github.com/furesoft/agentic-framework";
+
     /// <summary>Unique application id used by the installer and the update check.</summary>
     public string PackId { get; init; } = DefaultPackId;
 
@@ -30,6 +34,9 @@ public sealed class UpdateFeedSettings
 
     /// <summary>Base url of the release feed.</summary>
     public string FeedUrl { get; init; } = DefaultFeedUrl;
+
+    /// <summary>Repository whose releases contain the update notes.</summary>
+    public string ReleaseRepositoryUrl { get; init; } = DefaultReleaseRepositoryUrl;
 
     /// <summary>Returns the settings a packaged build ships with.</summary>
     public static UpdateFeedSettings Default => new();

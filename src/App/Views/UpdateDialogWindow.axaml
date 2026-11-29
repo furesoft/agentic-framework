@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+xmlns:controls="using:AvaloniaAgentWorkspace.App.Controls"
         xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
         x:Class="AvaloniaAgentWorkspace.App.Views.UpdateDialogWindow"
         x:DataType="vm:UpdateDialogViewModel"
@@ -19,6 +20,23 @@
         <TextBlock Text="{Binding Message}"
                    Opacity="0.8"
                    TextWrapping="Wrap" />
+
+        <StackPanel Spacing="8">
+            <TextBlock Text="{Binding ReleaseNotesHeading}"
+                       FontWeight="SemiBold" />
+
+            <ScrollViewer MaxHeight="320"
+                          IsVisible="{Binding HasReleaseNotes}"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <controls:MarkdownView Markdown="{Binding ReleaseNotes}" />
+            </ScrollViewer>
+
+            <TextBlock Text="{Binding ReleaseNotesUnavailableMessage}"
+                       IsVisible="{Binding !HasReleaseNotes}"
+                       Opacity="0.7"
+                       TextWrapping="Wrap" />
+        </StackPanel>
 
         <TextBlock Text="{Binding StatusMessage}"
                    IsVisible="{Binding HasStatus}"

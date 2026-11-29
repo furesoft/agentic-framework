@@ -573,6 +573,8 @@
   "Settings.Updates.Failed": "Update-Prüfung fehlgeschlagen: {0}",
   "Update.Dialog.HeadingAvailable": "Update verfügbar",
   "Update.Dialog.MessageAvailable": "Version {0} ist verfügbar. Installiert ist {1}.",
+  "Update.Dialog.ReleaseNotesHeading": "Versionshinweise",
+  "Update.Dialog.ReleaseNotesUnavailable": "Versionshinweise sind nicht verfügbar.",
   "Update.Dialog.Install": "Installieren",
   "Update.Dialog.Later": "Später",
   "Update.Dialog.Downloading": "Update wird heruntergeladen …",

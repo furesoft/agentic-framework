@@ -26,6 +26,10 @@ public sealed partial class UpdateDialogViewModel : ViewModelBase, IDisposable
     private string _currentVersion;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReleaseNotes))]
+    private string _releaseNotes;
+
+    [ObservableProperty]
     private string? _statusMessage;
 
     [ObservableProperty]
@@ -51,6 +55,7 @@ public sealed partial class UpdateDialogViewModel : ViewModelBase, IDisposable
 
         _availableVersion = updates.LastResult.AvailableVersion ?? string.Empty;
         _currentVersion = updates.LastResult.CurrentVersion ?? updates.CurrentVersion;
+        _releaseNotes = updates.LastResult.ReleaseNotes ?? string.Empty;
 
         _cultureHandler = OnCultureChanged;
         _localization.CultureChanged += _cultureHandler;
@@ -64,6 +69,15 @@ public sealed partial class UpdateDialogViewModel : ViewModelBase, IDisposable
 
     /// <summary>Gets the sentence naming found and running version.</summary>
     public string Message => _localization.Get("Update.Dialog.MessageAvailable", AvailableVersion, CurrentVersion);
+
+    /// <summary>Gets the release notes heading.</summary>
+    public string ReleaseNotesHeading => _localization["Update.Dialog.ReleaseNotesHeading"];
+
+    /// <summary>Gets the message shown when the release notes are empty or unavailable.</summary>
+    public string ReleaseNotesUnavailableMessage => _localization["Update.Dialog.ReleaseNotesUnavailable"];
+
+    /// <summary>Gets a value indicating whether release notes were retrieved.</summary>
+    public bool HasReleaseNotes => !string.IsNullOrWhiteSpace(ReleaseNotes);
 
     /// <summary>Gets the label of the button that downloads and installs the release.</summary>
     public string InstallLabel => _localization["Update.Dialog.Install"];
@@ -135,6 +149,8 @@ public sealed partial class UpdateDialogViewModel : ViewModelBase, IDisposable
     {
         OnPropertyChanged(nameof(Heading));
         OnPropertyChanged(nameof(Message));
+        OnPropertyChanged(nameof(ReleaseNotesHeading));
+        OnPropertyChanged(nameof(ReleaseNotesUnavailableMessage));
         OnPropertyChanged(nameof(InstallLabel));
         OnPropertyChanged(nameof(LaterLabel));
         OnPropertyChanged(nameof(DownloadingLabel));

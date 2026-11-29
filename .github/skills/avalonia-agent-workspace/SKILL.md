@@ -87,6 +87,7 @@ Schichten: `IUpdateInstaller` (Port zum Paketierer) → `UpdateService` (Fassade
 - **App-Adapter:** `VelopackUpdateInstaller` baut den `UpdateManager` in einem `Lazy<UpdateManager?>` – der Konstruktor liest den lokalen Installationszustand und darf nicht zur DI-Zeit laufen. Fehlt die Installation (`IsInstalled == false` / `NotInstalledException`), wird `null` geliefert und alles zu `Unsupported` degradiert.
 - **Startprüfung:** `App.OnFrameworkInitializationCompleted` startet `_ = CheckForUpdatesAsync()` parallel zum LLM-Check; nur bei `IsUpdateAvailable` wird der transiente `UpdateDialogWindow` über `Dispatcher.UIThread` auf einem sichtbaren Owner geöffnet (`Show()` als Fallback).
 - **Manuell:** Settings-Abschnitt „Updates“ mit `CurrentVersionText`, `CheckForUpdatesCommand` und Statuszeile (Schlüssel + Argumente, damit `CultureChanged` neu rendern kann).
+- **Release-Notizen:** `VelopackUpdateInstaller` lädt für ein Update den Markdown-Body über `GitHubReleaseNotesClient` und das exakte Tag `v{version}`; `UpdateCheckResult.ReleaseNotes` trägt ihn bis zum Update-Dialog, wo `MarkdownView` rendert.
 
 Gotchas:
 - `dotnet run` ist **kein** Velopack-Build → kein Dialog, keine Exception. Der Update-Dialog lässt sich nur mit einem paketierten Build wirklich verifizieren.
@@ -94,6 +95,7 @@ Gotchas:
 - `UpdateFeedSettings` (`PackId`, `Channel`, `FeedUrl`) muss exakt zu den `vpk pack`-Argumenten passen.
 - `ShowDialog` braucht einen **sichtbaren** Owner, sonst `Show()`.
 - Im Dialog-Fenster `DataContext` **vor** `InitializeComponent()` setzen (gleiches Muster wie `ChatOverlayWindow`).
+- `UpdateFeedSettings.ReleaseRepositoryUrl` ist unabhängig von `FeedUrl`; die Release-Notizen kommen per öffentlicher GitHub-API. Ein Fehler oder fehlender Notes-Body lässt das Update verfügbar und zeigt den lokalisierten „nicht verfügbar“-Hinweis.
 
 ## Versionierung (GitVersion)
 
