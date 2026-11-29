@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-29 | PA.1 | Beitrags-Vertrag für Plugin-Agenten: `IPluginAgentProvider` mit Definition, Kontext, Funktionsrolle und Datenabruf-Typen – ohne UI-, Kernel- oder Host-Typen | ✅ |
 | 2026-11-29 | 8.1 | Workflows: Agenten als Pipeline A → B → C, jeder Schritt bekommt das Ergebnis des vorherigen, Verwaltung und Lauf auf einer eigenen Seite | ✅ |
 | 2026-11-29 | SA.4 | Agent-Editor: Subagenten freigeben (Mehrfachauswahl), Grenzen für Tiefe/Läufe/Timeout setzen, lokalisierte Validierung; ohne Freigabe sieht das Modell die Delegations-Werkzeuge nicht | ✅ |
 | 2026-11-29 | 8.4 | Lokales RAG: Wissensbasis indexiert Textordner im Prozess (Chunking, Embeddings über den aktiven Provider, Kosinus-Suche) mit Werkzeug `Knowledge` und Verwaltung in den Einstellungen | ✅ |
@@ -3212,6 +3213,14 @@
 - **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx --no-restore` ✅ (0 Warnungen/0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1435 Tests, davon 12 neue) · `tools/Test-Localization.ps1` ✅ (772 referenzierte Schlüssel)
 - **Entscheidungen:** Eine Pipeline, kein Graph: `WorkflowDefinition` ist eine geordnete Liste von Schritten, jeder Schritt ist **ein** `SendAsync` an seinen Agenten. Der Prompt entsteht in `WorkflowPromptComposer` mit den Platzhaltern `{input}`/`{previous}`; benutzt ein Schritt keinen davon, wird die Eingabe (erster Schritt) bzw. das vorherige Ergebnis angehängt – sonst würde eine einfache Anweisung die Daten nie sehen. Ein fehlgeschlagener Schritt bricht den Lauf ab und markiert die restlichen als `Skipped`, damit kein halbwahres Ergebnis weiterläuft. Grenzen (max. 8 Schritte) und Meldungen liegen in `WorkflowValidator`; gespeichert wird `workflows.json` atomar über `.tmp`.
 - **Gotchas:** `IAgentConfigStore.AgentsChanged` kommt vom Thread-Pool – die Seite marshallt den Neuaufbau über `IUiThreadDispatcher`, sonst kracht die Bindung. Der Agenten-Picker nutzt `SelectedItem` auf `AgentChoiceOption` (kein Index-Binding), weil die Liste bei jeder Agentenänderung neu aufgebaut wird; die Auswahl wird über `AgentId` wiederhergestellt. `WorkflowsView` liegt wie alle Seiten als Instanz in `NavigationViewItem.Content`; fehlt der Eintrag in `MainViewModel`, startet der DI-Container nicht.
+- **Neue Pakete:** Keine.
+
+### [2026-11-29] PA.1 – Beitrags-Vertrag für Plugin-Agenten
+- **Status:** ✅
+- **Dateien:** `src/Core/Plugins/Contracts/{IPluginAgentProvider,PluginAgentDefinition,PluginAgentContext,PluginAgentContextStrategy,PluginAgentFunction,PluginDataQuery,PluginDataItem,PluginDataResult}.cs` (neu), `tests/AvaloniaAgentWorkspace.Tests/PluginAgentContractTests.cs` (neu)
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx --no-restore` ✅ (0 Warnungen/0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx --filter PluginAgentContractTests` ✅ (7 Tests) · `tools/Test-Localization.ps1` ✅ (unverändert, keine neuen Texte)
+- **Entscheidungen:** Der Vertrag ist bewusst **datengetrieben**: eine `PluginAgentDefinition` beschreibt Id, Prompt, Funktionsauswahl (`null` = alle), Icon-Key, Sortierung, Tags und die `PluginAgentContextStrategy`; Inhalte werden nie in den Systemprompt eingebettet, der Default `OnDemand` erzwingt den Abruf über Werkzeuge. `PluginAgentFunction` trägt Rolle (`Search`/`Get`/`Action`) plus Deckel (`DefaultLimit`, `SnippetLength`), damit der Host die Grenzen kennt, bevor ein Plugin sie selbst setzt. `PluginDataQuery`/`PluginDataResult` liefern nur kompakte Treffer (`Id`, `Titel`, `Auszug`) und melden `Truncated`, statt stillschweigend zu kürzen. Keine Avalonia-, Semantic-Kernel- oder Host-Service-Typen im Vertrag – damit bleibt Core UI-frei und ein Plugin ohne Host-Referenz kompilierbar.
+- **Gotchas:** Der Test `Contracts_ReferenceNoUiOrKernelTypes` prüft Namensräume gegen Präfixe; `StartsWith("Avalonia")` traf auch `AvaloniaAgentWorkspace.Core` – deshalb wird auf `"Avalonia."` (mit Punkt) geprüft. MEF-Komposition im Test läuft über ein `AssemblyCatalog` der Test-Assembly, damit die Kontraktidentität dieselbe bleibt.
 - **Neue Pakete:** Keine.
 
 <!--
