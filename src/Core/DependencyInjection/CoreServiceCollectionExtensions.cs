@@ -10,6 +10,7 @@ using AvaloniaAgentWorkspace.Core.Services;
 using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using AvaloniaAgentWorkspace.Core.Agents;
 using AvaloniaAgentWorkspace.Core.Rag;
 using AvaloniaAgentWorkspace.Core.Workflows;
 using Microsoft.Extensions.Logging;
@@ -60,7 +61,12 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<IAgentConfigChangeLog, AgentConfigChangeLog>();
         services.TryAddSingleton<IAgentSelfConfigDialogService, NullAgentSelfConfigDialogService>();
 
-        services.AddSingleton<ISubagentService, SubagentService>();
+        // The subagent plugin is created inside the kernel factory, so the service must not hold the
+// kernel itself: the resolver breaks the cycle (a direct dependency hangs the container silently).
+        services.AddSingleton<ISubagentService>(sp => new SubagentService(
+            sp.GetRequiredService<IAgentConfigStore>(),
+            () => sp.GetRequiredService<ISemanticKernelService>(),
+            sp.GetRequiredService<ILocalizationService>()));
 
         services.AddSingleton<IChatSessionStore>(sp =>
             new JsonChatSessionStore(

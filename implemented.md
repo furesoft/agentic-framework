@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-29 | BUG-DI-SUBAGENT | Startblocker: `ISemanticKernelService` ↔ `ISubagentService` bildeten einen Zyklus, den MS DI still blockiert – Auflösung jetzt über `Func<ISemanticKernelService>`, abgesichert durch `CoreServiceGraphTests` | ✅ |
 | 2026-11-29 | UPDATE-GH-RELEASE | Updater liest GitHub-Releases (`GithubSource`) statt des nicht erreichbaren Forgejo-Feeds; Repository ist die einzige Quelle für Pakete und Notizen | ✅ |
 | 2026-11-29 | PA.1 | Beitrags-Vertrag für Plugin-Agenten: `IPluginAgentProvider` mit Definition, Kontext, Funktionsrolle und Datenabruf-Typen – ohne UI-, Kernel- oder Host-Typen | ✅ |
 | 2026-11-29 | 8.1 | Workflows: Agenten als Pipeline A → B → C, jeder Schritt bekommt das Ergebnis des vorherigen, Verwaltung und Lauf auf einer eigenen Seite | ✅ |
@@ -1552,7 +1553,7 @@
 - **Mitschnitt am HTTP-Body statt über Semantic Kernel:** Der OpenAI-Connector von SK 1.82 gibt Reasoning nicht weiter. Nachgeprüft: in `Microsoft.SemanticKernel.Connectors.OpenAI.dll` kommen `reasoning_content`, `ReasoningContent` und `StreamingReasoningContent` **je 0-mal** vor (nur `ReasoningEffort`/`Reasoning` als Optionen); die Abstractions-DLL *definiert* `StreamingReasoningContent`, der Connector erzeugt es aber nie. Ein Live-Aufruf gegen LM Studio zeigt dagegen 30 `reasoning_content`-Deltas bei 1 `content`-Delta. Also wird der SSE-Strom mitgeschnitten, den der Connector ohnehin liest.
 - **`AsyncLocal`-Senke statt Dienst-Feld:** Zwei Streams können gleichzeitig laufen (Chat und Plugin-Test). Ein Feld auf dem Dienst würde die Denk-Fragmente des einen in die Blase des anderen schreiben; `ReasoningSinkScope.Current` fließt dagegen in den Erzeuger-Task und ist ohne aktive Senke schlicht `null` (kein Reasoning, kein Absturz).
 - **Channel als Naht zwischen Erzeuger und Verbraucher:** `GetStreamingChatMessageContentsAsync` läuft in einem eigenen Task, der die Abstractions-Senke *vor* dem ersten `await` setzt; der Verbraucher liest nur noch. So bleiben Text- und Denk-Fragmente in Ankunftsreihenfolge, ohne dass beide Seiten voneinander wissen.
-- **Text-Reihenfolge gewinnt:** `ChatStreamFragment` tr��gt entweder Antworttext oder Reasoning – nie beides. `ChatViewModel` hängt Denk-Fragmente an den Denk-Puffer, alles andere an den Text.
+- **Text-Reihenfolge gewinnt:** `ChatStreamFragment` trägt entweder Antworttext oder Reasoning – nie beides. `ChatViewModel` hängt Denk-Fragmente an den Denk-Puffer, alles andere an den Text.
 - **Dauer misst „Denken bis Antwort“:** gestoppt wird beim ersten Text-Fragment, nicht beim Stream-Ende – sonst zählt die Generierung der Antwort mit. Ohne Messung (z. B. aus einer alten Session) greift `Chat.ReasoningFinishedUnknown`.
 - **Markdown höchstens 10×/s neu rendern:** `AppendContent` setzt `Content` bei jedem Fragment, `MarkdownContent` aber nur alle 100 ms und am Ende über `CommitStreamingContent()`. Das behebt den Nebenbefund (unsichtbarer wachsender Text), ohne für jedes Token Markdig laufen zu lassen.
 - **Reasoning bleibt aus allen Ausgaben heraus:** `PlainText`, `CopyableMarkdown` und die Kopier-Befehle lesen ausschließlich `Content`; `Reasoning` wird separat persistiert (`WhenWritingNull` lässt es bei Modellen ohne Reasoning ganz weg).
@@ -3231,6 +3232,14 @@
 - **Entscheidungen:** Der Update-Check nutzt jetzt `GithubSource` gegen `UpdateFeedSettings.ReleaseRepositoryUrl` (`https://github.com/furesoft/agentic-framework`, ohne Token, weil das Repository öffentlich ist). Damit fallen Update-Quelle und Release-Notizen auf denselben Host – der alte Weg über `SimpleWebSource` zeigte auf den statischen Forgejo-Feed, der anonym nur `403`/`404` lieferte. `FeedUrl`/`DefaultFeedUrl` sind ersatzlos entfallen, damit keine zweite, tote Feed-Konfiguration übrig bleibt; neu ist `IncludePrerelease` (Default `false`), sodass eine stabile Installation nicht versehentlich auf eine Vorabversion springt.
 - **Gotchas:** `GithubSource` liest ausschließlich **veröffentlichte** Releases (keine Drafts); der Workflow veröffentlicht mit `vpk upload github --publish --merge`. Ein `accessToken: null` funktioniert nur für öffentliche Repositories und unterliegt dem anonymen Rate-Limit (60 Anfragen/Stunde). Channel (`win`) muss weiter zu `vpk pack --channel` passen.
 - **Neue Pakete:** Keine (`Velopack` war bereits referenziert).
+
+### [2026-11-29] BUG-DI-SUBAGENT – Startblocker durch DI-Zyklus
+- **Status:** ✅
+- **Dateien:** `src/Core/Services/SubagentService.cs`, `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `tests/AvaloniaAgentWorkspace.Tests/CoreServiceGraphTests.cs` (neu), `.github/skills/avalonia-agent-workspace/SKILL.md`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx` ✅ (0 Warnungen/0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1444 Tests) · App-Start manuell ✅ (Fenstertitel „Agentic Framework" erscheint, Prozess reagiert)
+- **Entscheidungen:** Ursache war ein Zyklus zwischen zwei Singletons: der Kernel-Factory reicht `ISubagentService` an `BuiltInPlugins.Create`, und `SubagentService` verlangte den Kernel direkt. Microsoft DI erkennt das nicht, sondern blockiert den auflösenden Thread dauerhaft (`StackGuard.RunOnEmptyStack` + `WaitOne`) – die App startete ohne Fenster, ohne Log, ohne Crash. `SubagentService` bekam einen zweiten Konstruktor mit `Func<ISemanticKernelService>`; die DI-Registrierung nutzt ihn, Tests und direkte Aufrufer behalten den bisherigen. `CoreServiceGraphTests` sichert die Startkette (Kernel, RAG, Workflows, Store) mit 30-s-Limit ab, damit ein künftiger Zyklus als Testfehler statt als stiller Hänger auffällt.
+- **Gotchas:** Ein **aktivierter Start-Trigger** forderte den Kernel auf einem Worker-Thread an, während der UI-Thread ihn für den Chat auflöste – das verbreiterte das Zeitfenster und machte den Fehler reproduzierbar. `AddCoreServices()` allein genügt im Test nicht: einige Dienste verlangen `ILogger<T>` zwingend, deshalb registriert der Test `NullLoggerFactory`/`NullLogger<>`. Der Container ist **nur asynchron** entsorgbar (`DynamicPluginLoader` ist `IAsyncDisposable`), sonst wirft `Dispose()`.
+- **Neue Pakete:** Keine.
 
 <!--
 TEMPLATE – pro abgeschlossenem Task ein Block:

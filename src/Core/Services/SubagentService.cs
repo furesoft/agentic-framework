@@ -11,14 +11,36 @@ namespace AvaloniaAgentWorkspace.Core.Services;
 public sealed class SubagentService : ISubagentService
 {
     private readonly IAgentConfigStore _store;
-    private readonly ISemanticKernelService _kernel;
+    private readonly Func<ISemanticKernelService> _kernel;
     private readonly ILocalizationService _localization;
 
+        /// <summary>Creates the service with a fixed kernel instance.</summary>
+        /// <param name="store">Store the agent configurations are read from.</param>
+        /// <param name="kernel">Service that answers a delegated task.</param>
+        /// <param name="localization">Source of the localized texts.</param>
     public SubagentService(
         IAgentConfigStore store,
         ISemanticKernelService kernel,
         ILocalizationService localization)
+            : this(store, () => kernel, localization)
+        {
+        }
+
+        /// <summary>
+        /// Creates the service with a lazily resolved kernel. The container needs this overload: the
+        /// kernel itself resolves the subagent plugin, so taking the kernel directly would close a cycle
+        /// that Microsoft DI turns into a silent deadlock.
+        /// </summary>
+        /// <param name="store">Store the agent configurations are read from.</param>
+        /// <param name="kernel">Resolver of the answering service, called per delegated task.</param>
+        /// <param name="localization">Source of the localized texts.</param>
+        public SubagentService(
+            IAgentConfigStore store,
+            Func<ISemanticKernelService> kernel,
+            ILocalizationService localization)
     {
+            ArgumentNullException.ThrowIfNull(kernel);
+
         _store = store;
         _kernel = kernel;
         _localization = localization;
@@ -156,7 +178,7 @@ public sealed class SubagentService : ISubagentService
 
         try
         {
-            var text = await _kernel.SendAsync(
+            var text = await _kernel().SendAsync(
                 [new ChatMessageModel
                 {
                     Role = ChatRole.User,
