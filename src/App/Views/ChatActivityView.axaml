@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:views="using:AvaloniaAgentWorkspace.App.Views"
+             x:Class="AvaloniaAgentWorkspace.App.Views.ChatActivityView"
+             x:DataType="vm:ChatActivityItemViewModel">
+    <Grid>
+        <ContentControl Content="{Binding ToolCall}"
+                        IsVisible="{Binding IsToolCall}">
+            <ContentControl.ContentTemplate>
+                <DataTemplate x:DataType="vm:ToolCallViewModel">
+                    <views:ToolCallView DataContext="{Binding}" />
+                </DataTemplate>
+            </ContentControl.ContentTemplate>
+        </ContentControl>
+        <ContentControl Content="{Binding SubagentRun}"
+                        IsVisible="{Binding IsSubagentRun}">
+            <ContentControl.ContentTemplate>
+                <DataTemplate x:DataType="vm:SubagentRunItemViewModel">
+                    <views:SubagentRunView DataContext="{Binding}" />
+                </DataTemplate>
+            </ContentControl.ContentTemplate>
+        </ContentControl>
+    </Grid>
+</UserControl>

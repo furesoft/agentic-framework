@@ -11,6 +11,7 @@ using AvaloniaAgentWorkspace.Core.Cards;
 using AvaloniaAgentWorkspace.Core.Interfaces;
 using AvaloniaAgentWorkspace.Core.Markdown;
 using AvaloniaAgentWorkspace.Core.Models;
+using AvaloniaAgentWorkspace.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -33,6 +34,8 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     private readonly StringBuilder _contentBuilder;
     private readonly StringBuilder _reasoningBuilder;
     private readonly Stopwatch _markdownRefresh = Stopwatch.StartNew();
+    private readonly Dictionary<string, SubagentRunItemViewModel> _subagentRunsById = new(StringComparer.Ordinal);
+    private readonly List<SubagentRunItemViewModel> _subagentRunOrder = [];
 
     private TimeSpan? _reasoningDuration;
     private ChatTokenUsage? _usage;
@@ -91,7 +94,7 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
 
         foreach (var run in subagentRuns ?? [])
         {
-            SubagentRuns.Add(run);
+            ApplySubagentRunUpdate(new SubagentRunUpdate(run));
         }
     }
 
@@ -129,25 +132,50 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     public bool HasToolCalls => ToolCalls.Count > 0;
 
     /// <summary>Gets the subagent runs started while this message was generated.</summary>
-    public ObservableCollection<SubagentRunRecord> SubagentRuns { get; } = [];
+    public ObservableCollection<SubagentRunItemViewModel> SubagentRuns { get; } = [];
+
+    /// <summary>Gets the interleaved tool and top-level subagent activity shown in the message.</summary>
+    public ObservableCollection<ChatActivityItemViewModel> Activities { get; } = [];
+
+    /// <summary>Gets whether this message has any tool or subagent activity to display.</summary>
+    public bool HasActivities => Activities.Count > 0;
 
     /// <summary>Gets whether this message has any subagent runs.</summary>
-    public bool HasSubagentRuns => SubagentRuns.Count > 0;
+    public bool HasSubagentRuns => _subagentRunOrder.Count > 0;
 
     /// <summary>Gets the number of subagent runs in this message.</summary>
-    public int SubagentRunCount => SubagentRuns.Count;
+    public int SubagentRunCount => _subagentRunOrder.Count;
 
     /// <summary>Gets the sum of the durations reported by the subagent runs.</summary>
     public TimeSpan TotalSubagentDuration
-        => SubagentRuns.Aggregate(TimeSpan.Zero, static (duration, run) => duration + run.Duration);
+        => _subagentRunOrder.Aggregate(
+            TimeSpan.Zero,
+            static (duration, run) => duration + run.Run.Duration);
 
     /// <summary>Gets the known token total reported by the subagent runs.</summary>
     public long? TotalSubagentTokens
-        => SubagentRuns.Any(static run => run.TokenUsage is not null)
-            ? SubagentRuns.Sum(static run => run.TokenUsage is { } usage
+        => _subagentRunOrder.Any(static run => run.Run.TokenUsage is not null)
+            ? _subagentRunOrder.Sum(static run => run.Run.TokenUsage is { } usage
                 ? (long)usage.PromptTokens + usage.CompletionTokens
                 : 0)
             : null;
+
+    /// <summary>Gets the localized summary of all subagent runs.</summary>
+    public string SubagentSummary => SubagentRunFormatter.FormatSummary(
+        SubagentRunCount,
+        TotalSubagentDuration,
+        TotalSubagentTokens,
+        _localization);
+
+    /// <summary>Gets the localized tooltip for the subagent list expander.</summary>
+    public string SubagentListTooltip
+        => IsSubagentListExpanded
+            ? _localization["Chat.Subagent.Collapse"]
+            : _localization["Chat.Subagent.Expand"];
+
+    /// <summary>Gets or sets whether the subagent activity list is expanded.</summary>
+    [ObservableProperty]
+    private bool _isSubagentListExpanded;
 
     /// <summary>
     /// Applies one event of a tool call: the first event opens an entry, a later event fills in the
@@ -162,8 +190,11 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
 
         if (running is null)
         {
-            ToolCalls.Add(new ToolCallViewModel(_localization, activity));
+            var call = new ToolCallViewModel(_localization, activity);
+            ToolCalls.Add(call);
+            Activities.Add(new ChatActivityItemViewModel(call));
             OnPropertyChanged(nameof(HasToolCalls));
+            OnPropertyChanged(nameof(HasActivities));
             return;
         }
 
@@ -176,8 +207,11 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(record);
 
-        ToolCalls.Add(new ToolCallViewModel(_localization, record));
+        var call = new ToolCallViewModel(_localization, record);
+        ToolCalls.Add(call);
+        Activities.Add(new ChatActivityItemViewModel(call));
         OnPropertyChanged(nameof(HasToolCalls));
+        OnPropertyChanged(nameof(HasActivities));
     }
 
     /// <summary>Applies an update to its existing run, or appends the first update in arrival order.</summary>
@@ -187,29 +221,91 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(update);
         ArgumentNullException.ThrowIfNull(update.Run);
 
-        var index = -1;
-        for (var candidate = 0; candidate < SubagentRuns.Count; candidate++)
+        if (_subagentRunsById.TryGetValue(update.Run.Id, out var existing))
         {
-            if (string.Equals(SubagentRuns[candidate].Id, update.Run.Id, StringComparison.Ordinal))
-            {
-                index = candidate;
-                break;
-            }
-        }
-
-        if (index < 0)
-        {
-            SubagentRuns.Add(update.Run);
+            existing.Update(update.Run);
         }
         else
         {
-            SubagentRuns[index] = update.Run;
+            var created = new SubagentRunItemViewModel(_localization, update.Run);
+            _subagentRunsById.Add(update.Run.Id, created);
+            _subagentRunOrder.Add(created);
+            AttachSubagentRun(created);
+            AttachWaitingSubagentChildren(created);
         }
 
+        UpdateSubagentActivityVisibility();
         OnPropertyChanged(nameof(HasSubagentRuns));
         OnPropertyChanged(nameof(SubagentRunCount));
         OnPropertyChanged(nameof(TotalSubagentDuration));
         OnPropertyChanged(nameof(TotalSubagentTokens));
+        OnPropertyChanged(nameof(SubagentSummary));
+        OnPropertyChanged(nameof(IsToolRunning));
+    }
+
+    [RelayCommand]
+    private void ToggleSubagentList() => IsSubagentListExpanded = !IsSubagentListExpanded;
+
+    private void AttachSubagentRun(SubagentRunItemViewModel run)
+    {
+        var parentId = run.Run.ParentId;
+        if (parentId is not null
+            && !string.Equals(parentId, run.Run.Id, StringComparison.Ordinal)
+            && _subagentRunsById.TryGetValue(parentId, out var parent)
+            && run.Run.Depth > parent.Run.Depth)
+        {
+            parent.AddChild(run);
+            return;
+        }
+
+        if (!SubagentRuns.Contains(run))
+        {
+            SubagentRuns.Add(run);
+            Activities.Add(new ChatActivityItemViewModel(run, IsSubagentListExpanded));
+            OnPropertyChanged(nameof(HasActivities));
+        }
+    }
+
+    private void AttachWaitingSubagentChildren(SubagentRunItemViewModel parent)
+    {
+        foreach (var child in _subagentRunOrder)
+        {
+            if (ReferenceEquals(child, parent)
+                || !string.Equals(child.Run.ParentId, parent.Run.Id, StringComparison.Ordinal)
+                || child.Run.Depth <= parent.Run.Depth
+                || parent.Children.Contains(child))
+            {
+                continue;
+            }
+
+            SubagentRuns.Remove(child);
+            RemoveSubagentActivity(child);
+            parent.AddChild(child);
+        }
+    }
+
+    private void RemoveSubagentActivity(SubagentRunItemViewModel run)
+    {
+        for (var index = 0; index < Activities.Count; index++)
+        {
+            if (ReferenceEquals(Activities[index].SubagentRun, run))
+            {
+                Activities.RemoveAt(index);
+                OnPropertyChanged(nameof(HasActivities));
+                return;
+            }
+        }
+    }
+
+    private void UpdateSubagentActivityVisibility()
+    {
+        foreach (var activity in Activities)
+        {
+            if (activity.SubagentRun is not null)
+            {
+                activity.IsVisible = IsSubagentListExpanded;
+            }
+        }
     }
 
     private ToolCallViewModel? FindRunning(string functionName)
@@ -309,6 +405,14 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
     {
         get
         {
+            foreach (var run in _subagentRunOrder)
+            {
+                if (run.IsRunning)
+                {
+                    return true;
+                }
+            }
+
             foreach (var call in ToolCalls)
             {
                 if (!call.IsComplete)
@@ -565,7 +669,9 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         EstimatedCost = _estimatedCost,
         Attachments = Images.Count == 0 ? null : Images.Select(static image => image.Attachment).ToList(),
         AttachedText = AttachedText,
-        SubagentRuns = SubagentRuns.Count == 0 ? null : [.. SubagentRuns],
+        SubagentRuns = _subagentRunOrder.Count == 0
+            ? null
+            : _subagentRunOrder.Select(static run => run.Run).ToList(),
         ToolCalls = ToolCalls.Count == 0
             ? []
             : ToolCalls
@@ -594,12 +700,19 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
         OnPropertyChanged(nameof(SpeechTooltip));
         OnPropertyChanged(nameof(ReasoningHeader));
         OnPropertyChanged(nameof(UsageTooltip));
+        OnPropertyChanged(nameof(SubagentSummary));
+        OnPropertyChanged(nameof(SubagentListTooltip));
         // Re-rendering keeps the culture-specific number formatting of the new culture.
         SetUsage(_usage, _estimatedCost);
 
         foreach (var call in ToolCalls)
         {
             call.RefreshLocalizedText();
+        }
+
+        foreach (var run in SubagentRuns)
+        {
+            run.RefreshLocalizedText();
         }
 
         foreach (var card in Cards)
@@ -609,6 +722,12 @@ public sealed partial class ChatMessageItemViewModel : ObservableObject
 
         // The previous message names the old culture only, so it is dropped rather than translated.
         CopyError = null;
+    }
+
+    partial void OnIsSubagentListExpandedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(SubagentListTooltip));
+        UpdateSubagentActivityVisibility();
     }
 
     private async Task CopyAsync(string text, CancellationToken cancellationToken)

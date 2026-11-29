@@ -1,0 +1,153 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AvaloniaAgentWorkspace.App.ViewModels"
+             xmlns:views="using:AvaloniaAgentWorkspace.App.Views"
+             xmlns:controls="using:AvaloniaAgentWorkspace.App.Controls"
+             xmlns:puiicons="using:PleasantUI"
+             x:Class="AvaloniaAgentWorkspace.App.Views.SubagentRunView"
+             x:DataType="vm:SubagentRunItemViewModel">
+    <Border Classes="toolCall" Padding="8,4">
+        <StackPanel Spacing="4">
+            <Button Command="{Binding ToggleCommand}"
+                    Classes="bubbleAction"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Padding="0"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    ToolTip.Tip="{Binding ToggleTooltip}">
+                <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto"
+                      ColumnSpacing="6">
+                    <PathIcon Data="{x:Static puiicons:MaterialIcons.ChevronRight}"
+                              Width="9"
+                              Height="9"
+                              VerticalAlignment="Center"
+                              Opacity="0.6"
+                              IsVisible="{Binding !IsExpanded}" />
+                    <PathIcon Grid.Column="0"
+                              Data="{x:Static puiicons:MaterialIcons.ChevronDown}"
+                              Width="9"
+                              Height="9"
+                              VerticalAlignment="Center"
+                              Opacity="0.6"
+                              IsVisible="{Binding IsExpanded}" />
+                    <PathIcon Grid.Column="1"
+                              Data="{x:Static puiicons:MaterialIcons.RobotOutline}"
+                              Width="13"
+                              Height="13"
+                              VerticalAlignment="Center"
+                              Opacity="0.7" />
+                    <TextBlock Grid.Column="2"
+                               Text="{Binding AgentName}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3"
+                               Text="{Binding TaskSummary}"
+                               ToolTip.Tip="{Binding Task}"
+                               FontSize="12"
+                               Opacity="0.8"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="4"
+                                Orientation="Horizontal"
+                                Spacing="5"
+                                VerticalAlignment="Center">
+                        <Ellipse Classes="typingDot typingDotFirst"
+                                 IsVisible="{Binding IsRunning}"
+                                 ToolTip.Tip="{Binding StatusText}" />
+                        <PathIcon Data="{x:Static puiicons:MaterialIcons.CheckCircleOutline}"
+                                  Width="13"
+                                  Height="13"
+                                  IsVisible="{Binding IsSucceeded}"
+                                  ToolTip.Tip="{Binding StatusText}" />
+                        <PathIcon Data="{x:Static puiicons:MaterialIcons.AlertCircleOutline}"
+                                  Width="13"
+                                  Height="13"
+                                  IsVisible="{Binding IsFailed}"
+                                  ToolTip.Tip="{Binding StatusText}" />
+                        <PathIcon Data="{x:Static puiicons:MaterialIcons.StopCircleOutline}"
+                                  Width="13"
+                                  Height="13"
+                                  IsVisible="{Binding IsCancelled}"
+                                  ToolTip.Tip="{Binding StatusText}" />
+                        <PathIcon Data="{x:Static puiicons:MaterialIcons.ProgressClock}"
+                                  Width="13"
+                                  Height="13"
+                                  IsVisible="{Binding IsPending}"
+                                  ToolTip.Tip="{Binding StatusText}" />
+                        <TextBlock Text="{Binding StatusText}"
+                                   FontSize="11"
+                                   Opacity="0.55"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding DurationText}"
+                                   FontSize="11"
+                                   Opacity="0.55"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+            </Button>
+
+            <StackPanel Spacing="4"
+                        Margin="16,2,0,0"
+                        IsVisible="{Binding IsExpanded}">
+                <TextBlock Text="{Binding TaskHeader}"
+                           FontSize="10"
+                           FontWeight="SemiBold"
+                           Opacity="0.55" />
+                <SelectableTextBlock Text="{Binding Task}"
+                                     FontSize="11"
+                                     TextWrapping="Wrap" />
+
+                <TextBlock Text="{Binding ToolCallsHeader}"
+                           FontSize="10"
+                           FontWeight="SemiBold"
+                           Opacity="0.55"
+                           IsVisible="{Binding HasToolCalls}" />
+                <ItemsControl ItemsSource="{Binding ToolCalls}"
+                              IsVisible="{Binding HasToolCalls}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="4" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ToolCallViewModel">
+                            <views:ToolCallView DataContext="{Binding}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="{Binding ChildrenHeader}"
+                           FontSize="10"
+                           FontWeight="SemiBold"
+                           Opacity="0.55"
+                           IsVisible="{Binding HasChildren}" />
+                <ItemsControl ItemsSource="{Binding Children}"
+                              IsVisible="{Binding HasChildren}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="4" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SubagentRunItemViewModel">
+                            <views:SubagentRunView DataContext="{Binding}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="{Binding ResultHeader}"
+                           FontSize="10"
+                           FontWeight="SemiBold"
+                           Opacity="0.55"
+                           IsVisible="{Binding HasResult}" />
+                <ScrollViewer MaxHeight="220"
+                              VerticalScrollBarVisibility="Auto"
+                              IsVisible="{Binding HasResult}">
+                    <controls:MarkdownView Markdown="{Binding Result}" />
+                </ScrollViewer>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

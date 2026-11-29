@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-29 | SA.3 | Lokalisierte Subagenten-Blöcke in der Chat-Aktivitätsfolge mit Status, Dauer, verschachtelten Werkzeugen und Markdown-Ergebnis | ✅ |
 | 2026-11-29 | SA.2 | Persistenz und Live-Modell der Subagenten-Läufe pro Chatnachricht, inklusive Wiederherstellung und stabiler Parent-/Run-IDs | ✅ |
 | 2026-11-29 | DOTNET-11 | Upgrade auf .NET 11: alle Projekte/Plugins/Tests auf net11.0, Windows-App auf net11.0-windows, SDK 11.0.100, Preview-Sprachfeatures und Pkcs 11.0.0 | ✅ |
 | 2026-11-29 | SA.1 | Delegations-Vertrag und Ausführung: Kernel-Plugin `SubAgent`, erlaubte Agenten, Tiefe/Budget/Timeout und Live-Laufupdates in Core | ✅ |
@@ -2934,6 +2935,14 @@
   - **Kein `PleasantTitleBar`-Control:** `PleasantWindow` bringt Titelleiste, Caption-Buttons und (optional) Splashscreen selbst mit; `TitleContent`/`Subtitle` sind Properties des Fensters.
   - **`NavigationView` bringt kein Padding für den Content:** `PlaceholderView` und `SettingsView` brauchen ihr eigenes `Margin`/`Padding` (24), sonst klebt der Inhalt am Rand.
   - **`Nav.Header` ist entfallen:** Ohne `ListBox`-Kopfzeile gibt es keinen Header-Eintrag mehr – der Key wurde aus beiden Katalogen entfernt (Paritäts-Test bleibt grün).
+
+### [2026-11-29] SA.3 – Subagenten-Blöcke in der Chat-UI
+- **Status:** ✅
+- **Dateien:** `src/App/ViewModels/ChatActivityItemViewModel.cs`, `src/App/ViewModels/ChatMessageItemViewModel.cs`, `src/App/ViewModels/SubagentRunItemViewModel.cs`, `src/App/Views/ChatActivityView.axaml`, `src/App/Views/ChatActivityView.axaml.cs`, `src/App/Views/ChatView.axaml`, `src/App/Views/SubagentRunView.axaml`, `src/App/Views/SubagentRunView.axaml.cs`, `src/App/Views/ToolCallView.axaml`, `src/App/Views/ToolCallView.axaml.cs`, `src/Core/Services/SubagentRunFormatter.cs`, `src/Core/Localization/Lang/de.json`, `src/Core/Localization/Lang/en.json`, `tests/AvaloniaAgentWorkspace.Tests/SubagentRunFormatterTests.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx --no-restore -warnaserror` ✅ (0 Warnungen/0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx --no-build` ✅ (1387 Tests) · `tools/Test-Localization.ps1` ✅ (1102 Keys je Katalog, keine neuen ungenutzten Schlüssel)
+- **Entscheidungen:** Werkzeugaufrufe und Top-Level-Subagenten teilen eine geordnete Aktivitätsfolge; stabile Run-ViewModels erhalten Aufklappzustand und Werkzeugzeilen bei Live-Updates. `ParentId`/Tiefe bilden verschachtelte Läufe ab, Ergebnisse werden als Markdown gerendert.
+- **Gotchas:** App-ViewModels sind vom plattformneutralen Testprojekt nicht referenzierbar; Status-, Dauer- und Summenformatierung liegt deshalb UI-frei im Core. Kinder werden aus der Hauptfolge entfernt, sobald ihr Parent eintrifft, damit sie nicht doppelt dargestellt werden.
+- **Neue Pakete:** Keine.
 
 ### [2026-11-29] SA.2 – Persistenz und Live-Modell der Subagenten-Läufe
 - **Status:** ✅

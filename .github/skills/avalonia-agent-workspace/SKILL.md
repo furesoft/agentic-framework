@@ -226,6 +226,7 @@ Drei vollständige Vorlagen liegen unter `src/Plugins/`: `Time` (nur Agent-Funkt
 - **Antwortgrenze:** `SubagentRunScope` hält pro Antwort einen Budget-Counter über `AsyncLocal`. Tiefe beginnt bei 1, Timeout/Budget/Tiefe werden im Service geprüft und als `Failed`/`Cancelled` zurückgemeldet.
 - **Abbruch:** Haupt-`CancellationToken` wird über `CancellationTokenSource.CreateLinkedTokenSource` an den Ziel-Request gereicht.
 - **Live-Modell/Persistenz (SA.2):** `ChatMessageModel.SubagentRuns` bleibt `null`, wenn keine Läufe existieren (dadurch wird das optionale JSON-Feld ausgelassen). `SubagentRunUpdate` trägt den vollständigen Snapshot; die Nachrichten-VM upsertet per Run-ID und speichert Updates während des Streams. Beim Laden werden `Running`-Runs zu `Cancelled` mit Endzeit normalisiert. `SubagentRunScope.Begin` legt immutable AsyncLocal-Frames über gemeinsamem Budget an und stellt beim Dispose exakt den vorherigen Wert inklusive `null` wieder her.
+- **Chat-Anzeige (SA.3):** Tool-Aufrufe und Top-Level-Runs teilen eine geordnete `Activities`-Folge; stabile Run-ViewModels behalten Akkordeon- und Toolzustand bei Live-Updates. Verschachtelte Runs werden anhand von `ParentId` plus steigender `Depth` angehängt (Depth-Guard verhindert Zyklen); bei verspätetem Parent wird der Child-Eintrag aus der Hauptfolge entfernt. Formatierung liegt für Tests in Core, weil das Testprojekt die Windows-App-ViewModels nicht referenziert.
 
 ## Tool-Freigabestufe (5.12)
 
