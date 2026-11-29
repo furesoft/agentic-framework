@@ -11,6 +11,7 @@
 
 | Datum | ID | Titel | Status |
 |-------|----|-------|--------|
+| 2026-11-29 | 8.4 | Lokales RAG: Wissensbasis indexiert Textordner im Prozess (Chunking, Embeddings über den aktiven Provider, Kosinus-Suche) mit Werkzeug `Knowledge` und Verwaltung in den Einstellungen | ✅ |
 | 2026-11-29 | UPDATE-RELEASE-NOTES | Release-Notizen des passenden GitHub-Releases vor der Installation im Update-Dialog anzeigen | ✅ |
 | 2026-11-29 | SA.3 | Lokalisierte Subagenten-Blöcke in der Chat-Aktivitätsfolge mit Status, Dauer, verschachtelten Werkzeugen und Markdown-Ergebnis | ✅ |
 | 2026-11-29 | SA.2 | Persistenz und Live-Modell der Subagenten-Läufe pro Chatnachricht, inklusive Wiederherstellung und stabiler Parent-/Run-IDs | ✅ |
@@ -3186,6 +3187,14 @@
 - **Entscheidungen:** Die Notizen werden über die öffentliche GitHub-API für exakt das Velopack-Tag `v{version}` geladen und als Markdown im scrollbar begrenzten Dialog gerendert. Fehlende Notes oder API-/Netzwerkfehler verhindern das Update nicht; stattdessen wird ein lokalisierter Hinweis gezeigt und der Fehler protokolliert. Die bestehende Velopack-Feed-URL bleibt unverändert.
 - **Gotchas:** Das GitHub-Repository muss ein Release für das passende Tag veröffentlichen; ein fehlendes Release liefert HTTP 404. `dotnet run` ist kein Velopack-Build und öffnet den Dialog nicht.
 - **Neue Pakete:** Keine.
+
+### [2026-11-29] 8.4 – Lokale Wissensbasis (RAG ohne Server)
+- **Status:** ✅
+- **Dateien:** `src/Core/Rag/{RagChunk,RagDocument,RagIndex,RagDocumentInfo,RagSearchHit,RagIndexResult,TextChunker,TextFileReader,VectorMath,VectorCodec,RagIndexStore}.cs` (neu), `src/Core/Interfaces/{IEmbeddingService,IRagService}.cs` (neu), `src/Core/Services/{RagService,ProviderEmbeddingService,NullEmbeddingService}.cs` (neu), `src/Core/Plugins/BuiltIn/KnowledgePlugin.cs` (neu), `src/Core/Plugins/BuiltIn/BuiltInPlugins.cs`, `src/Core/DependencyInjection/CoreServiceCollectionExtensions.cs`, `src/Core/Settings/AppSettings.cs` (`EmbeddingModel`), `src/App/ViewModels/{KnowledgeDocumentItem,SettingsViewModel}.cs`, `src/App/Views/SettingsView.axaml`, `src/Core/Localization/Lang/{de,en}.json`, `tests/AvaloniaAgentWorkspace.Tests/{RagTests,BuiltInPluginTests}.cs`
+- **Verifikation:** `dotnet build AvaloniaAgentWorkspace.slnx --no-restore` ✅ (0 Warnungen/0 Fehler) · `dotnet test AvaloniaAgentWorkspace.slnx` ✅ (1409 Tests, davon 17 neue) · `tools/Test-Localization.ps1` ✅ (1131 Schlüssel je Katalog, 750 referenziert)
+- **Entscheidungen:** Kein Vector-Store-Paket: die Semantic-Kernel-Connectoren (`InMemory`, `SqliteVec`) existieren ausschließlich als `1.74.0-preview` und ziehen `sqlite-vec` 0.1.7-alpha bzw. `VectorData.Abstractions` 10.1.0, während SK selbst stabil auf 1.82 läuft. Stattdessen ein eigener Index in Core: `TextChunker` (absatzbewusst, 1200 Zeichen, 200 Overlap), `VectorCodec` (base64 über float32) und Kosinus-Suche über alle Chunks – bei Workspace-Größe schneller als jeder Roundtrip und ohne native Abhängigkeit (der CI-Job läuft auf Linux). Embeddings kommen über `ProviderEmbeddingService` vom aktiven Provider (`AppSettings.EmbeddingModel`, LM Studio/Ollama `/v1`), damit es keine zweite Netzwerk-Konfiguration gibt. Der Index liegt als `rag-index.json` im Datenverzeichnis und wird atomar über `.tmp` geschrieben; unveränderte Dateien werden über Größe + Änderungszeit übersprungen. Fehlt das Embedding-Modell, meldet `NullEmbeddingService`/`IsAvailable == false` einen lokalisierten Hinweis statt einer Ausnahme.
+- **Gotchas:** Die Indexdatei kann im indexierten Ordner liegen – `RagService` überspringt deshalb `StorePath` und `StorePath.tmp`, sonst indexiert sich der Index selbst und jede Speicherung erzeugt einen neuen Lauf. `OpenAITextEmbeddingGenerationService` ist in SK 1.82 als veraltet markiert (`CS0618`, im CI Warnung-als-Fehler) → `OpenAIClient` + `AsIEmbeddingGenerator()` verwenden; der Connector hat **keine** Custom-Endpoint-Überladung für den Generator. Das Testprojekt referenziert nur `Core`/`Telegram`, die Einstellungsseite bleibt daher ohne eigene Tests; die Engine ist vollständig in Core abgedeckt.
+- **Neue Pakete:** Keine (`Microsoft.Extensions.AI.OpenAI` kommt transitiv über den OpenAI-Connector).
 
 <!--
 TEMPLATE – pro abgeschlossenem Task ein Block:

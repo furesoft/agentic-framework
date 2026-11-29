@@ -10,6 +10,7 @@ using AvaloniaAgentWorkspace.Core.Services;
 using AvaloniaAgentWorkspace.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using AvaloniaAgentWorkspace.Core.Rag;
 using Microsoft.Extensions.Logging;
 
 namespace AvaloniaAgentWorkspace.Core.DependencyInjection;
@@ -178,6 +179,32 @@ public static class CoreServiceCollectionExtensions
         // Developer tool data: the raw payloads of every tool call, kept in memory only.
         services.TryAddSingleton<IToolCallLog>(static _ => new ToolCallLog());
 
+                // The local knowledge base. Embeddings come from the active provider profile, so a local
+                // LM Studio or Ollama installation is enough; without a configured embedding model the
+                // service reports itself as unavailable instead of failing.
+                services.AddSingleton<IEmbeddingService>(sp =>
+                {
+                    var providers = sp.GetService<IModelProviderCatalog>();
+                    var settingsService = sp.GetService<IAppSettingsService>();
+
+                    return providers is not null && settingsService is not null
+                        ? new ProviderEmbeddingService(providers, settingsService)
+                        : NullEmbeddingService.Instance;
+                });
+
+                services.AddSingleton<RagIndexStore>(sp =>
+                {
+                    var settingsService = sp.GetRequiredService<IAppSettingsService>();
+                    return new RagIndexStore(
+                        () => AppSettingsPaths.ResolveDataDirectory(settingsService.Current),
+                        sp.GetService<ILogger<RagIndexStore>>());
+                });
+
+                services.AddSingleton<IRagService>(sp => new RagService(
+                    sp.GetRequiredService<IEmbeddingService>(),
+                    sp.GetRequiredService<RagIndexStore>(),
+                    sp.GetService<ILogger<RagService>>()));
+
         services.AddSingleton<ISemanticKernelService>(sp =>
         {
             var settingsService = sp.GetRequiredService<IAppSettingsService>();
@@ -222,6 +249,7 @@ public static class CoreServiceCollectionExtensions
                 agentConfigFields: sp.GetService<AgentConfigFieldCatalog>(),
                 subagentService: sp.GetService<ISubagentService>(),
                 subagentContext: sp.GetService<IAgentSelfConfigContext>(),
+                rag: sp.GetService<IRagService>(),
                 supportsVision: () =>
                 {
                     var metadata = sp.GetService<IModelMetadataSource>();

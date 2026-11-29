@@ -37,6 +37,7 @@ public static class BuiltInPlugins
     public const string EnvironmentPluginName = EnvironmentPlugin.PluginName;
     public const string AgentConfigPluginName = AgentConfigPlugin.PluginName;
     public const string SubAgentPluginName = SubAgentPlugin.PluginName;
+        public const string KnowledgePluginName = KnowledgePlugin.PluginName;
 
     /// <summary>
     /// Gets the names of all bundled plugins. Used to tell built-in references in an agent card
@@ -67,6 +68,7 @@ public static class BuiltInPlugins
         CostReportPluginName,
         AgentConfigPluginName,
         SubAgentPluginName,
+                KnowledgePluginName,
         UtcpBridgePluginName,
     ];
 
@@ -109,7 +111,8 @@ public static class BuiltInPlugins
         IAgentConfigChangeLog? agentConfigChangeLog = null,
         AgentConfigFieldCatalog? agentConfigFields = null,
         ISubagentService? subagentService = null,
-        IAgentSelfConfigContext? subagentContext = null)
+                IAgentSelfConfigContext? subagentContext = null,
+                IRagService? rag = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -203,6 +206,8 @@ public static class BuiltInPlugins
                 subagentService,
                 subagentContext)));
         }
+
+                plugins.Add((KnowledgePluginName, new KnowledgePlugin(rag, localization)));
 
         plugins.Add((UtcpBridgePluginName, UtcpBridgePlugin.FromPlugins(plugins)));
 

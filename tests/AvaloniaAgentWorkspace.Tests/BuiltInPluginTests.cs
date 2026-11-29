@@ -40,7 +40,7 @@ public sealed class BuiltInPluginTests : IDisposable
 
         var names = plugins.Select(plugin => plugin.Name).ToArray();
 
-        Assert.Equal(20, plugins.Count);
+        Assert.Equal(21, plugins.Count);
         Assert.Contains(BuiltInPlugins.TimePluginName, names);
         Assert.Contains(BuiltInPlugins.FilePluginName, names);
         Assert.Contains(BuiltInPlugins.GrepPluginName, names);
@@ -61,6 +61,7 @@ public sealed class BuiltInPluginTests : IDisposable
         Assert.Contains(BuiltInPlugins.OcrPluginName, names);
         Assert.Contains(BuiltInPlugins.QrCodePluginName, names);
         Assert.Contains(BuiltInPlugins.CostReportPluginName, names);
+        Assert.Contains(BuiltInPlugins.KnowledgePluginName, names);
         foreach (var (_, plugin) in plugins)
         {
             if (plugin is IDisposable disposable)

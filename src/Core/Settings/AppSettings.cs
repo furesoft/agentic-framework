@@ -84,7 +84,18 @@ public sealed class AppSettings
     /// </remarks>
     public bool AutoReadAnswers { get; set; }
 
-    /// <summary>Optional data directory; empty means the default under <c>%APPDATA%</c>.</summary>
+    /// <summary>
+        /// Embedding model used by the local knowledge index, for example
+        /// <c>text-embedding-nomic-embed-text-v1.5</c>. Empty means embeddings are unavailable and the
+        /// knowledge base reports that instead of failing.
+        /// </summary>
+        /// <remarks>
+        /// The model is requested from the active provider profile, so it has to be served by the same
+        /// OpenAI-compatible endpoint as the chat models.
+        /// </remarks>
+        public string? EmbeddingModel { get; set; }
+
+        /// <summary>Optional data directory; empty means the default under <c>%APPDATA%</c>.</summary>
     public string? DataDirectory { get; set; }
 
     /// <summary>

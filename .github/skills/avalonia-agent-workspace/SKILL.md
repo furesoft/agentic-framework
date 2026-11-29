@@ -97,6 +97,23 @@ Gotchas:
 - Im Dialog-Fenster `DataContext` **vor** `InitializeComponent()` setzen (gleiches Muster wie `ChatOverlayWindow`).
 - `UpdateFeedSettings.ReleaseRepositoryUrl` ist unabhängig von `FeedUrl`; die Release-Notizen kommen per öffentlicher GitHub-API. Ein Fehler oder fehlender Notes-Body lässt das Update verfügbar und zeigt den lokalisierten „nicht verfügbar“-Hinweis.
 
+## Lokale Wissensbasis (RAG, 8.4 abgeschlossen)
+
+Alles läuft im Prozess: kein Vector-Store-Paket, kein Server. Schichten: `IRagService` → `RagService` (+ `RagIndexStore`) → Embeddings über `IEmbeddingService`.
+
+- **Warum kein SK-Connector:** `Microsoft.SemanticKernel.Connectors.{InMemory,SqliteVec}` gibt es **nur als Preview** (`1.74.0-preview`) und sie ziehen `sqlite-vec` 0.1.7-alpha bzw. `VectorData.Abstractions` 10.1.0 – bei stabilem SK 1.82 ein Bruchrisiko. Bei sehr großem Korpus wären `LanceDB`/`HNSW`/`Lucene.Net` die Upgrades; die Naht dafür ist `IRagService`.
+- **Bestandteile:** `TextChunker` (absatzbewusst, 1200 Zeichen, 200 Overlap, harte Wortgrenzen), `VectorCodec` (base64 über little-endian float32), `VectorMath.CosineSimilarity`, `RagIndexStore` (`rag-index.json`, atomar über `.tmp`, Version 1) und `TextFileReader` (Endungs-Allowlist, 2 MB Deckel, NUL-Bytes = binär, UTF-8 strikt → Latin-1-Fallback, UTF-16 am BOM).
+- **Embeddings:** `ProviderEmbeddingService` nutzt Endpoint/Key des **aktiven** Profils und `AppSettings.EmbeddingModel` (LM Studio/Ollama `/v1`-Embeddings). Ohne Modell ist `IsAvailable == false`; `NullEmbeddingService` ist der Headless-Fallback.
+- **Inkrementell:** Unveränderte Dateien werden über Größe + `LastWriteTimeUtc` übersprungen; ein Ordner-Lauf ist damit billig. Obergrenzen: 500 Dateien je Lauf, 20 000 Chunks im Index (älteste Dokumente fallen zuerst).
+- **Werkzeug `Knowledge`:** `search_knowledge` und `list_knowledge_sources` sind rein lesend (kein Freigabe-Dialog), `index_knowledge_folder`/`remove_knowledge_source` schreiben. Das Plugin deklariert `FileSystem`.
+- **UI:** Abschnitt *Wissensbasis* in den Einstellungen (Embedding-Modell, „Ordner indexieren", Leeren, Zeilen mit Entfernen).
+
+Gotchas:
+- **Der Index darf sich nicht selbst indexieren:** Er liegt im Datenverzeichnis; liegt das im gescannten Ordner, überspringt `RagService` `StorePath` und `StorePath.tmp`. Sonst erzeugt jedes Speichern einen neuen Lauf.
+- **`OpenAITextEmbeddingGenerationService` ist in SK 1.82 `[Obsolete]`** (`CS0618`, im CI Warnung-als-Fehler) → `new OpenAIClient(credential, new OpenAIClientOptions { Endpoint = … }).GetEmbeddingClient(model).AsIEmbeddingGenerator()`. Für den Generator gibt es **keine** Custom-Endpoint-Überladung.
+- **Eine Lehre aus dem Test:** Der InMemory-Skip-Vergleich (Größe + Zeit) ist korrekt – schlägt er fehl, liegt meist die Indexdatei selbst im Scanbereich.
+- **Tests brauchen kein Modell:** `KeywordEmbeddingService` bildet Schlüsselwörter auf Achsen ab; Suche und Ranking sind damit deterministisch prüfbar.
+
 ## Versionierung (GitVersion)
 
 Alle Projekte bekommen ihre Version aus `GitVersion.yml` (Repo-Root) über `Directory.Build.props` → `GitVersion.MsBuild` **6.8.2** (`PrivateAssets="all"`). Kein `<Version>` in den `.csproj`!

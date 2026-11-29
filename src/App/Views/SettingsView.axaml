@@ -318,6 +318,67 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding KnowledgeLabel}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding KnowledgeUnavailableHint}"
+                                       IsVisible="{Binding !IsKnowledgeAvailable}"
+                                       Opacity="0.7"
+                                       TextWrapping="Wrap" />
+
+                            <StackPanel Spacing="4" IsVisible="{Binding IsKnowledgeAvailable}">
+                                <TextBlock Text="{Binding EmbeddingModelLabel}" FontSize="12" FontWeight="SemiBold" />
+                                <TextBox Text="{Binding EmbeddingModel, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         PlaceholderText="{Binding EmbeddingModelHint}" />
+                                <TextBlock Text="{Binding EmbeddingModelHint}"
+                                           FontSize="12"
+                                           Opacity="0.6"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="{Binding AddKnowledgeFolderLabel}"
+                                        Command="{Binding AddKnowledgeFolderCommand}"
+                                        IsEnabled="{Binding !IsIndexingKnowledge}" />
+                                <Button Content="{Binding ClearKnowledgeLabel}"
+                                        Command="{Binding ClearKnowledgeCommand}"
+                                        IsEnabled="{Binding HasKnowledgeDocuments}" />
+                                <Button Content="{Binding RefreshKnowledgeLabel}"
+                                        Command="{Binding RefreshKnowledgeCommand}" />
+                            </StackPanel>
+
+                            <TextBlock Text="{Binding KnowledgeStatus}"
+                                       IsVisible="{Binding HasKnowledgeStatus}"
+                                       Opacity="0.8"
+                                       TextWrapping="Wrap" />
+
+                            <TextBlock Text="{Binding KnowledgeEmptyLabel}"
+                                       IsVisible="{Binding IsKnowledgeEmpty}"
+                                       Opacity="0.7"
+                                       TextWrapping="Wrap" />
+
+                            <ItemsControl ItemsSource="{Binding KnowledgeDocuments}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:KnowledgeDocumentItem">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,2">
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <TextBlock Text="{Binding Name}"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip.Tip="{Binding Source}" />
+                                                <TextBlock Text="{Binding Detail}"
+                                                           FontSize="12"
+                                                           Opacity="0.6"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1"
+                                                    Content="{Binding RemoveLabel}"
+                                                    Command="{Binding RemoveCommand}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <StackPanel Spacing="8">
                 <TextBlock Text="{Binding UpdatesLabel}" FontWeight="SemiBold" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <TextBlock Text="{Binding UpdateCurrentVersionLabel}" Opacity="0.8" />

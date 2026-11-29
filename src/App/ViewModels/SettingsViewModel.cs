@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaAgentWorkspace.App.Theming;
 using AvaloniaAgentWorkspace.Core.Interfaces;
@@ -30,6 +32,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IUpdateService _updates;
     private readonly IAutostartService _autostart;
     private readonly ISpeechSynthesisService _speech;
+        private readonly IRagService? _rag;
     private readonly EventHandler<CultureChangedEventArgs> _cultureHandler;
 
     /// <summary>Set while the view model copies profile values into its own properties.</summary>
@@ -48,7 +51,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         IFilePickerService filePicker,
         IUpdateService updates,
         IAutostartService autostart,
-        ISpeechSynthesisService? speech = null)
+                ISpeechSynthesisService? speech = null,
+                IRagService? rag = null)
     {
         _localization = localization;
         _settings = settings;
@@ -60,6 +64,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _updates = updates;
         _autostart = autostart;
         _speech = speech ?? NullSpeechSynthesisService.Instance;
+                _rag = rag;
 
         Cultures = new ObservableCollection<CultureOption>(
             _localization.AvailableCultures.Select(static culture => new CultureOption(culture)));
@@ -91,6 +96,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _speechRate = SpeechSynthesisOptions.NormalizeRate(_settings.Current.SpeechRate);
         _speechVolume = SpeechSynthesisOptions.NormalizeVolume(_settings.Current.SpeechVolume);
         _autoReadAnswers = _settings.Current.AutoReadAnswers;
+                _embeddingModel = _settings.Current.EmbeddingModel ?? string.Empty;
         IsSpeechAvailable = _speech.IsAvailable;
 
         _isSystemTheme = _theme is not ("Light" or "Dark");
@@ -109,6 +115,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _isApplyingAutostart = false;
 
         SyncAutostartEntry();
+
+        RefreshKnowledgeDocuments();
 
         // The localization service stores culture handlers as weak references, so the
         // delegate needs a strong root here to stay subscribed.
@@ -315,6 +323,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private object?[] _discoveryStatusArguments = [];
     private string? _autostartStatusKey;
     private object?[] _autostartStatusArguments = [];
+        private string? _knowledgeStatusKey;
+        private object?[] _knowledgeStatusArguments = [];
 
     public string Title => _localization["Settings.Title"];
 
@@ -367,6 +377,55 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public string CheckUpdatesLabel => _localization["Settings.Updates.Check"];
 
     public string UpdateCurrentVersionLabel => _localization["Settings.Updates.CurrentVersion"];
+
+    /// <summary>Heading of the local knowledge base section.</summary>
+    public string KnowledgeLabel => _localization["Settings.Knowledge.Label"];
+
+    /// <summary>Label of the embedding model field.</summary>
+    public string EmbeddingModelLabel => _localization["Settings.Knowledge.EmbeddingModel"];
+
+    /// <summary>Explains where the embedding model has to be served.</summary>
+    public string EmbeddingModelHint => _localization["Settings.Knowledge.EmbeddingModelHint"];
+
+    /// <summary>Label of the button that indexes a folder.</summary>
+    public string AddKnowledgeFolderLabel => _localization["Settings.Knowledge.AddFolder"];
+
+    /// <summary>Label of the button that drops every indexed document.</summary>
+    public string ClearKnowledgeLabel => _localization["Settings.Knowledge.Clear"];
+
+        /// <summary>Label of the button that reloads the document list.</summary>
+        public string RefreshKnowledgeLabel => _localization["Common.Refresh"];
+
+    /// <summary>Shown when nothing is indexed yet.</summary>
+    public string KnowledgeEmptyLabel => _localization["Settings.Knowledge.Empty"];
+
+    /// <summary>Shown when no embedding model is configured.</summary>
+    public string KnowledgeUnavailableHint => _localization["Settings.Knowledge.Unavailable"];
+
+    /// <summary>Gets the indexed documents shown in the section.</summary>
+    public ObservableCollection<KnowledgeDocumentItem> KnowledgeDocuments { get; } = [];
+
+    /// <summary>Gets a value indicating whether the knowledge base can work at all.</summary>
+    public bool IsKnowledgeAvailable => _rag is { IsAvailable: true };
+
+    /// <summary>Gets a value indicating whether the section lists any document.</summary>
+    public bool HasKnowledgeDocuments => KnowledgeDocuments.Count > 0;
+
+    /// <summary>Gets a value indicating whether the empty-state text should appear.</summary>
+    public bool IsKnowledgeEmpty => KnowledgeDocuments.Count == 0;
+
+    /// <summary>Gets a value indicating whether the last knowledge action reported a result.</summary>
+    public bool HasKnowledgeStatus => !string.IsNullOrEmpty(KnowledgeStatus);
+
+    [ObservableProperty]
+    private string? _knowledgeStatus;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RefreshKnowledgeCommand))]
+    private bool _isIndexingKnowledge;
+
+    [ObservableProperty]
+    private string _embeddingModel = string.Empty;
 
     public string StartupLabel => _localization["Settings.Startup.Label"];
 
@@ -485,6 +544,138 @@ public sealed partial class SettingsViewModel : ViewModelBase
         UpdateStatus = _localization.Get(key, arguments);
         HasUpdateStatus = true;
     }
+
+        /// <summary>Asks for a folder and indexes every supported text file below it.</summary>
+        /// <param name="cancellationToken">Token to cancel the dialog or the run.</param>
+        /// <returns>A task that completes when the section is refreshed.</returns>
+        [RelayCommand]
+        private async Task AddKnowledgeFolderAsync(CancellationToken cancellationToken)
+        {
+            if (_rag is null || IsIndexingKnowledge)
+            {
+                return;
+            }
+
+            var folder = await _filePicker
+                .PickFolderAsync(_localization["Settings.Knowledge.AddFolder"], null, cancellationToken)
+                .ConfigureAwait(true);
+
+            if (string.IsNullOrEmpty(folder))
+            {
+                return;
+            }
+
+            IsIndexingKnowledge = true;
+            SetKnowledgeStatus("Settings.Knowledge.Indexing");
+
+            try
+            {
+                var result = await _rag.IndexFolderAsync(folder, cancellationToken).ConfigureAwait(true);
+
+                if (result.IsEmpty)
+                {
+                    SetKnowledgeStatus("Settings.Knowledge.NothingFound");
+                }
+                else
+                {
+                    SetKnowledgeStatus(
+                        "Settings.Knowledge.Indexed",
+                        result.FilesIndexed,
+                        result.FilesUnchanged,
+                        result.FilesSkipped,
+                        result.Chunks);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                SetKnowledgeStatus("Settings.Knowledge.Failed", ex.Message);
+            }
+            finally
+            {
+                IsIndexingKnowledge = false;
+                RefreshKnowledgeDocuments();
+            }
+        }
+
+        /// <summary>Removes one document from the index.</summary>
+        /// <param name="item">Row that was clicked.</param>
+        [RelayCommand]
+        private void RemoveKnowledgeDocument(KnowledgeDocumentItem? item)
+        {
+            if (_rag is null || item is null)
+            {
+                return;
+            }
+
+            if (_rag.RemoveDocument(item.Source))
+            {
+                SetKnowledgeStatus("Settings.Knowledge.Removed", item.Name);
+            }
+
+            RefreshKnowledgeDocuments();
+        }
+
+        /// <summary>Drops every indexed document.</summary>
+        [RelayCommand]
+        private void ClearKnowledge()
+        {
+            if (_rag is null)
+            {
+                return;
+            }
+
+            _rag.Clear();
+            SetKnowledgeStatus("Settings.Knowledge.Cleared");
+            RefreshKnowledgeDocuments();
+        }
+
+        /// <summary>Reloads the document list from the index and notifies the derived flags.</summary>
+        [RelayCommand]
+        private void RefreshKnowledge() => RefreshKnowledgeDocuments();
+
+        /// <summary>Rebuilds the rows of the knowledge section.</summary>
+        private void RefreshKnowledgeDocuments()
+        {
+            KnowledgeDocuments.Clear();
+
+            if (_rag is { IsAvailable: true })
+            {
+                foreach (var document in _rag.GetDocuments())
+                {
+                    var detail = _localization.Get(
+                        "Settings.Knowledge.DocumentDetail",
+                        document.ChunkCount,
+                        document.CharacterCount);
+
+                    KnowledgeDocuments.Add(new KnowledgeDocumentItem(
+                        document,
+                        detail,
+                        _localization["Common.Remove"],
+                        new RelayCommand<KnowledgeDocumentItem?>(RemoveKnowledgeDocument)));
+                }
+            }
+
+            OnPropertyChanged(nameof(HasKnowledgeDocuments));
+            OnPropertyChanged(nameof(IsKnowledgeEmpty));
+            OnPropertyChanged(nameof(IsKnowledgeAvailable));
+        }
+
+        private void SetKnowledgeStatus(string key, params object?[] arguments)
+        {
+            _knowledgeStatusKey = key;
+            _knowledgeStatusArguments = arguments;
+            KnowledgeStatus = _localization.Get(key, arguments);
+        }
+
+        partial void OnKnowledgeStatusChanged(string? value)
+            => OnPropertyChanged(nameof(HasKnowledgeStatus));
+
+        partial void OnEmbeddingModelChanged(string value)
+        {
+            _settings.Current.EmbeddingModel = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            _settings.Save();
+            RefreshKnowledgeDocuments();
+        }
 
     partial void OnSelectedCultureChanged(CultureOption? value)
     {
@@ -1072,6 +1263,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(UpdatesLabel));
         OnPropertyChanged(nameof(CheckUpdatesLabel));
         OnPropertyChanged(nameof(UpdateCurrentVersionLabel));
+                OnPropertyChanged(nameof(KnowledgeLabel));
+                OnPropertyChanged(nameof(EmbeddingModelLabel));
+                OnPropertyChanged(nameof(EmbeddingModelHint));
+                OnPropertyChanged(nameof(AddKnowledgeFolderLabel));
+                OnPropertyChanged(nameof(ClearKnowledgeLabel));
+        OnPropertyChanged(nameof(RefreshKnowledgeLabel));
+                OnPropertyChanged(nameof(KnowledgeEmptyLabel));
+                OnPropertyChanged(nameof(KnowledgeUnavailableHint));
         OnPropertyChanged(nameof(StartupLabel));
         OnPropertyChanged(nameof(AutostartLabel));
         OnPropertyChanged(nameof(AutostartMinimizedLabel));
@@ -1103,6 +1302,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
         {
             AutostartStatus = _localization.Get(_autostartStatusKey, _autostartStatusArguments);
         }
+
+                if (_knowledgeStatusKey is not null)
+                {
+                    KnowledgeStatus = _localization.Get(_knowledgeStatusKey, _knowledgeStatusArguments);
+                }
+
+                RefreshKnowledgeDocuments();
 
         RefreshApiKeyStatus();
     }
